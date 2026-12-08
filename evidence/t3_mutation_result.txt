@@ -1,24 +1,45 @@
-T3 mutation check, 2026-12-08T10:55Z, Vault.sol with the 30/10/60 split (D22). Simulation only.
-Each mutant is a copy of contracts/Vault.sol with one deliberate bug, run through the unchanged test/vault.sim.mjs.
+T3 mutation check, 2026-12-08T11:08:34.676Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = contracts/Vault.sol with one deliberate bug, run through the unchanged test/vault.sim.mjs.
 
-order: StalePrice check moved back after BelowMinimum (old R6 order, undoes Hermes #2)
-open:  _onlyAgentOrOwner removed from allocate (permissionless again, undoes Hermes #1)
-mult:  Deviation expected amount multiplied by uiMultiplier (UI units instead of raw, undoes Hermes #4)
-
-== order: order exit=1 | 111/115 pass 
+== order: CAUGHT (exit 1, 174/178 pass) | StalePrice checked after BelowMinimum again (old R6 order; undoes Hermes #2)
 FAIL [VAULT] S3 revert buy | check $1.30 with stale feed -> StalePrice | got "0x4ed6f97b", want "0x19abf40e"
 FAIL [VAULT] S3 revert buy | buy $1.30 with stale feed | reverts ExceedsBudget, want StalePrice
 FAIL [VAULT] S3 revert buy | check spent > 0, cap would block, feed stale -> StalePrice not CapExceeded (Hermes #2) -> StalePrice | got "0xa4875a49", want "0x19abf40e"
 FAIL [VAULT] S3 revert buy | buy spent > 0, cap would block, feed stale -> StalePrice not CapExceeded (Hermes #2) | reverts CapExceeded, want StalePrice
-== open: open exit=1 | 112/115 pass 
+
+== open: CAUGHT (exit 1, 175/178 pass) | allocate without _onlyAgentOrOwner (permissionless again; undoes Hermes #1)
 FAIL [VAULT] S2 allocate + klaim | third party calls allocate -> NotOwner (Hermes #1) | reverts success, want NotOwner
 FAIL [VAULT] S2 allocate + klaim | claim stores amount + allocation id | got ["1990000","2"]
-FAIL [VAULT] S2 allocate + klaim | allocationCount 7 (reverts do not count) | got 8, want 7
-== mult: mult exit=1 | 110/115 pass 
-FAIL [VAULT] S5 MockToken multiplier 8 | buy $0.50: received is raw, expected = usdIn / feed, no multiplier | reverted Deviation execution reverted
-FAIL [VAULT] S5 MockToken multiplier 8 | token.balanceOf(vault) raw 0.005 | got 0, want 500000
-FAIL [VAULT] S5 MockToken multiplier 8 | token.balanceOfUI(vault) = raw x 8 | got 0, want 4000000
-FAIL [VAULT] S5 MockToken multiplier 8 | router pays 8x (UI units) -> Deviation | reverts success, want Deviation
-FAIL [VAULT] S5 MockToken multiplier 8 | router pays +1.5% -> inside ±2% | reverted Deviation execution reverted
+FAIL [VAULT] S2 allocate + klaim | allocationCount 6 (reverts do not count) | got 7, want 6
 
-Result: all 3 mutants caught (exit 1, every failure kind VAULT, no HARNESS failure). Unmutated suite: 115/115.
+== mult: CAUGHT (exit 1, 168/178 pass) | expected amount times uiMultiplier (UI units instead of raw; undoes Hermes #4)
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | buy $0.50: received is raw, expected = usdIn / feed, no multiplier | reverted Error["Too little received"] execution reverted: Too little received
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router got amountOutMinimum = 98% of usdIn / feed = 490000 (audit #1) | got 0, want 490000
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | token.balanceOf(vault) raw 0.005 | got 0, want 500000
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | token.balanceOfUI(vault) = raw x 8 | got 0, want 4000000
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router pays 8x (UI units) -> Deviation | reverts success, want Deviation
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router fills exactly 0.98x -> passes (boundary) | reverted Error["Too little received"] execution reverted: Too little received
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router pays +1.5% -> inside ±2% | reverted Error["Too little received"] execution reverted: Too little received
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | USDC balance goes UP during the swap -> Deviation, not Panic(0x11) (audit #6) | reverts Error(Too little received), want Deviation
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | owner buys while uiMultiplier() reverts -> buy works, multiplier logged 0 (audit #8) | reverted Error["no multiplier"] execution reverted: no multiplier
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | spentTotal 2.00 (4 successful buys) | got 500000, want 2000000
+
+== minout: CAUGHT (exit 1, 174/178 pass) | amountOutMinimum back to 0 (undoes audit #1)
+FAIL [VAULT] S3 revert buy | buy $0.50 with feed -3% -> the real router stops it at amountOutMinimum (audit #1) | reverts Deviation, want Error(Too little received)
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router got amountOutMinimum = 98% of usdIn / feed = 490000 (audit #1) | got 0, want 490000
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router pays 1/8 -> stopped at amountOutMinimum | reverts Deviation, want Error(Too little received)
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router fills 0.979x -> reverts (audit #1) | reverts Deviation, want Error(Too little received)
+
+== guard: CAUGHT (exit 1, 174/178 pass) | nonReentrant does nothing, CEI kept (undoes the lock of audit #3)
+FAIL [VAULT] S7 CEI + reentrancy | owner buys $0.80, the token re-enters buy -> Reentrancy, all rolled back | reverts CapExceeded, want Reentrancy
+FAIL [VAULT] S7 CEI + reentrancy | owner buys $0.80, the token re-enters allocate -> Reentrancy (one lock for both) | reverts success, want Reentrancy
+FAIL [VAULT] S7 CEI + reentrancy | owner buys $0.80 with a read-only hook | reverted CapExceeded execution reverted
+FAIL [VAULT] S7 CEI + reentrancy | spentTotal seen from inside the swap == 0.80: effects before the external call (CEI) | seen 2
+
+== cei: CAUGHT (exit 1, 177/178 pass) | buy effects moved after the swap, lock kept (undoes the CEI of audit #3)
+FAIL [VAULT] S7 CEI + reentrancy | spentTotal seen from inside the swap == 0.80: effects before the external call (CEI) | seen 0
+
+== blackoutinv: CAUGHT (exit 1, 177/178 pass) | setBlackout asserts the money invariants again (undoes audit #9)
+FAIL [VAULT] S1 swap asli lewat pool 0x853F | setBlackout still works with reservedUSDC > balance: owner can always halt buys (audit #9) | reverted Panic["1"] execution reverted: panic: assertion failed (0x01)
+
+Result: all 7 mutants caught.

@@ -20,6 +20,8 @@ import { compileVault, vaultStdJsonInput, SOLC_VERSION, VAULT_ID } from './lib/b
 
 const ROOT = new URL('.', import.meta.url).pathname;
 const SOURCIFY = 'https://sourcify.dev/server';
+// The only CL factory a mainnet vault may trust for pool addresses (Aerodrome, approved by its FactoryRegistry).
+const PINNED_FACTORY = { 8453: '0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef' };
 const POLICY_REGISTRY = '0x8453000000000000000000000000000000000002';
 const B20_SCOPES = ['TRANSFER_SENDER_POLICY', 'TRANSFER_RECEIVER_POLICY', 'TRANSFER_EXECUTOR_POLICY'];
 const USDC_BALANCE_SLOT = 9n; // FiatToken balances mapping; proven inside the simulation before it is relied on
@@ -58,6 +60,7 @@ function loadConfig(path) {
   if (typeof cfg.network !== 'string' || !/^[a-z0-9-]+$/.test(cfg.network)) bad.push('network');
   if (typeof cfg.rpc !== 'string' || !cfg.rpc.startsWith('https://')) bad.push('rpc');
   addr(cfg.usdc, 'usdc');
+  addr(cfg.factory, 'factory');
   if (!Array.isArray(cfg.tokens) || cfg.tokens.length === 0) bad.push('tokens');
   const seen = new Set();
   for (const [i, t] of (cfg.tokens ?? []).entries()) {
@@ -93,14 +96,14 @@ function loadAccount(deployer) {
 }
 
 const ctorArgs = (cfg, agent, opexWallet) => [
-  cfg.usdc, agent, opexWallet, cfg.tokens.map((t) => t.token), cfg.tokens.map((t) => t.feed),
+  cfg.usdc, cfg.factory, agent, opexWallet, cfg.tokens.map((t) => t.token), cfg.tokens.map((t) => t.feed),
   cfg.tokens.map((t) => t.router), cfg.tokens.map((t) => t.pool), cfg.tokens.map((t) => t.tickSpacing),
 ];
 
 // ------------------------------------------------------------------ getters == config (shared by check and verify)
 
 const getterList = (cfg) => [
-  ['usdc', []], ['owner', []], ['agent', []], ['opexWallet', []], ['deployBlock', []], ['tokens', []],
+  ['usdc', []], ['clFactory', []], ['owner', []], ['agent', []], ['opexWallet', []], ['deployBlock', []], ['tokens', []],
   ...Object.keys(CONSTANTS).map((k) => [k, []]),
   ...cfg.tokens.map((t) => ['routes', [t.token]]),
 ];
@@ -112,6 +115,7 @@ function compareGetters(cfg, got, want, where) {
   const at = (name, args = []) => list.findIndex(([n, a]) => n === name && (a[0] ?? null) === (args[0] ?? null));
   const check = (label, ok, detail) => row(ok ? 'PASS' : 'FAIL', `${where}: ${label}`, detail);
   check('usdc == config', same(v(at('usdc')), cfg.usdc), v(at('usdc')));
+  check('clFactory == config factory', same(v(at('clFactory')), cfg.factory), v(at('clFactory')));
   check('owner == deployer', same(v(at('owner')), want.owner), v(at('owner')));
   check('agent == config', same(v(at('agent')), want.agent), v(at('agent')));
   check('opexWallet == config', same(v(at('opexWallet')), want.opexWallet), v(at('opexWallet')));
@@ -164,12 +168,17 @@ async function check(cfg) {
   row('INFO', 'alamat vault yang diprediksi', `${vault} (nonce deployer ${nonce}, blok ${bn})`);
 
   // Routes, feeds, B20 policy. The allowlist is immutable, so a wrong entry here cannot be fixed after deploy.
+  // Pools come from the pinned factory, never from the router (audit #4); the router must use that same factory.
+  const pinned = PINNED_FACTORY[cfg.chainId];
+  if (pinned) row(same(cfg.factory, pinned) ? 'PASS' : 'FAIL', 'factory == Aerodrome CL factory yang di-pin', cfg.factory);
+  else row('INFO', 'factory tanpa pin buat chain ini (testnet/mock)', cfg.factory);
   const decimals = {};
   for (const t of cfg.tokens) {
     const isB20 = (await pub.getCode({ address: t.token, blockNumber: bn })) === '0xef';
-    const factory = await read(t.router, routerAbi, 'factory');
-    const pool = await read(factory, factoryAbi, 'getPool', [cfg.usdc, t.token, t.tickSpacing]);
-    row(same(pool, t.pool) ? 'PASS' : 'FAIL', `${t.symbol} pool == factory(router).getPool(USDC, token, ${t.tickSpacing})`, `${pool} via factory ${factory}${isB20 ? ', token B20' : ''}`);
+    const pool = await read(cfg.factory, factoryAbi, 'getPool', [cfg.usdc, t.token, t.tickSpacing]);
+    row(same(pool, t.pool) ? 'PASS' : 'FAIL', `${t.symbol} pool == factory.getPool(USDC, token, ${t.tickSpacing})`, `${pool}${isB20 ? ', token B20' : ''}`);
+    const routerFactory = await read(t.router, routerAbi, 'factory');
+    row(same(routerFactory, cfg.factory) ? 'PASS' : 'FAIL', `${t.symbol} router.factory() == factory`, routerFactory);
     const [fd, td, [, answer, , updatedAt]] = await Promise.all([read(t.feed, feedAbi, 'decimals'), read(t.token, erc20Abi, 'decimals'), read(t.feed, feedAbi, 'latestRoundData')]);
     decimals[t.token] = [fd, td];
     const age = now - updatedAt;

@@ -11,7 +11,7 @@
 import { writeFileSync } from 'node:fs';
 import {
   createPublicClient, http, parseAbi, encodeFunctionData, decodeFunctionResult, decodeErrorResult, decodeEventLog,
-  encodeDeployData, encodeAbiParameters, getContractAddress, keccak256, toHex, toBytes, toFunctionSelector, parseSignature,
+  encodeDeployData, encodeAbiParameters, getContractAddress, keccak256, toHex, toBytes, toFunctionSelector, parseSignature, zeroAddress,
 } from 'viem';
 import { base } from 'viem/chains';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -26,6 +26,8 @@ const NVDAC = '0xb20000000000000000000078ee7ce2fE4908108C';
 const FEED = '0x04689a41629776563E6822F76f2e57D148d28513'; // NVDA NAV, USD per raw NVDAc token
 const POOL = '0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9'; // Aerodrome CL USDC/NVDAc, tickSpacing 10
 const ROUTER = '0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F';
+const FACTORY = '0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef'; // Aerodrome CL factory, pinned (audit #4)
+const AAPLC_POOL = '0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0'; // a real pool, just not the NVDAc one
 const TICK_SPACING = 10;
 const POLICY_REGISTRY = '0x8453000000000000000000000000000000000002';
 const USDC_BALANCE_SLOT = 9n;
@@ -41,6 +43,7 @@ const usdcAbi = parseAbi([
   'function transfer(address,uint256) returns (bool)', 'function name() view returns (string)', 'function version() view returns (string)',
   'function authorizationState(address,bytes32) view returns (bool)',
   'function transferWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce,uint8 v,bytes32 r,bytes32 s)',
+  'function cancelAuthorization(address authorizer,bytes32 nonce,uint8 v,bytes32 r,bytes32 s)',
 ]);
 const tokenAbi = parseAbi([
   'function balanceOf(address) view returns (uint256)', 'function balanceOfUI(address) view returns (uint256)',
@@ -102,11 +105,14 @@ function scenario(name) {
       steps.push({ label, expect: 'ok', ...push(OWNER, null, encodeDeployData({ abi: art.abi, bytecode: art.bytecode, args })) });
       return address;
     },
-    // expect: 'ok' | { revert: 'Name' } | { panic: 1n }; after(call, events) returns [pass, detail] or undefined
+    deployFail(label, art, args, expect) {
+      steps.push({ label, expect, ...push(OWNER, null, encodeDeployData({ abi: art.abi, bytecode: art.bytecode, args })) });
+    },
+    // expect: 'ok' | { revert: 'Name' } | { revert: 'Error(message)' } | { panic: 1n }; after(call, events) returns [pass, detail] or undefined
     tx(label, from, to, abi, functionName, args, expect = 'ok', after) {
       steps.push({ label, expect, after, abi, ...push(from, to, encodeFunctionData({ abi, functionName, args })) });
     },
-    // read inside the simulation; check(value) returns [pass, detail]
+    // read inside the simulation; check(value) returns [pass, detail], or null to only capture the value
     view(label, to, abi, functionName, args, check) {
       steps.push({ label, view: { abi, functionName }, check, ...push(STRANGER, to, encodeFunctionData({ abi, functionName, args })) });
     },
@@ -125,6 +131,16 @@ async function pay(sc, buyer, to, value, nonce = randomBytes32()) {
   sc.tx(`settle ${value} USDC via transferWithAuthorization`, RELAYER, USDC, usdcAbi, 'transferWithAuthorization',
     [message.from, to, value, 0n, message.validBefore, nonce, Number(v ?? BigInt(yParity) + 27n), r, s]);
   return { authorizer: buyer.address, nonce, amount: value };
+}
+
+// EIP-3009 cancelAuthorization: marks the nonce used (authorizationState true) without moving any USDC.
+async function cancel(sc, who, nonce) {
+  const signature = await who.signTypedData({
+    domain: ctx.usdcDomain, primaryType: 'CancelAuthorization', message: { authorizer: who.address, nonce },
+    types: { CancelAuthorization: [{ name: 'authorizer', type: 'address' }, { name: 'nonce', type: 'bytes32' }] },
+  });
+  const { r, s, v, yParity } = parseSignature(signature);
+  sc.tx('settle: cancelAuthorization (nonce used, no USDC moved)', RELAYER, USDC, usdcAbi, 'cancelAuthorization', [who.address, nonce, Number(v ?? BigInt(yParity) + 27n), r, s]);
 }
 
 const fund = (balances) => ({ [USDC]: { stateDiff: Object.fromEntries(Object.entries(balances).map(([a, v]) => [slotOf(a), toHex(v, { size: 32 })])) } });
@@ -173,7 +189,9 @@ async function run(sc, vaults) {
     if (st.view) {
       if (!success) { record(sc.name, st.label, false, `view reverted ${decodeRevert(call.returnData).name}`); ok = false; continue; }
       const value = decodeFunctionResult({ abi: st.view.abi, functionName: st.view.functionName, data: call.returnData });
-      const [pass, detail] = st.check(value);
+      const res = st.check(value);
+      if (!res) continue; // capture only
+      const [pass, detail] = res;
       record(sc.name, st.label, pass, detail);
       ok &&= pass;
       continue;
@@ -193,7 +211,7 @@ async function run(sc, vaults) {
     }
     const why = success ? { name: 'success' } : decodeRevert(call.error?.data ?? call.returnData);
     const want = st.expect.revert ?? `Panic(${st.expect.panic})`;
-    const got = why.name === 'Panic' ? `Panic(${why.args?.[0]})` : why.name;
+    const got = why.name === 'Panic' ? `Panic(${why.args?.[0]})` : why.name === 'Error' ? `Error(${why.args?.[0]})` : why.name;
     const pass = got === want;
     record(sc.name, st.label, pass, `reverts ${got}${pass ? '' : `, want ${want}`}`);
     ok &&= pass;
@@ -248,7 +266,8 @@ async function preflight() {
 function nvdaFeed(sc, t) {
   return ctx.realFeedFresh ? FEED : sc.deploy('deploy MockFeed (real answer; real feed stale)', C.MockFeed, [8, ctx.answer, t]);
 }
-const vaultArgs = (feed, token = NVDAC, router = ROUTER, pool = POOL) => [USDC, AGENT, OPEX, [token], [feed], [router], [pool], [TICK_SPACING]];
+const vaultArgs = (feed, token = NVDAC, router = ROUTER, pool = POOL, { factory = FACTORY, agent = AGENT } = {}) =>
+  [USDC, factory, agent, OPEX, [token], [feed], [router], [pool], [TICK_SPACING]];
 const expectedRaw = (usdIn, price) => (usdIn * 10n ** 16n) / (price * 10n ** 6n);
 
 // ------------------------------------------------------------------ S1: the real swap (STOP case)
@@ -279,13 +298,13 @@ async function s1() {
   sc.view('reservedUSDC 1.50', V, vaultAbi, 'reservedUSDC', [], eq(1_500_000n));
   sc.view('spent[NVDAc] 0.50', V, vaultAbi, 'spent', [NVDAC], eq(500_000n));
 
-  // Hermes #3: the invariant assert is wired into every state-changing function. Corrupt reservedUSDC above
-  // the balance with a storage override and each function must Panic(0x01).
+  // Hermes #3: the invariant assert is wired into allocate and buy. Corrupt reservedUSDC above the balance with a
+  // storage override: both must Panic(0x01), while setBlackout (moves no money, audit #9) must still work.
   const slot = C.Vault.layout.storage.find((s) => s.label === 'reservedUSDC').slot;
   sc.block(ctx.T0 + 60n, { [V]: { stateDiff: { [toHex(BigInt(slot), { size: 32 })]: toHex(10n ** 12n, { size: 32 }) } } });
   sc.tx('invariant: buy with reservedUSDC > balance', AGENT, V, vaultAbi, 'buy', [NVDAC, 500_000n], { panic: 1n });
   sc.tx('invariant: allocate with reservedUSDC > balance', AGENT, V, vaultAbi, 'allocate', [[]], { panic: 1n });
-  sc.tx('invariant: setBlackout with reservedUSDC > balance', OWNER, V, vaultAbi, 'setBlackout', [NVDAC, 0n], { panic: 1n });
+  sc.tx('setBlackout still works with reservedUSDC > balance: owner can always halt buys (audit #9)', OWNER, V, vaultAbi, 'setBlackout', [NVDAC, 0n]);
 
   const ok = await run(sc, [V]);
   const swap = sc.steps.find((s) => s.label.startsWith('buy(NVDAc, $0.50) through'));
@@ -302,10 +321,11 @@ async function s1() {
 
 async function s2() {
   const sc = scenario('S2 allocate + klaim');
-  const [A, B, Cb, D, E, F] = [buyer(), buyer(), buyer(), buyer(), buyer(), buyer()];
+  const [A, B, Cb, D, E, F, G] = [buyer(), buyer(), buyer(), buyer(), buyer(), buyer(), buyer()];
   sc.block(ctx.T0, fund({ [A.address]: 1_990_000n, [B.address]: 100_000n, [Cb.address]: 50_000n, [D.address]: 10_000n, [E.address]: 100_000n, [F.address]: 500_000n }));
   const V = sc.deploy('deploy Vault', C.Vault, vaultArgs(FEED));
   sc.tx('third party calls allocate -> NotOwner (Hermes #1)', STRANGER, V, vaultAbi, 'allocate', [[]], { revert: 'NotOwner' });
+  sc.view('claimOf a nonce nobody claimed -> (0, 0)', V, vaultAbi, 'claimOf', [A.address, randomBytes32()], (got) => [got[0] === 0n && got[1] === 0n, `got ${fmt(got)}`]);
   const shared = randomBytes32();
   const refA = await pay(sc, A, V, 1_990_000n, shared);
   sc.tx('allocate $1.99: reserve 30%, opex 10%, invest 60%', AGENT, V, vaultAbi, 'allocate', [[refA]], 'ok', allocated({ inflow: 1_990_000n, opex: 199_000n, reserve: 597_000n, investFrom: 0n, investTo: 1_194_000n }));
@@ -314,11 +334,17 @@ async function s2() {
   const refB = await pay(sc, B, V, 100_000n, shared);
   sc.tx('same nonce, other authorizer, owner calls: ok; opex hits the $0.20 day cap', OWNER, V, vaultAbi, 'allocate', [[refB]], 'ok', allocated({ inflow: 100_000n, opex: 1_000n, reserve: 30_000n, investFrom: 1_194_000n, investTo: 1_263_000n }));
   sc.tx('authorization never used', AGENT, V, vaultAbi, 'allocate', [[{ authorizer: Cb.address, nonce: randomBytes32(), amount: 1n }]], { revert: 'UnusedAuthorization' });
-  const refC = await pay(sc, Cb, STRANGER, 50_000n); // a real payment to someone else: valid ref, no inflow
-  sc.tx('valid ref with no new USDC: inflow 0, nothing split', AGENT, V, vaultAbi, 'allocate', [[refC]], 'ok', allocated({ inflow: 0n, opex: 0n, reserve: 0n, investFrom: 1_263_000n, investTo: 1_263_000n }));
+  const refC = await pay(sc, Cb, STRANGER, 50_000n); // a real payment to someone else: valid ref, no inflow here
+  sc.tx('ref paid to someone else (no new USDC) -> ClaimExceedsInflow (audit #5)', AGENT, V, vaultAbi, 'allocate', [[refC]], { revert: 'ClaimExceedsInflow' });
   const refD = await pay(sc, D, V, 10_000n);
+  sc.tx('ref amount 1 unit above the inflow -> ClaimExceedsInflow (audit #5)', AGENT, V, vaultAbi, 'allocate', [[{ ...refD, amount: 10_001n }]], { revert: 'ClaimExceedsInflow' });
   sc.tx('same ref twice in one call', AGENT, V, vaultAbi, 'allocate', [[refD, refD]], { revert: 'AlreadyClaimed' });
   sc.tx('allocate $0.01, opex cap used: reserve 30%, rest invest', AGENT, V, vaultAbi, 'allocate', [[refD]], 'ok', allocated({ inflow: 10_000n, opex: 0n, reserve: 3_000n, investFrom: 1_263_000n, investTo: 1_270_000n }));
+  const nonceG = randomBytes32();
+  await cancel(sc, G, nonceG);
+  sc.view('cancelled authorization reads as used (authorizationState true)', USDC, usdcAbi, 'authorizationState', [G.address, nonceG], eq(true));
+  sc.tx('claim a cancelled authorization -> ClaimExceedsInflow, it brought no money (audit #5)', AGENT, V, vaultAbi, 'allocate', [[{ authorizer: G.address, nonce: nonceG, amount: 100_000n }]], { revert: 'ClaimExceedsInflow' });
+  sc.view('cancelled authorization stays unclaimed -> (0, 0)', V, vaultAbi, 'claimOf', [G.address, nonceG], (got) => [got[0] === 0n && got[1] === 0n, `got ${fmt(got)}`]);
   sc.view('opexWallet capped at 0.20 on day 1', USDC, usdcAbi, 'balanceOf', [OPEX], eq(200_000n));
 
   sc.block(ctx.T0 + DAY);
@@ -332,7 +358,7 @@ async function s2() {
   sc.view('investTotal 1.63', V, vaultAbi, 'investTotal', [], eq(1_630_000n));
   sc.view('recordedBalance 2.44 == USDC balance', V, vaultAbi, 'recordedBalance', [], eq(2_440_000n));
   sc.view('USDC.balanceOf(vault) 2.44', USDC, usdcAbi, 'balanceOf', [V], eq(2_440_000n));
-  sc.view('allocationCount 7 (reverts do not count)', V, vaultAbi, 'allocationCount', [], eq(7n));
+  sc.view('allocationCount 6 (reverts do not count)', V, vaultAbi, 'allocationCount', [], eq(6n));
   return run(sc, [V]);
 }
 
@@ -352,6 +378,7 @@ async function s3() {
     sc.view(`check ${label} -> ${err}`, V, vaultAbi, 'check', [token, usdIn], eq(sel(err)));
     sc.tx(`buy ${label}`, from, V, vaultAbi, 'buy', [token, usdIn], { revert: err });
   };
+  const allowanceZero = (label) => sc.view(`USDC allowance vault -> router 0 (${label})`, USDC, usdcAbi, 'allowance', [V, ROUTER], eq(0n));
   const refG = await pay(sc, g, V, 2_100_000n);
   sc.tx('allocate $2.10 (invest 1.27, cap 0.508)', AGENT, V, vaultAbi, 'allocate', [[refG]], 'ok', allocated({ investTo: 1_270_000n }));
 
@@ -366,6 +393,8 @@ async function s3() {
   both('answer 0', NVDAC, 500_000n, 'StalePrice');
   setFeed('answer -1', -1n, T0);
   both('answer -1', NVDAC, 500_000n, 'StalePrice');
+  setFeed('updatedAt 60s in the future', real, T0 + 60n);
+  both('feed updatedAt > block.timestamp (audit #7)', NVDAC, 500_000n, 'StalePrice');
   setFeed('fresh', real, T0);
   both('token not on the allowlist', freshAddress(), 500_000n, 'NotAllowed');
   sc.tx('owner setBlackout(NVDAc, +1h)', OWNER, V, vaultAbi, 'setBlackout', [NVDAC, T0 + 3_600n], 'ok', (call, events) => {
@@ -376,24 +405,37 @@ async function s3() {
   setFeed('stale during blackout', real, T0 - FOUR_HOURS - 1n);
   both('blackout + stale feed -> Blackout first', NVDAC, 500_000n, 'Blackout');
 
+  sc.block(T0 + 3_599n);
+  sc.view('1s before blackoutUntil -> Blackout', V, vaultAbi, 'check', [NVDAC, 500_000n], eq(sel('Blackout')));
+  sc.block(T0 + 3_600n);
+  setFeed('fresh at blackoutUntil', real, T0 + 3_600n);
+  sc.view('timestamp == blackoutUntil -> passes (blackout covers [set, until))', V, vaultAbi, 'check', [NVDAC, 500_000n], eq(OK));
+
   sc.block(T1);
   setFeed('fresh at T1', real, T1);
   sc.view('blackout over -> passes', V, vaultAbi, 'check', [NVDAC, 500_000n], eq(OK));
   both('$1.30 > budget 1.27', NVDAC, 1_300_000n, 'ExceedsBudget');
+  sc.view('usdIn == remaining budget 1.27 -> budget passes, cap blocks', V, vaultAbi, 'check', [NVDAC, 1_270_000n], eq(sel('CapExceeded')));
+  sc.view('usdIn == remaining budget + 1 unit -> ExceedsBudget', V, vaultAbi, 'check', [NVDAC, 1_270_001n], eq(sel('ExceedsBudget')));
+  sc.view('usdIn == cap exactly 0.508 (40% of 1.27) -> passes', V, vaultAbi, 'check', [NVDAC, 508_000n], eq(OK));
+  sc.view('usdIn == cap + 1 unit -> CapExceeded', V, vaultAbi, 'check', [NVDAC, 508_001n], eq(sel('CapExceeded')));
   both('$0.60 > cap 0.508, < budget', NVDAC, 600_000n, 'CapExceeded');
   both('$0.49 < minimum', NVDAC, 490_000n, 'BelowMinimum');
   setFeed('budget + stale -> StalePrice first (Hermes #2)', real, T1 - FOUR_HOURS - 1n);
   both('$1.30 with stale feed', NVDAC, 1_300_000n, 'StalePrice');
   setFeed('feed +3% vs pool', (real * 103n) / 100n, T1);
-  sc.tx('buy $0.50 with feed +3% -> Deviation, swap rolled back', AGENT, V, vaultAbi, 'buy', [NVDAC, 500_000n], { revert: 'Deviation' });
+  sc.tx('buy $0.50 with feed +3% -> received above +2% -> Deviation, swap rolled back', AGENT, V, vaultAbi, 'buy', [NVDAC, 500_000n], { revert: 'Deviation' });
+  allowanceZero('after Deviation');
   setFeed('feed -3% vs pool', (real * 97n) / 100n, T1);
-  sc.tx('buy $0.50 with feed -3% -> Deviation, swap rolled back', AGENT, V, vaultAbi, 'buy', [NVDAC, 500_000n], { revert: 'Deviation' });
-  sc.view('after Deviation: USDC balance unchanged 1.90', USDC, usdcAbi, 'balanceOf', [V], eq(1_900_000n));
-  sc.view('after Deviation: no NVDAc', NVDAC, tokenAbi, 'balanceOf', [V], eq(0n));
-  sc.view('after Deviation: recordedBalance unchanged', V, vaultAbi, 'recordedBalance', [], eq(1_900_000n));
-  sc.view('after Deviation: spentTotal 0', V, vaultAbi, 'spentTotal', [], eq(0n));
+  sc.tx('buy $0.50 with feed -3% -> the real router stops it at amountOutMinimum (audit #1)', AGENT, V, vaultAbi, 'buy', [NVDAC, 500_000n], { revert: 'Error(Too little received)' });
+  allowanceZero('after the amountOutMinimum revert');
+  sc.view('after both reverts: USDC balance unchanged 1.90', USDC, usdcAbi, 'balanceOf', [V], eq(1_900_000n));
+  sc.view('after both reverts: no NVDAc', NVDAC, tokenAbi, 'balanceOf', [V], eq(0n));
+  sc.view('after both reverts: recordedBalance unchanged', V, vaultAbi, 'recordedBalance', [], eq(1_900_000n));
+  sc.view('after both reverts: spentTotal 0', V, vaultAbi, 'spentTotal', [], eq(0n));
   setFeed('real again', real, T1);
-  sc.tx('buy $0.50 at the real price', AGENT, V, vaultAbi, 'buy', [NVDAC, 500_000n]);
+  sc.tx('owner buys $0.50 at the real price', OWNER, V, vaultAbi, 'buy', [NVDAC, 500_000n], 'ok', (c, ev) => range(ev, 0n, 500_000n));
+  allowanceZero('after a successful buy');
   setFeed('stale with spent[NVDAc] > 0', real, T1 - FOUR_HOURS - 1n);
   both('spent > 0, cap would block, feed stale -> StalePrice not CapExceeded (Hermes #2)', NVDAC, 500_000n, 'StalePrice');
   setFeed('fresh', real, T1);
@@ -411,7 +453,16 @@ async function s4() {
   const V = sc.deploy('deploy Vault', C.Vault, vaultArgs(feed));
   const reserved = [];
   const trackReserved = (want) => sc.view(`reservedUSDC ${want} (only goes up)`, V, vaultAbi, 'reservedUSDC', [], (got) => { reserved.push(got); return [got === want, `got ${got}`]; });
-  const invariant = (label, balance) => sc.view(`USDC.balanceOf(vault) ${balance} >= reservedUSDC (${label})`, USDC, usdcAbi, 'balanceOf', [V], eq(balance));
+  // Reads the vault's own getters, not a number the test computed.
+  const invariant = (label, balance) => {
+    const c = {};
+    sc.view(`[${label}] USDC.balanceOf(vault) == ${balance}`, USDC, usdcAbi, 'balanceOf', [V], (got) => { c.balance = got; return eq(balance)(got); });
+    for (const k of ['reservedUSDC', 'investTotal', 'spentTotal']) sc.view(`capture ${k}`, V, vaultAbi, k, [], (got) => { c[k] = got; return null; });
+    sc.view(`[${label}] invariant from the vault getters: balance >= reservedUSDC, recordedBalance == reserved + invest - spent <= balance`, V, vaultAbi, 'recordedBalance', [], (rec) => {
+      const pass = c.balance >= c.reservedUSDC && rec === c.reservedUSDC + c.investTotal - c.spentTotal && rec <= c.balance;
+      return [pass, `balance ${c.balance}, reserved ${c.reservedUSDC}, recorded ${rec} = ${c.reservedUSDC} + ${c.investTotal} - ${c.spentTotal}`];
+    });
+  };
 
   const refH = await pay(sc, h, V, 2_100_000n);
   sc.tx('A1 allocate $2.10 (opex paid, capped 0.20)', AGENT, V, vaultAbi, 'allocate', [[refH]], 'ok', allocated({ opex: 200_000n, reserve: 630_000n, investFrom: 0n, investTo: 1_270_000n }));
@@ -453,29 +504,50 @@ function range(events, from, to) {
 // ------------------------------------------------------------------ S5: B20-shaped token with multiplier 8 (Hermes #4)
 
 async function s5() {
-  const sc = scenario('S5 MockToken multiplier 8');
+  const sc = scenario('S5 MockToken multiplier 8 + router guards');
   const j = buyer();
   const PRICE = 10_000_000_000n; // $100 per raw token, 8 decimals
-  sc.block(ctx.T0, fund({ [j.address]: 5_000_000n }));
+  sc.block(ctx.T0, fund({ [j.address]: 10_000_000n }));
   const token = sc.deploy('deploy MockToken (uiMultiplier 8)', C.MockToken, [8n * 10n ** 18n]);
   const feed = sc.deploy('deploy MockFeed ($100 per RAW token)', C.MockFeed, [8, PRICE, ctx.T0]);
   const router = sc.deploy('deploy MockRouter (pays at the feed price, raw units)', C.MockRouter, [USDC, token, PRICE]);
-  const V = sc.deploy('deploy Vault (MockToken route)', C.Vault, vaultArgs(feed, token, router, router));
-  const ref = await pay(sc, j, V, 5_000_000n);
-  sc.tx('allocate $5.00', AGENT, V, vaultAbi, 'allocate', [[ref]]);
-  sc.tx('buy $0.50: received is raw, expected = usdIn / feed, no multiplier', AGENT, V, vaultAbi, 'buy', [token, 500_000n], 'ok', (c, ev) => {
+  const V = sc.deploy('deploy Vault (MockToken route; MockRouter is its own factory)', C.Vault, vaultArgs(feed, token, router, router, { factory: router }));
+  const ref = await pay(sc, j, V, 10_000_000n);
+  sc.tx('allocate $10.00 (invest 6.80, cap 2.72)', AGENT, V, vaultAbi, 'allocate', [[ref]], 'ok', allocated({ investTo: 6_800_000n }));
+  const purchased = (want, label) => (c, ev) => {
     const e = ev.find((x) => x.eventName === 'Purchased');
-    return [Boolean(e) && e.args.received === 500_000n && e.args.multiplier === 8n * 10n ** 18n, e ? `received ${e.args.received} raw, multiplier ${e.args.multiplier}` : 'no Purchased'];
-  });
+    if (!e) return [false, 'no Purchased'];
+    const pass = Object.entries(want).every(([k, v]) => e.args[k] === v);
+    return [pass, `received ${e.args.received} raw, multiplier ${e.args.multiplier}${label ? `, ${label}` : ''}`];
+  };
+  const allowanceZero = (label) => sc.view(`USDC allowance vault -> router 0 (${label})`, USDC, usdcAbi, 'allowance', [V, router], eq(0n));
+  const setOut = (bps) => sc.tx(`mock: router pays ${bps / 100}% of the feed amount`, RELAYER, router, C.MockRouter.abi, 'setOutBps', [BigInt(bps)]);
+
+  sc.tx('buy $0.50: received is raw, expected = usdIn / feed, no multiplier', AGENT, V, vaultAbi, 'buy', [token, 500_000n], 'ok', purchased({ received: 500_000n, multiplier: 8n * 10n ** 18n }));
+  sc.view('router got amountOutMinimum = 98% of usdIn / feed = 490000 (audit #1)', router, C.MockRouter.abi, 'lastMinOut', [], eq(490_000n));
   sc.view('token.balanceOf(vault) raw 0.005', token, tokenAbi, 'balanceOf', [V], eq(500_000n));
   sc.view('token.balanceOfUI(vault) = raw x 8', token, tokenAbi, 'balanceOfUI', [V], eq(4_000_000n));
-  const setOut = (bps) => sc.tx(`mock: router pays ${bps / 100}% of the feed amount`, RELAYER, router, C.MockRouter.abi, 'setOutBps', [BigInt(bps)]);
+  allowanceZero('after a successful buy');
   setOut(80_000);
   sc.tx('router pays 8x (UI units) -> Deviation', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'Deviation' });
+  allowanceZero('after Deviation');
   setOut(1_250);
-  sc.tx('router pays 1/8 -> Deviation', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'Deviation' });
+  sc.tx('router pays 1/8 -> stopped at amountOutMinimum', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'Error(Too little received)' });
+  setOut(9_790);
+  sc.tx('router fills 0.979x -> reverts (audit #1)', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'Error(Too little received)' });
+  allowanceZero('after the amountOutMinimum revert');
+  setOut(9_800);
+  sc.tx('router fills exactly 0.98x -> passes (boundary)', AGENT, V, vaultAbi, 'buy', [token, 500_000n], 'ok', purchased({ received: 490_000n }));
   setOut(10_150);
-  sc.tx('router pays +1.5% -> inside ±2%', AGENT, V, vaultAbi, 'buy', [token, 500_000n]);
+  sc.tx('router pays +1.5% -> inside ±2%', AGENT, V, vaultAbi, 'buy', [token, 500_000n], 'ok', purchased({ received: 507_500n }));
+  setOut(10_000);
+  sc.tx('mock: router pulls nothing and sends 1 wei USDC back', RELAYER, router, C.MockRouter.abi, 'setRefundWei', [1n]);
+  sc.tx('USDC balance goes UP during the swap -> Deviation, not Panic(0x11) (audit #6)', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'Deviation' });
+  sc.tx('mock: router behaves again', RELAYER, router, C.MockRouter.abi, 'setRefundWei', [0n]);
+  sc.tx('mock: token.uiMultiplier() reverts', RELAYER, token, C.MockToken.abi, 'setMultiplierReverts', [true]);
+  sc.tx('owner buys while uiMultiplier() reverts -> buy works, multiplier logged 0 (audit #8)', OWNER, V, vaultAbi, 'buy', [token, 500_000n], 'ok', purchased({ received: 500_000n, multiplier: 0n }));
+  sc.view('spentTotal 2.00 (4 successful buys)', V, vaultAbi, 'spentTotal', [], eq(2_000_000n));
+  allowanceZero('end');
   return run(sc, [V]);
 }
 
@@ -496,10 +568,79 @@ async function s6() {
   return run(sc, [V]);
 }
 
+// ------------------------------------------------------------------ S7: CEI + reentrancy (audit #3)
+
+async function s7() {
+  const sc = scenario('S7 CEI + reentrancy');
+  const n = buyer();
+  const PRICE = 10_000_000_000n;
+  sc.block(ctx.T0, fund({ [n.address]: 5_000_000n }));
+  const token = sc.deploy('deploy MockToken (mint hook)', C.MockToken, [10n ** 18n]);
+  const feed = sc.deploy('deploy MockFeed', C.MockFeed, [8, PRICE, ctx.T0]);
+  const router = sc.deploy('deploy MockRouter', C.MockRouter, [USDC, token, PRICE]);
+  // agent = the token itself, so its mint hook calls back with agent rights and reaches the lock and the cap.
+  const V = sc.deploy('deploy Vault (agent = MockToken: its callback has agent rights)', C.Vault, vaultArgs(feed, token, router, router, { factory: router, agent: token }));
+  const ref = await pay(sc, n, V, 5_000_000n);
+  sc.tx('owner allocates $5.00 (invest 3.30, cap 1.32)', OWNER, V, vaultAbi, 'allocate', [[ref]], 'ok', allocated({ investTo: 3_300_000n }));
+  const hook = (label, fn, args = []) => sc.tx(`mock: hook ${label}`, RELAYER, token, C.MockToken.abi, 'setHook', [V, encodeFunctionData({ abi: vaultAbi, functionName: fn, args })]);
+
+  // With the lock: Reentrancy. Without the lock but with CEI: the inner $0.60 sees $0.80 already spent -> CapExceeded.
+  hook('re-enters buy(token, $0.60) mid-swap', 'buy', [token, 600_000n]);
+  sc.tx('owner buys $0.80, the token re-enters buy -> Reentrancy, all rolled back', OWNER, V, vaultAbi, 'buy', [token, 800_000n], { revert: 'Reentrancy' });
+  sc.view('after the reentrancy revert: spentTotal 0', V, vaultAbi, 'spentTotal', [], eq(0n));
+  sc.view('after the reentrancy revert: USDC allowance 0', USDC, usdcAbi, 'allowance', [V, router], eq(0n));
+  sc.view('after the reentrancy revert: USDC balance 3.30 + 1.50 reserve', USDC, usdcAbi, 'balanceOf', [V], eq(4_800_000n));
+  hook('re-enters allocate([]) mid-swap', 'allocate', [[]]);
+  sc.tx('owner buys $0.80, the token re-enters allocate -> Reentrancy (one lock for both)', OWNER, V, vaultAbi, 'buy', [token, 800_000n], { revert: 'Reentrancy' });
+  hook('reads spentTotal mid-swap', 'spentTotal');
+  sc.tx('owner buys $0.80 with a read-only hook', OWNER, V, vaultAbi, 'buy', [token, 800_000n], 'ok', (c, ev) => range(ev, 0n, 800_000n));
+  sc.view('spentTotal seen from inside the swap == 0.80: effects before the external call (CEI)', token, C.MockToken.abi, 'hookReturn', [], (got) => {
+    const seen = got && got !== '0x' ? BigInt(got) : null;
+    return [seen === 800_000n, `seen ${seen}`];
+  });
+  return run(sc, [V]);
+}
+
+// ------------------------------------------------------------------ S8: constructor BadConfig table (audit #4, #10)
+
+async function s8() {
+  const sc = scenario('S8 BadConfig');
+  sc.block(ctx.T0);
+  const fake = sc.deploy('deploy MockRouter as a fake router + factory', C.MockRouter, [USDC, NVDAC, 10_000_000_000n]);
+  const good = () => [USDC, FACTORY, AGENT, OPEX, [NVDAC], [FEED], [ROUTER], [POOL], [TICK_SPACING]];
+  const bad = (label, mutate) => {
+    const a = good();
+    mutate(a);
+    sc.deployFail(`BadConfig: ${label}`, C.Vault, a, { revert: 'BadConfig' });
+  };
+  const Z = zeroAddress;
+  bad('usdc = 0', (a) => { a[0] = Z; });
+  bad('clFactory = 0', (a) => { a[1] = Z; });
+  bad('agent = 0', (a) => { a[2] = Z; });
+  bad('opexWallet = 0', (a) => { a[3] = Z; });
+  bad('no tokens', (a) => { a[4] = []; a[5] = []; a[6] = []; a[7] = []; a[8] = []; });
+  bad('feeds length != tokens', (a) => { a[5] = [FEED, FEED]; });
+  bad('routers length != tokens', (a) => { a[6] = []; });
+  bad('pools length != tokens', (a) => { a[7] = [POOL, POOL]; });
+  bad('tickSpacings length != tokens', (a) => { a[8] = []; });
+  bad('token = 0', (a) => { a[4] = [Z]; });
+  bad('feed = 0', (a) => { a[5] = [Z]; });
+  bad('router = 0 (audit #10)', (a) => { a[6] = [Z]; });
+  bad('pool = 0', (a) => { a[7] = [Z]; });
+  bad('duplicate token', (a) => { a[4] = [NVDAC, NVDAC]; a[5] = [FEED, FEED]; a[6] = [ROUTER, ROUTER]; a[7] = [POOL, POOL]; a[8] = [TICK_SPACING, TICK_SPACING]; });
+  bad('pool mismatch: a real pool of another token', (a) => { a[7] = [AAPLC_POOL]; });
+  bad('pool mismatch: wrong tickSpacing', (a) => { a[8] = [100]; });
+  bad('fake router with its own factory and pool (audit #4)', (a) => { a[6] = [fake]; a[7] = [fake]; });
+  bad('fake router naming the real pool: router.factory() != clFactory (audit #4)', (a) => { a[6] = [fake]; });
+  bad('fake factory confirming a fake pool, real router', (a) => { a[1] = fake; a[7] = [fake]; });
+  sc.deploy('control: the real config deploys', C.Vault, good());
+  return run(sc, []);
+}
+
 // ------------------------------------------------------------------ main
 
 await preflight();
 await s1(); // exits 2 (STOP) if the real swap fails
-const rest = [await s2(), await s3(), await s4(), await s5(), await s6()];
+const rest = [await s2(), await s3(), await s4(), await s5(), await s6(), await s7(), await s8()];
 const harnessFail = results.some((r) => !r.pass && r.kind === 'HARNESS');
 finish(harnessFail ? 2 : results.every((r) => r.pass) && rest.every(Boolean) ? 0 : 1, harnessFail ? 'harness failure (not a vault verdict)' : '');

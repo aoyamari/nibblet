@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.28;
 
-// TEST ONLY. Deployed inside eth_simulateV1 by test/vault.sim.mjs, never on a real chain.
-// Anyone can change their state; that is the point.
+// TEST ONLY. Deployed inside eth_simulateV1 by test/vault.sim.mjs and on Base Sepolia by test/sepolia-mocks.mjs,
+// never on mainnet. Anyone can change their state; that is the point.
 
-interface IERC20Pull {
+interface IERC20Move {
+    function transfer(address to, uint256 amount) external returns (bool);
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
 }
 
@@ -31,26 +32,58 @@ contract MockFeed {
 }
 
 /// B20-shaped token: balanceOf is raw, balanceOfUI = raw x uiMultiplier (like SNDKc, multiplier 8).
+/// Test switches: uiMultiplier() can be made to revert, and a one-shot hook calls any contract from inside mint
+/// (that is, from inside the swap), for reentrancy and effects-before-interaction probes.
 contract MockToken {
     uint8 public constant decimals = 8;
-    uint256 public immutable uiMultiplier;
+    uint256 private immutable _multiplier;
+    bool public multiplierReverts;
     mapping(address => uint256) public balanceOf;
+    address public hookTarget;
+    bytes public hookData;
+    bytes public hookReturn;
 
     constructor(uint256 uiMultiplier_) {
-        uiMultiplier = uiMultiplier_;
+        _multiplier = uiMultiplier_;
+    }
+
+    function uiMultiplier() external view returns (uint256) {
+        require(!multiplierReverts, "no multiplier");
+        return _multiplier;
+    }
+
+    function setMultiplierReverts(bool on) external {
+        multiplierReverts = on;
     }
 
     function balanceOfUI(address account) external view returns (uint256) {
-        return balanceOf[account] * uiMultiplier / 1e18;
+        return balanceOf[account] * _multiplier / 1e18;
+    }
+
+    function setHook(address target, bytes calldata data) external {
+        hookTarget = target;
+        hookData = data;
     }
 
     function mint(address to, uint256 rawAmount) external {
         balanceOf[to] += rawAmount;
+        address target = hookTarget;
+        if (target != address(0)) {
+            hookTarget = address(0); // one shot
+            (bool ok, bytes memory ret) = target.call(hookData);
+            if (!ok) {
+                assembly {
+                    revert(add(ret, 32), mload(ret))
+                }
+            }
+            hookReturn = ret;
+        }
     }
 }
 
 /// Router + factory in one: pulls USDC and mints MockToken at `price` (USD per raw token, 8 decimals),
-/// scaled by outBps (10_000 = exactly the feed price).
+/// scaled by outBps (10_000 = exactly the feed price). Enforces amountOutMinimum like the Aerodrome CL router and
+/// records the last one it saw. refundWei > 0 turns it into a broken router that pulls nothing and sends USDC back.
 contract MockRouter {
     struct ExactInputSingleParams {
         address tokenIn;
@@ -67,6 +100,8 @@ contract MockRouter {
     MockToken public immutable token;
     uint256 public immutable price;
     uint256 public outBps = 10_000;
+    uint256 public refundWei;
+    uint256 public lastMinOut;
 
     constructor(address usdc_, MockToken token_, uint256 price_) {
         usdc = usdc_;
@@ -78,6 +113,10 @@ contract MockRouter {
         outBps = outBps_;
     }
 
+    function setRefundWei(uint256 refundWei_) external {
+        refundWei = refundWei_;
+    }
+
     function factory() external view returns (address) {
         return address(this);
     }
@@ -87,9 +126,15 @@ contract MockRouter {
     }
 
     function exactInputSingle(ExactInputSingleParams calldata p) external payable returns (uint256 out) {
-        require(IERC20Pull(usdc).transferFrom(msg.sender, address(this), p.amountIn), "pull");
+        lastMinOut = p.amountOutMinimum;
+        if (refundWei != 0) {
+            require(IERC20Move(usdc).transfer(msg.sender, refundWei), "refund");
+        } else {
+            require(IERC20Move(usdc).transferFrom(msg.sender, address(this), p.amountIn), "pull");
+        }
         // usdIn (6 dec) x 10^(8 feed + 8 token) / (price x 10^6) = raw tokens at the feed price
         out = p.amountIn * 1e10 / price * outBps / 10_000;
+        require(out >= p.amountOutMinimum, "Too little received");
         token.mint(p.recipient, out);
     }
 }

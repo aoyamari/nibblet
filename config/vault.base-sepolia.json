@@ -4,6 +4,7 @@
   "rpc": "https://sepolia.base.org",
   "explorer": "https://sepolia.basescan.org",
   "usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  "factory": "0x7f38A63F1c30409aa76ebdCf4593123C77a9ECB6",
   "deployer": {
     "address": "0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b",
     "envFile": ".env",

@@ -6,9 +6,9 @@
 
 **What:** Malam ini (Selasa 8 Des) antara 21:30 dan 22:00 WIB, setelah pasar AS buka, jalanin `npm run deploy:check` (cuma baca + simulasi, nggak ngirim apa pun) dan lihat baris `AAPLc feed` dan `GOOGLc feed`. Kalau ada yang umurnya tetap > 4 jam pas pasar udah buka, usulin token itu dikeluarin dari `tokens` di `config/vault.base.json` sebelum deploy. Kalau feed-nya segar, baris `simulasi buy $0.5 lewat pool` buat token itu harus PASS; itu bukti rutenya jalan.
 
-**Why:** Waktu `check` 8 Des sore, feed AAPLc umurnya 809 menit dan GOOGLc 343 menit (NVDAc 41 menit, TSLAc 97 menit), jadi beli simulasinya kena `StalePrice` dan rutenya belum kebukti. Allowlist itu immutable di konstruktor vault: token yang feed-nya sering basi di jam pasar bakal selalu revert `StalePrice` dan nggak bisa dihapus setelah deploy.
+**Why:** Waktu `check` 8 Des sore, feed AAPLc umurnya 809 menit dan GOOGLc 343 menit (dicek ulang 18:10 WIB: 835 dan 369 menit) (NVDAc 41 menit, TSLAc 97 menit), jadi beli simulasinya kena `StalePrice` dan rutenya belum kebukti. Allowlist itu immutable di konstruktor vault: token yang feed-nya sering basi di jam pasar bakal selalu revert `StalePrice` dan nggak bisa dihapus setelah deploy.
 
-**Context:** Batas umur feed 4 jam (Eng Review R9, `MAX_FEED_AGE`). Pool keempat token udah dicek cocok dengan `factory(router).getPool` dan policy B20 nerima alamat vault. Ngubah allowlist = ngubah `config/vault.base.json` doang, kontraknya nggak berubah. Builder yang mutusin.
+**Context:** Batas umur feed 4 jam (Eng Review R9, `MAX_FEED_AGE`). Pool keempat token udah dicek cocok dengan `getPool` dari factory Aerodrome yang di-pin (dan `router.factory()` sama), policy B20 nerima alamat vault. Ngubah allowlist = ngubah `config/vault.base.json` doang, kontraknya nggak berubah. Builder yang mutusin. Perhatiin juga: cap belanja per token 40%, jadi ngabisin seluruh budget invest butuh minimal 3 token. Kalau allowlist tinggal 2 token, maksimal 80% budget yang bisa dibelanjain dan 20% sisanya nganggur selamanya (nggak ada withdraw). Opsi kalau AAPLc atau GOOGLc basi: ganti dengan token lain yang feed-nya segar dan punya pool Aerodrome, bukan cuma dibuang.
 
 **Effort:** S
 **Priority:** P1

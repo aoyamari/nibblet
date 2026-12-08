@@ -5,7 +5,8 @@
   "scripts": {
     "test:sim": "node test/vault.sim.mjs",
     "deploy:check": "node deploy.mjs check config/vault.base.json",
-    "rehearse:sepolia": "node test/sepolia-mocks.mjs && node deploy.mjs check config/vault.base-sepolia.json"
+    "rehearse:sepolia": "node test/sepolia-mocks.mjs && node deploy.mjs check config/vault.base-sepolia.json",
+    "test:mutants": "node test/mutants.mjs"
   },
   "dependencies": {
     "viem": "2.58.10"

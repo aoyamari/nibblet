@@ -4,6 +4,7 @@
   "rpc": "https://base-rpc.publicnode.com",
   "explorer": "https://basescan.org",
   "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "factory": "0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef",
   "deployer": {
     "address": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
     "envFile": ".env.p4",

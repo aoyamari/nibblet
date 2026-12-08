@@ -58,6 +58,7 @@ if (now - updatedAt > 3600n) {
 // Owner = agent = opexWallet = the testnet wallet, so later tasks (T6/T10 on Sepolia) can drive this vault.
 const cfg = {
   network: 'base-sepolia', chainId: 84532, rpc: RPC, explorer: 'https://sepolia.basescan.org', usdc: USDC,
+  factory: mocks.router, // MockRouter is its own CL factory
   deployer: { address: account.address, envFile: '.env', keyVar: 'TESTNET_PRIVATE_KEY' },
   agent: account.address, opexWallet: account.address,
   tokens: [{ symbol: 'MOCKc', token: mocks.token, feed: mocks.feed, router: mocks.router, pool: mocks.router, tickSpacing: 10 }],
