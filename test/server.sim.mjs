@@ -1,7 +1,8 @@
 // T6: server.mjs end to end against Base mainnet state. READ ONLY + SIMULATION: the vault exists only inside
-// eth_simulateV1 (prelude), payments are signed by throwaway buyers whose USDC is a state override, and the
-// facilitator is test/x402-sim-facilitator.mjs (real @x402/evm verify/settle code, settlement simulated, nothing
-// broadcast). No CDP call, no real key: the CDP auth path is checked with a throwaway Ed25519 key, offline.
+// eth_simulateV1 (a prelude on the pinned fixture block, funded and allocated so its buy() can run), payments are
+// signed by throwaway buyers whose USDC is a state override, and the facilitator is test/x402-sim-facilitator.mjs
+// (real @x402/evm verify/settle code at head - 3, settlement simulated, nothing broadcast). No CDP call, no real key:
+// the CDP auth path is checked with a throwaway Ed25519 key, offline. The RPC printed and stored is redacted.
 //
 //   node test/server.sim.mjs            (RPC=<url> to change the endpoint)
 //
@@ -14,7 +15,7 @@ import net from 'node:net';
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import {
-  encodeDeployData, encodeFunctionData, decodeFunctionResult, encodeAbiParameters, getContractAddress, keccak256, toHex, parseAbi,
+  encodeFunctionData, decodeFunctionResult, encodeAbiParameters, keccak256, toHex, parseAbi,
   parseEventLogs, getAddress,
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -27,28 +28,23 @@ import { compileWithMocks } from '../lib/build.mjs';
 import * as chain from '../lib/chain.mjs';
 import { createApp, facilitatorFrom, parseUsd } from '../server.mjs';
 import { startSimFacilitator } from './x402-sim-facilitator.mjs';
+import * as S from './sim-vault.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const RPC = process.env.RPC ?? 'https://base-rpc.publicnode.com';
-const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
-const NVDAC = '0xb20000000000000000000078ee7ce2fE4908108C';
-const FEED = '0x04689a41629776563E6822F76f2e57D148d28513';
-const POOL = '0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9';
-const ROUTER = '0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F';
-const FACTORY = '0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef';
+const FAKE_RPC = 'http://127.0.0.1:9/v2/FAKEKEY'; // Hermes #15: this key must never appear in any output
+const { USDC, NVDAC, POOL, FIXTURE_BLOCK: FIX } = S;
 const NETWORK = 'eip155:8453';
 const PRICE = 10_000n; // $0.01
-const OPEN = new Date('2026-12-08T15:00:00Z'); // Tue 10:00 New York
-const SATURDAY = new Date('2026-12-12T15:00:00Z');
 const PATH = '/preflight?token=NVDAc&usd=0.5';
 
-const C = compileWithMocks();
 const usdcAbi = parseAbi([
   'function balanceOf(address) view returns (uint256)', 'function authorizationState(address,bytes32) view returns (bool)',
   'function name() view returns (string)', 'function version() view returns (string)',
   'event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)', 'event Transfer(address indexed from, address indexed to, uint256 value)',
 ]);
 const fresh = () => privateKeyToAccount(generatePrivateKey());
+const codesOf = (b) => (b?.reasons ?? []).map((x) => x.code);
 const slotOf = (a) => keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [a, 9n]));
 
 // ------------------------------------------------------------------ results
@@ -63,67 +59,68 @@ const cleanup = [];
 async function finish(code, note) {
   for (const f of cleanup.reverse()) await f().catch(() => {});
   const failed = results.filter((r) => !r.pass).length;
-  writeFileSync(`${ROOT}evidence/t6_server_result.json`, chain.toJson({ at: new Date().toISOString(), rpc: RPC, passed: results.length - failed, failed, note, info, results }, 1));
+  writeFileSync(`${ROOT}evidence/t6_server_result.json`, chain.toJson({ at: new Date().toISOString(), rpc: chain.redact(RPC), passed: results.length - failed, failed, note, info, results }, 1));
   console.log(`\n${results.length - failed}/${results.length} pass${note ? ` | ${note}` : ''} | written to evidence/t6_server_result.json`);
   process.exit(code);
 }
 const harness = async (msg) => {
-  console.log(`FAIL [HARNESS] ${msg}`);
-  await finish(2, `harness: ${msg}`);
+  console.log(`FAIL [HARNESS] ${chain.redact(msg)}`);
+  await finish(2, `harness: ${chain.redact(msg).slice(0, 300)}`);
 };
 
 // ------------------------------------------------------------------ setup: vault in simulation, funded buyers
 
-const pub = chain.client(RPC, 8453);
-const head = (await pub.getBlockNumber()) - 3n;
-const T0 = (await pub.getBlock({ blockNumber: head })).timestamp + 60n;
-info.baseBlock = head;
+let C; let pub; let head; let fac; let base; let usdcName; let usdcVersion; let vault; let buyerA; let buyerB; let poor;
+const logs = [];
+const outputs = []; // every response body and process output, for the leak check
+const mode = { rpcDown: false, saturday: false };
+let appArgs;
 
-// Feed calibrated to the real pool's $0.50 fill (as in test/chain.sim.mjs), so the paid answer is GO.
-const q = await chain.quote(chain.context(pub, { block: head }), { usdc: USDC, clFactory: FACTORY }, { token: NVDAC, router: ROUTER, pool: POOL, tickSpacing: 10 }, 500_000n);
-if (!q.ok) await harness(`live quote failed: ${q.detail}`);
-const answer = (500_000n * 10n ** 16n) / (q.amountOut * 10n ** 6n);
+async function setup() {
+  C = compileWithMocks();
+  pub = chain.client(RPC, 8453);
+  head = (await pub.getBlockNumber()) - 3n;
+  info.baseBlock = head;
+  info.fixtureBlock = FIX;
 
-const OWNER = fresh().address;
-const deployCall = (art, args) => ({ from: OWNER, data: encodeDeployData({ abi: art.abi, bytecode: art.bytecode, args }) });
-const feed = getContractAddress({ from: OWNER, nonce: 0n });
-const vault = getContractAddress({ from: OWNER, nonce: 1n });
-const prelude = [{
-  blockOverrides: { time: toHex(T0) },
-  calls: [
-    deployCall(C.MockFeed, [8, answer, T0]),
-    deployCall(C.Vault, [USDC, FACTORY, fresh().address, fresh().address, [NVDAC], [feed], [ROUTER], [POOL], [10]]),
-  ],
-}];
-const buyerA = fresh();
-const buyerB = fresh();
-const poor = fresh();
-const funding = { stateOverrides: { [USDC]: { stateDiff: { [slotOf(buyerA.address)]: toHex(1_000_000n, { size: 32 }), [slotOf(buyerB.address)]: toHex(1_000_000n, { size: 32 }) } } }, calls: [] };
-{
-  const out = await pub.request({ method: 'eth_simulateV1', params: [{ blockStateCalls: [funding, ...prelude], validation: false }, toHex(head)] });
-  const bad = out.at(-1).calls.findIndex((c) => c.status !== '0x1');
-  if (bad >= 0) await harness(`prelude call ${bad} failed`);
+  // Vault inside a prelude on the fixture block, feed calibrated to the pool's $0.50 fill there, funded + allocated
+  // so the simulated buy() passes: the paid answer is GO on a weekday, NO_GO MARKET_CLOSED on Saturday.
+  const T = S.times();
+  const answer = (500_000n * 10n ** 16n) / (S.FIXTURE_QUOTE_OUT * 10n ** 6n);
+  const roles = { owner: S.fresh(), agent: S.fresh(), opex: S.fresh() };
+  const open = S.vaultPrelude(C, { ...roles, time: T.open, answer, fund: 10_000_000n });
+  const sat = S.vaultPrelude(C, { ...roles, time: T.saturday, answer, fund: 10_000_000n });
+  for (const [label, p] of [['open', open], ['saturday', sat]]) {
+    if ((await S.preludeFails(pub, FIX, p.blocks)) >= 0) await harness(`prelude ${label} failed`);
+  }
+  vault = open.vault;
+  info.times = { open: T.open, saturday: T.saturday };
+
+  // The facilitator works at head - 3 (EIP-3009 validity is checked against that block's time); the vault address
+  // only receives USDC there, so it needs no code.
+  buyerA = privateKeyToAccount(generatePrivateKey());
+  buyerB = privateKeyToAccount(generatePrivateKey());
+  poor = privateKeyToAccount(generatePrivateKey());
+  const funding = { stateOverrides: { [USDC]: { stateDiff: { [slotOf(buyerA.address)]: toHex(1_000_000n, { size: 32 }), [slotOf(buyerB.address)]: toHex(1_000_000n, { size: 32 }) } } }, calls: [] };
+  fac = await startSimFacilitator({ pub, block: head, baseBlocks: [funding] });
+  cleanup.push(fac.close);
+  [usdcName, usdcVersion] = await Promise.all(['name', 'version'].map((f) => pub.readContract({ address: USDC, abi: usdcAbi, functionName: f })));
+
+  const fakePub = chain.client(FAKE_RPC, 8453);
+  appArgs = {
+    network: NETWORK, vault, usdc: USDC, usdcDomain: { name: usdcName, version: usdcVersion }, price: PRICE,
+    tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url }),
+    chainCtx: () => (mode.rpcDown ? chain.context(fakePub, { block: FIX }) : chain.context(pub, { block: FIX, prelude: (mode.saturday ? sat : open).blocks })),
+    log: (l) => logs.push(l),
+  };
+  base = await listen(createApp(appArgs));
 }
 
-const fac = await startSimFacilitator({ pub, block: head, baseBlocks: [funding, ...prelude] });
-cleanup.push(fac.close);
-const [usdcName, usdcVersion] = await Promise.all(['name', 'version'].map((f) => pub.readContract({ address: USDC, abi: usdcAbi, functionName: f })));
-
-const logs = [];
-const mode = { rpcDown: false, now: OPEN };
-const downPub = chain.client('http://127.0.0.1:9', 8453);
-const appArgs = {
-  network: NETWORK, vault, usdc: USDC, usdcDomain: { name: usdcName, version: usdcVersion }, price: PRICE,
-  tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url }),
-  chainCtx: () => (mode.rpcDown ? chain.context(downPub, { block: head }) : chain.context(pub, { block: head, prelude })),
-  now: () => mode.now, log: (l) => logs.push(l),
-};
 const listen = async (app) => {
   const s = await new Promise((resolve) => { const x = app.listen(0, '127.0.0.1', () => resolve(x)); });
   cleanup.push(() => new Promise((r) => s.close(r)));
   return `http://127.0.0.1:${s.address().port}`;
 };
-const base = await listen(createApp(appArgs));
 
 // ------------------------------------------------------------------ helpers
 
@@ -141,6 +138,7 @@ async function paymentFor(acct, mutate) {
 const send = async (headers, url = base) => {
   const r = await fetch(url + PATH, { headers });
   const text = await r.text();
+  outputs.push(text);
   let body; try { body = JSON.parse(text); } catch { body = text; }
   const req = r.headers.get('payment-required');
   const settle = r.headers.get('payment-response');
@@ -204,7 +202,12 @@ async function paidPaths() {
   const ok = await send(pay.headers);
   record(g, 'valid payment -> 200 GO, settled once', ok.status === 200 && ok.body.verdict === 'GO' && ok.settle?.success === true && fac.stats.settled === s0 + 1,
     `${ok.status} ${ok.body.verdict} ${chain.toJson(ok.body.reasons)} settled ${fac.stats.settled - s0}`);
-  record(g, 'response echoes the request and the vault limits; source block pinned', ok.body.request?.token === 'NVDAc' && ok.body.request?.usd === '0.5' && ok.body.vault?.limits?.deviationBps === '200');
+  const lim = ok.body.vault?.limits ?? {};
+  record(g, 'GO = market GO + executable GO (vault.buy simulated from the agent); limits are JSON strings of the vault getters (Hermes #18)',
+    ok.body.marketVerdict === 'GO' && ok.body.executableVerdict === 'GO' && ok.body.checks?.buy?.ok === true && typeof lim.deviationBps === 'string'
+      && lim.deviationBps === '200' && lim.minBuy === '500000' && lim.capBps === '4000' && ok.body.request?.token === 'NVDAc' && ok.body.request?.usd === '0.5',
+    `market ${ok.body.marketVerdict}, executable ${ok.body.executableVerdict}, buy gas ${ok.body.checks?.buy?.gasUsed}, deviationBps ${typeof lim.deviationBps} ${lim.deviationBps}`);
+  record(g, 'source = the pinned block, time = its timestamp; the request has no clock (Hermes #12)', ok.body.source?.block === String(FIX) && ok.body.source?.blockTime === String(info.times.open));
 
   // Flag 6: the settlement is EIP-3009, so USDC emits AuthorizationUsed and Transfer(buyer -> vault, price).
   const auth = pay.payload.payload.authorization;
@@ -260,18 +263,26 @@ async function paidPaths() {
   const st0 = fac.stats.settle;
   const down = await send(payC.headers);
   mode.rpcDown = false;
-  record(g, 'RPC down after a valid payment -> 503 NO_GO unavailable, settle never called (not charged)',
-    down.status === 503 && down.body.verdict === 'NO_GO' && down.body.unavailable === true && fac.stats.settle === st0 && fac.stats.settled === s1 && !down.settle,
-    `${down.status} ${down.body.verdict} ${down.body.reasons?.[0]?.detail?.slice(0, 60)}`);
+  record(g, 'RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, settle never called (not charged)',
+    down.status === 503 && down.body.verdict === 'NO_GO' && down.body.unavailable === true && codesOf(down.body).join() === 'DATA_UNAVAILABLE'
+      && fac.stats.settle === st0 && fac.stats.settled === s1 && !down.settle,
+    `${down.status} ${down.body.verdict} ${codesOf(down.body)}`);
+  const downLog = logs.find((l) => l.startsWith('preflight unavailable'));
+  record(g, 'RPC URL with a key: 503 body has only the code; the log has the redacted detail (host kept, key gone) (Hermes #15, #16)',
+    !JSON.stringify(down.body).includes('FAKEKEY') && !JSON.stringify(down.body).includes('URL') && !!downLog && downLog.includes('http://127.0.0.1:9') && !downLog.includes('FAKEKEY'),
+    downLog?.slice(0, 120));
   const retry = await send(payC.headers);
   record(g, 'same payment retried after the RPC is back -> 200, settled once', retry.status === 200 && retry.body.verdict === 'GO' && fac.stats.settled === s1 + 1, `${retry.status} ${retry.body.verdict}`);
 
-  // NO_GO is a paid answer.
-  mode.now = SATURDAY;
+  // NO_GO is a paid answer. Saturday = a prelude block on a Saturday: the block's time decides, not the request.
+  mode.saturday = true;
   const sat = await send((await paymentFor(buyerB)).headers);
-  mode.now = OPEN;
-  record(g, 'market closed -> 200 NO_GO MARKET_CLOSED, settled (the verdict is what is sold)',
-    sat.status === 200 && sat.body.verdict === 'NO_GO' && sat.body.reasons.map((x) => x.code).join() === 'MARKET_CLOSED' && fac.stats.settled === s1 + 2);
+  mode.saturday = false;
+  record(g, 'Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold)',
+    sat.status === 200 && sat.body.verdict === 'NO_GO' && codesOf(sat.body).join() === 'MARKET_CLOSED' && sat.body.executableVerdict === 'GO' && fac.stats.settled === s1 + 2,
+    `${sat.status} ${sat.body.verdict} ${codesOf(sat.body)} executable ${sat.body.executableVerdict}`);
+  record(g, 'every reason in every answer is a stable code with structured fields, no raw detail text (Hermes #16)',
+    [ok, sat, down].every((x) => (x.body.reasons ?? []).every((r) => /^[A-Za-z_]+$/.test(r.code) && !('detail' in r))));
 
   // The standard x402 fetch client against this server.
   const pf = wrapFetchWithPayment(fetch, new x402Client().register('eip155:*', new ClientScheme(buyerB)));
@@ -345,9 +356,20 @@ async function processPaths() {
   try { facilitatorFrom({ kind: 'cdp', envFile, keyIdVar: 'CDP_API_KEY_ID', secretVar: 'NOPE' }); } catch (e) { msg = e.message; }
   record(g, 'missing CDP secret -> refuses, message names the variable only', /NOPE nggak ada/.test(msg) && !msg.includes(secret), msg);
   record(g, 'no log line or process output contains the secret', ![...logs, rb.out, rd.out, rc.out].some((l) => l.includes(secret)));
+
+  // Hermes #15: an RPC URL with a key in its path, through `check` and through a start that fails at the chain read.
+  const rk = await run(['check', cfg({ port: free, rpc: FAKE_RPC })]);
+  const rec = join(dir, 'deploy.json');
+  writeFileSync(rec, JSON.stringify({ chainId: 8453, address: vault }));
+  const rs = await run([cfg({ port: free, rpc: FAKE_RPC, deployment: rec })]);
+  outputs.push(rk.out, rs.out, rc.out, rb.out, rd.out);
+  record(g, '`check` with a keyed RPC URL: RPC FAIL names the host only, never the key', rk.code === 1 && /^FAIL RPC .*http:\/\/127\.0\.0\.1:9/m.test(rk.out) && !rk.out.includes('FAKEKEY'),
+    rk.out.split('\n').find((l) => l.startsWith('FAIL RPC'))?.slice(0, 120));
+  record(g, 'start with a keyed RPC URL fails at the vault read; the message has no key', rs.code === 1 && /server not started/.test(rs.out) && !rs.out.includes('FAKEKEY'), rs.out.trim().split('\n').at(-1).slice(0, 120));
 }
 
 try {
+  await setup();
   await freePaths();
   await paidPaths();
   await processPaths();
@@ -355,4 +377,6 @@ try {
   await harness(e.stack ?? e.message);
 }
 info.facilitator = fac.stats;
+const leaked = [...logs, ...outputs, ...results.map((r) => `${r.case} ${r.detail}`), chain.toJson(info)].filter((t) => String(t).includes('FAKEKEY'));
+record('D leaks', 'the fake RPC path key appears in no log line, response, process output or result (Hermes #15)', leaked.length === 0, `${logs.length + outputs.length} texts checked`);
 await finish(results.some((r) => !r.pass) ? 1 : 0);

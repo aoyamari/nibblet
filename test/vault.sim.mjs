@@ -544,6 +544,17 @@ async function s5() {
   sc.tx('mock: router pulls nothing and sends 1 wei USDC back', RELAYER, router, C.MockRouter.abi, 'setRefundWei', [1n]);
   sc.tx('USDC balance goes UP during the swap -> Deviation, not Panic(0x11) (audit #6)', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'Deviation' });
   sc.tx('mock: router behaves again', RELAYER, router, C.MockRouter.abi, 'setRefundWei', [0n]);
+  sc.tx('mock: feed $60M per raw token', RELAYER, feed, C.MockFeed.abi, 'set', [6_000_000_000_000_000n, ctx.T0]);
+  sc.view('check($0.50) when the feed-implied amount is 0 -> ZeroAmount (Hermes chain #3)', V, vaultAbi, 'check', [token, 500_000n], eq(sel('ZeroAmount')));
+  setOut(100_000);
+  sc.tx('feed-implied amount 0, router would pay 8 raw -> ZeroAmount before the swap, not Deviation (Hermes chain #3)', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'ZeroAmount' });
+  setOut(10_000);
+  allowanceZero('after ZeroAmount (expected)');
+  sc.tx('mock: feed $50M per raw token (expected 1 raw, amountOutMinimum 0)', RELAYER, feed, C.MockFeed.abi, 'set', [5_000_000_000_000_000n, ctx.T0]);
+  setOut(0);
+  sc.tx('expected 1 raw, router pays 0 and amountOutMinimum is 0 -> ZeroAmount, not Deviation (Hermes chain #3)', AGENT, V, vaultAbi, 'buy', [token, 500_000n], { revert: 'ZeroAmount' });
+  setOut(10_000);
+  sc.tx('mock: feed back to $100', RELAYER, feed, C.MockFeed.abi, 'set', [PRICE, ctx.T0]);
   sc.tx('mock: token.uiMultiplier() reverts', RELAYER, token, C.MockToken.abi, 'setMultiplierReverts', [true]);
   sc.tx('owner buys while uiMultiplier() reverts -> buy works, multiplier logged 0 (audit #8)', OWNER, V, vaultAbi, 'buy', [token, 500_000n], 'ok', purchased({ received: 500_000n, multiplier: 0n }));
   sc.view('spentTotal 2.00 (4 successful buys)', V, vaultAbi, 'spentTotal', [], eq(2_000_000n));

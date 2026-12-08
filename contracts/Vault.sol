@@ -91,6 +91,7 @@ contract Vault {
     error UnusedAuthorization();
     error ClaimExceedsInflow();
     error Reentrancy();
+    error ZeroAmount(); // the feed-implied amount, or the amount received, is zero
     error BadConfig(); // constructor only
 
     /// One x402 payment: the EIP-3009 (authorizer, nonce) pair and the amount it paid. The vault checks that the
@@ -248,7 +249,8 @@ contract Vault {
             if (reason != bytes4(0)) _revertWith(reason);
         }
         Route memory r = routes[token];
-        uint256 expected = usdIn * 10 ** (uint256(r.feedDecimals) + r.tokenDecimals) / (price * 1e6);
+        uint256 expected = _expectedOut(token, usdIn, price);
+        if (expected == 0) revert ZeroAmount(); // a feed this high buys nothing for usdIn; never swap for zero
         uint256 usdcBefore = usdc.balanceOf(address(this));
         uint256 tokenBefore = IERC20(token).balanceOf(address(this));
 
@@ -261,6 +263,7 @@ contract Vault {
         _swap(r, token, usdIn, expected * (10_000 - DEVIATION_BPS) / 10_000);
         _checkOutflow(usdcBefore, usdIn);
         received = _received(token, tokenBefore);
+        if (received == 0) revert ZeroAmount();
         if (
             received * 10_000 < expected * (10_000 - DEVIATION_BPS)
                 || received * 10_000 > expected * (10_000 + DEVIATION_BPS)
@@ -271,9 +274,11 @@ contract Vault {
     }
 
     /// The error selector buy(token, usdIn) would revert with, or 0x00000000 if every check passes.
-    /// Not covered: NotOwner (depends on the caller) and Deviation (needs the swap; preflight simulates it).
+    /// Not covered: NotOwner (depends on the caller), Deviation and a zero fill (need the swap; preflight simulates it).
     function check(address token, uint256 usdIn) external view returns (bytes4 reason) {
-        (reason,) = _check(token, usdIn);
+        uint256 price;
+        (reason, price) = _check(token, usdIn);
+        if (reason == bytes4(0) && _expectedOut(token, usdIn, price) == 0) reason = ZeroAmount.selector;
     }
 
     // ---------------------------------------------------------------- owner
@@ -331,6 +336,12 @@ contract Vault {
         if ((spent[token] + usdIn) * 10_000 > investTotal * CAP_BPS) return (CapExceeded.selector, 0);
         if (usdIn < MIN_BUY) return (BelowMinimum.selector, 0);
         return (bytes4(0), uint256(answer));
+    }
+
+    /// Raw tokens the feed says usdIn buys. The feed is USD per raw token, so never times the UI multiplier.
+    function _expectedOut(address token, uint256 usdIn, uint256 price) private view returns (uint256) {
+        Route storage r = routes[token];
+        return usdIn * 10 ** (uint256(r.feedDecimals) + r.tokenDecimals) / (price * 1e6);
     }
 
     function _swap(Route memory r, address token, uint256 usdIn, uint256 minOut) private {

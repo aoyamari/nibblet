@@ -12,6 +12,10 @@
 // only when the response status is below 400. A request with bad input gets 400 before any payment is asked for. A
 // chain read failure answers 503 (never GO) and is not settled, so the buyer is not charged. NO_GO is a paid answer.
 //
+// The verdict (lib/chain.mjs): GO only when the market checks pass AND vault.buy(token, usd) simulated from the
+// vault's agent at the same block succeeds with the right balance changes. Time is the block's, never the request's.
+// Responses carry stable codes only; the redacted detail of a failed read goes to the log, never to the buyer.
+//
 // Replay: one EIP-3009 authorization (payer, nonce) buys one answer. The server holds it from the moment a request
 // carries it; a second request with it, sequential or concurrent, gets 402 without reaching the facilitator. If the
 // request ends without settlement (status >= 400), the hold is released so the same authorization can be retried.
@@ -61,8 +65,7 @@ const defaultLog = (line) => process.stdout.write(`${line}\n`);
  * at a vault inside a simulation (chainCtx) and at a local facilitator (facilitator).
  */
 export function createApp({
-  network, vault, usdc, usdcDomain, price, maxTimeoutSeconds = 120, tokens, facilitator, chainCtx,
-  now = () => new Date(), log = defaultLog,
+  network, vault, usdc, usdcDomain, price, maxTimeoutSeconds = 120, tokens, facilitator, chainCtx, log = defaultLog,
 }) {
   const bySymbol = new Map(tokens.map((t) => [t.symbol.toLowerCase(), t]));
   const byAddress = new Map(tokens.map((t) => [getAddress(t.address), t]));
@@ -79,8 +82,9 @@ export function createApp({
   const routes = {
     'GET /preflight': {
       accepts,
-      description: 'Pre-trade check before buying a tokenized stock on Base with USDC: GO or NO_GO from US market hours, '
-        + 'the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a simulated swap against the feed (vault limits).',
+      description: 'Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink '
+        + 'NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault\'s own buy() simulates '
+        + 'successfully from its agent at the same block (budget, cap, minimum, deviation are the vault\'s).',
       mimeType: 'application/json',
       extensions: declareDiscoveryExtension({
         input: { token: symbols[0], usd: '0.5' },
@@ -91,7 +95,12 @@ export function createApp({
           },
           required: ['token', 'usd'],
         },
-        output: { example: { verdict: 'NO_GO', reasons: [{ code: 'MARKET_CLOSED', detail: '2026-12-12 Sat 10:00 New York, session 09:30-16:00 ET' }], flags: [] } },
+        output: {
+          example: {
+            verdict: 'NO_GO', marketVerdict: 'NO_GO', executableVerdict: 'GO',
+            reasons: [{ code: 'MARKET_CLOSED', why: 'WEEKEND', newYork: '2026-12-12 Sat 11:00' }], warnings: [], flags: [],
+          },
+        },
       }),
     },
   };
@@ -155,15 +164,22 @@ export function createApp({
 
   app.get('/preflight', async (req, res) => {
     const { token, usdIn, usd } = res.locals.input;
-    const r = await chain.preflight(chainCtx(), { vault, token: token.address, usdIn, now: now() });
+    const r = await chain.preflight(chainCtx(), { vault, token: token.address, usdIn });
     res.locals.verdict = r.verdict;
     const body = { ...r, request: { token: token.symbol, tokenAddress: token.address, usd } };
     if (r.unavailable) {
       // >= 400: the middleware cancels settlement, so the buyer is not charged for a failed read.
+      log(`preflight unavailable ${r.reasons[0]?.code}: ${chain.redact(r.internal).replace(/\s+/g, ' ').slice(0, 300)}`);
       res.status(503).type('json').send(chain.toJson({ error: 'chain data unavailable, not charged; retry', ...body }));
       return;
     }
     res.status(200).type('json').send(chain.toJson(body));
+  });
+
+  // Anything thrown past the handlers: a code for the client, the redacted message for the log (Hermes #15, #16).
+  app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
+    log(`error ${req.method} ${req.path}: ${chain.redact(err?.message ?? err).replace(/\s+/g, ' ').slice(0, 300)}`);
+    if (!res.headersSent) res.status(500).json({ error: 'INTERNAL_ERROR' });
   });
 
   return app;
@@ -249,7 +265,7 @@ async function start(configPath) {
   });
   const server = app.listen(cfg.port, cfg.host);
   server.on('error', (e) => {
-    console.error(e.code === 'EADDRINUSE' ? `port ${cfg.port} on ${cfg.host} is already in use; nothing started` : `listen failed: ${e.message}`);
+    console.error(e.code === 'EADDRINUSE' ? `port ${cfg.port} on ${cfg.host} is already in use; nothing started` : `listen failed: ${chain.redact(e.message)}`);
     process.exit(1);
   });
   server.on('listening', () => {
@@ -259,7 +275,8 @@ async function start(configPath) {
 
 async function check(configPath) {
   const rows = [];
-  const row = (status, what, detail = '') => { rows.push(status); console.log(`${status} ${what}${detail ? ` | ${detail}` : ''}`); };
+  // Every detail goes through redact: library errors name the RPC URL, whose path or query can hold a key.
+  const row = (status, what, detail = '') => { rows.push(status); console.log(`${status} ${what}${detail ? ` | ${chain.redact(detail).replace(/\s+/g, ' ').slice(0, 300)}` : ''}`); };
   let cfg;
   try {
     cfg = loadConfig(configPath);
@@ -278,7 +295,7 @@ async function check(configPath) {
     const [name, version] = await Promise.all(['name', 'version'].map((f) => pub.readContract({ address: usdc, abi: erc20Meta, functionName: f })));
     row('PASS', 'native USDC EIP-712 domain (read on chain)', `${usdc} "${name}" v${version}`);
   } catch (e) {
-    row('FAIL', 'RPC', e.shortMessage ?? e.message);
+    row('FAIL', 'RPC', e.message);
   }
   try {
     const vault = vaultFromDeployment(cfg);
@@ -302,7 +319,7 @@ if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
   const [cmd, arg] = process.argv.slice(2);
   const run = cmd === 'check' ? check(arg ?? 'config/server.base.json') : start(cmd ?? 'config/server.base.json').then(() => 0);
   run.then((code) => { if (code) process.exit(code); }).catch((e) => {
-    console.error(`server not started: ${e.message}`);
+    console.error(`server not started: ${chain.redact(e.message)}`);
     process.exit(1);
   });
 }

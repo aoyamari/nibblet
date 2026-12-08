@@ -138,3 +138,23 @@ contract MockRouter {
         token.mint(p.recipient, out);
     }
 }
+
+/// A "vault" whose buy() reports success without moving anything: lib/chain.mjs must not take a successful call and
+/// a return value as proof; it checks the balance deltas and the Purchased event itself. emitEvent makes it also log
+/// a Purchased that matches the call.
+contract MockLyingVault {
+    event Purchased(
+        address indexed token, uint256 multiplier, uint256 clPrice, uint256 usdIn, uint256 received, uint256 spentFrom, uint256 spentTo
+    );
+
+    bool public immutable emitEvent;
+
+    constructor(bool emitEvent_) {
+        emitEvent = emitEvent_;
+    }
+
+    function buy(address token, uint256 usdIn) external returns (uint256) {
+        if (emitEvent) emit Purchased(token, 0, 0, usdIn, usdIn, 0, usdIn);
+        return usdIn;
+    }
+}

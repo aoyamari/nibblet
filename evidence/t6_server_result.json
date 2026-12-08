@@ -1,16 +1,21 @@
 {
- "at": "2026-12-08T11:48:53.080Z",
+ "at": "2026-12-08T12:35:54.810Z",
  "rpc": "https://base-rpc.publicnode.com",
- "passed": 38,
+ "passed": 44,
  "failed": 0,
  "info": {
-  "baseBlock": "67700735",
+  "baseBlock": "67714823",
+  "fixtureBlock": "67700000",
+  "times": {
+   "open": "1796832000",
+   "saturday": "1797091200"
+  },
   "paymentRequired": {
    "x402Version": 2,
    "error": "Payment required",
    "resource": {
-    "url": "http://127.0.0.1:39933/preflight?token=NVDAc&usd=0.5",
-    "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO or NO_GO from US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a simulated swap against the feed (vault limits).",
+    "url": "http://127.0.0.1:39177/preflight?token=NVDAc&usd=0.5",
+    "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault's own buy() simulates successfully from its agent at the same block (budget, cap, minimum, deviation are the vault's).",
     "mimeType": "application/json"
    },
    "accepts": [
@@ -19,7 +24,7 @@
      "network": "eip155:8453",
      "amount": "10000",
      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-     "payTo": "0x02b20C72714577fEa087bd56E1f0b2F5Cb5f61AF",
+     "payTo": "0x5d6f60CA7C83e7E5490CCF66e8FAe3dFD23AD563",
      "maxTimeoutSeconds": 120,
      "extra": {
       "name": "USD Coin",
@@ -43,12 +48,16 @@
        "type": "json",
        "example": {
         "verdict": "NO_GO",
+        "marketVerdict": "NO_GO",
+        "executableVerdict": "GO",
         "reasons": [
          {
           "code": "MARKET_CLOSED",
-          "detail": "2026-12-12 Sat 10:00 New York, session 09:30-16:00 ET"
+          "why": "WEEKEND",
+          "newYork": "2026-12-12 Sat 11:00"
          }
         ],
+        "warnings": [],
         "flags": []
        }
       }
@@ -138,7 +147,7 @@
    "group": "A free",
    "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01)",
    "pass": true,
-   "detail": "exact eip155:8453 payTo 0x02b20C72714577fEa087bd56E1f0b2F5Cb5f61AF asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000"
+   "detail": "exact eip155:8453 payTo 0x5d6f60CA7C83e7E5490CCF66e8FAe3dFD23AD563 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000"
   },
   {
    "group": "A free",
@@ -178,7 +187,13 @@
   },
   {
    "group": "B paid",
-   "case": "response echoes the request and the vault limits; source block pinned",
+   "case": "GO = market GO + executable GO (vault.buy simulated from the agent); limits are JSON strings of the vault getters (Hermes #18)",
+   "pass": true,
+   "detail": "market GO, executable GO, buy gas 311150, deviationBps string 200"
+  },
+  {
+   "group": "B paid",
+   "case": "source = the pinned block, time = its timestamp; the request has no clock (Hermes #12)",
    "pass": true,
    "detail": ""
   },
@@ -268,9 +283,15 @@
   },
   {
    "group": "B paid",
-   "case": "RPC down after a valid payment -> 503 NO_GO unavailable, settle never called (not charged)",
+   "case": "RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, settle never called (not charged)",
    "pass": true,
-   "detail": "503 NO_GO RPC: HTTP request failed."
+   "detail": "503 NO_GO DATA_UNAVAILABLE"
+  },
+  {
+   "group": "B paid",
+   "case": "RPC URL with a key: 503 body has only the code; the log has the redacted detail (host kept, key gone) (Hermes #15, #16)",
+   "pass": true,
+   "detail": "preflight unavailable DATA_UNAVAILABLE: RPC: HTTP request failed. URL: http://127.0.0.1:9 Request body: {\"method\":\"eth_c"
   },
   {
    "group": "B paid",
@@ -280,7 +301,13 @@
   },
   {
    "group": "B paid",
-   "case": "market closed -> 200 NO_GO MARKET_CLOSED, settled (the verdict is what is sold)",
+   "case": "Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold)",
+   "pass": true,
+   "detail": "200 NO_GO MARKET_CLOSED executable GO"
+  },
+  {
+   "group": "B paid",
+   "case": "every reason in every answer is a stable code with structured fields, no raw detail text (Hermes #16)",
    "pass": true,
    "detail": ""
   },
@@ -300,37 +327,37 @@
    "group": "B paid",
    "case": "request log: one line per request, no payment header content",
    "pass": true,
-   "detail": "40 lines, e.g. 2026-12-08T11:48:44.108Z GET /preflight token=NVDAc usd=0.5 -> 200 GO 368ms"
+   "detail": "41 lines, e.g. 2026-12-08T12:35:41.933Z GET /preflight token=NVDAc usd=0.5 -> 200 GO 530ms"
   },
   {
    "group": "C process",
    "case": "port 4199 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-SSkPXe/cfg-2bbd9f8cc3dad.json: port 4199 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-gVj6xp/cfg-f2d0f303b09ef.json: port 4199 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "C process",
    "case": "port 20128 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-SSkPXe/cfg-e2f01ce56df9d.json: port 20128 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-gVj6xp/cfg-dfc008f7d8aee.json: port 20128 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "C process",
    "case": "port already in use -> exit 1 before any chain read",
    "pass": true,
-   "detail": "server not started: port 35875 on 127.0.0.1 is already in use"
+   "detail": "server not started: port 44013 on 127.0.0.1 is already in use"
   },
   {
    "group": "C process",
    "case": "no deploy record -> refuses to start (payTo only from deployments/)",
    "pass": true,
-   "detail": "server not started: /tmp/server-test-SSkPXe/missing.json nggak ada: vault belum dideploy di base"
+   "detail": "server not started: /tmp/server-test-gVj6xp/missing.json nggak ada: vault belum dideploy di base"
   },
   {
    "group": "C process",
    "case": "`server.mjs check`: config, port, RPC, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
    "pass": true,
-   "detail": "PASS config; PASS port 33283 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
+   "detail": "PASS config; PASS port 45817 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
   },
   {
    "group": "C process",
@@ -348,13 +375,31 @@
    "group": "C process",
    "case": "missing CDP secret -> refuses, message names the variable only",
    "pass": true,
-   "detail": "NOPE nggak ada di /tmp/server-test-SSkPXe/.env.cdp-test"
+   "detail": "NOPE nggak ada di /tmp/server-test-gVj6xp/.env.cdp-test"
   },
   {
    "group": "C process",
    "case": "no log line or process output contains the secret",
    "pass": true,
    "detail": ""
+  },
+  {
+   "group": "C process",
+   "case": "`check` with a keyed RPC URL: RPC FAIL names the host only, never the key",
+   "pass": true,
+   "detail": "FAIL RPC | HTTP request failed. URL: http://127.0.0.1:9 Request body: {\"method\":\"eth_chainId\"} Details: fetch failed Ver"
+  },
+  {
+   "group": "C process",
+   "case": "start with a keyed RPC URL fails at the vault read; the message has no key",
+   "pass": true,
+   "detail": "Version: viem@2.58.10"
+  },
+  {
+   "group": "D leaks",
+   "case": "the fake RPC path key appears in no log line, response, process output or result (Hermes #15)",
+   "pass": true,
+   "detail": "63 texts checked"
   }
  ]
 }

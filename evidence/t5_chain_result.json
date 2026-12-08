@@ -1,20 +1,35 @@
 {
- "at": "2026-12-08T11:49:14.659Z",
+ "at": "2026-12-08T12:35:34.113Z",
  "rpc": "https://base-rpc.publicnode.com",
- "passed": 43,
+ "passed": 87,
  "failed": 0,
  "info": {
-  "baseBlock": "67700863",
-  "liveQuote": {
-   "block": "67700863",
-   "amountOut": "373783",
-   "feedAnswer": "13375691445",
-   "feedExpected": "373812",
-   "deviationBps": 0
+  "fixtureBlock": "67700000",
+  "fixtureQuote": {
+   "ok": true,
+   "amountOut": "373476",
+   "gasUsed": "206559"
   },
-  "calibratedAnswer": "13376745330",
+  "liveQuote": {
+   "block": "67714696",
+   "amountOut": "375107",
+   "feedAnswer": "13354680148",
+   "feedExpected": "374400",
+   "deviationBps": 18
+  },
+  "times": {
+   "open": "1796832000",
+   "saturday": "1797091200",
+   "newYork": "2026-12-09 Wed 11:00"
+  },
+  "calibratedAnswer": "13387741113",
+  "buyGas": {
+   "gasUsed": "311150",
+   "gasWithBuffer": "388937"
+  },
+  "capAt": [],
   "faultInjection": {
-   "requestsPerGoRun": 10,
+   "requestsPerGoRun": 13,
    "outcomes": [
     "1:NO_GO/unavailable",
     "2:NO_GO/unavailable",
@@ -25,40 +40,85 @@
     "7:NO_GO/unavailable",
     "8:NO_GO/unavailable",
     "9:NO_GO/unavailable",
-    "10:NO_GO/unavailable"
+    "10:NO_GO/unavailable",
+    "11:NO_GO/unavailable",
+    "12:NO_GO/unavailable",
+    "13:NO_GO/unavailable"
    ]
   }
  },
  "results": [
   {
    "group": "A pure",
-   "case": "market: Tue 09:29 ET closed, 09:30 open, 15:59 open, 16:00 closed",
+   "case": "market EST: Tue 09:29 closed, 09:30 open, 15:59 open, 16:00 closed",
    "pass": true,
    "detail": "got [false,true,true,false]"
   },
   {
    "group": "A pure",
-   "case": "market: Saturday closed, Christmas closed, 24 Dec closes 13:00 ET",
+   "case": "market DST 2026: Fri 6 Mar EST opens 14:30Z; Mon 9 Mar EDT opens 13:30Z and closes 20:00Z; Mon 2 Nov EST again 14:30Z",
    "pass": true,
-   "detail": "got [false,false,true,false]"
+   "detail": "got [false,true,false,true,true,false,false,true]"
   },
   {
    "group": "A pure",
-   "case": "feed: age == MAX_FEED_AGE ok, +1s stale (vault: block.timestamp - updatedAt > MAX_FEED_AGE)",
+   "case": "NYSE table in lib/chain.mjs == the published 2026 + 2027 calendar, exactly",
+   "pass": true,
+   "detail": "got {\"2026\":{\"holidays\":[\"2026-01-01\",\"2026-01-19\",\"2026-02-16\",\"2026-04-03\",\"2026-05-25\",\"2026-06-19\",\"2026-07-03\",\"2026-09-07\",\"2026-11-26\",\"2026-12-25\"],\"early\":[\"2026-11-27\",\"2026-12-24\"]},\"2027\":{\"holidays\":[\"2027-01-01\",\"2027-01-18\",\"2027-02-15\",\"2027-03-26\",\"2027-05-31\",\"2027-06-18\",\"2027-07-05\",\"2027-09-06\",\"2027-11-25\",\"2027-12-24\"],\"early\":[\"2027-11-26\"]}}"
+  },
+  {
+   "group": "A pure",
+   "case": "every 2026/2027 holiday (20) closed all day as HOLIDAY, incl. 2027-01-01, 07-05, 11-25, 12-24",
+   "pass": true,
+   "detail": "got [\"2026-01-01:HOLIDAY\",\"2026-01-19:HOLIDAY\",\"2026-02-16:HOLIDAY\",\"2026-04-03:HOLIDAY\",\"2026-05-25:HOLIDAY\",\"2026-06-19:HOLIDAY\",\"2026-07-03:HOLIDAY\",\"2026-09-07:HOLIDAY\",\"2026-11-26:HOLIDAY\",\"2026-12-25:HOLIDAY\",\"2027-01-01:HOLIDAY\",\"2027-01-18:HOLIDAY\",\"2027-02-15:HOLIDAY\",\"2027-03-26:HOLIDAY\",\"2027-05-31:HOLIDAY\",\"2027-06-18:HOLIDAY\",\"2027-07-05:HOLIDAY\",\"2027-09-06:HOLIDAY\",\"2027-11-25:HOLIDAY\",\"2027-12-24:HOLIDAY\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "every early close (2026-11-27, 2026-12-24, 2027-11-26): 12:59 ET open, 13:00 ET EARLY_CLOSE",
+   "pass": true,
+   "detail": "got [\"OPEN/EARLY_CLOSE\",\"OPEN/EARLY_CLOSE\",\"OPEN/EARLY_CLOSE\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "2027 ordinary days open: Mon 4 Jan, Fri 2 Jul, Thu 23 Dec (11:00 ET)",
+   "pass": true,
+   "detail": "got [true,true,true]"
+  },
+  {
+   "group": "A pure",
+   "case": "years outside the calendar are closed (fail-closed): Wed 31 Dec 2025, Mon 3 Jan 2028",
+   "pass": true,
+   "detail": "got [\"CALENDAR_UNKNOWN\",\"CALENDAR_UNKNOWN\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "weekend closed",
+   "pass": true,
+   "detail": "got [\"WEEKEND\",\"WEEKEND\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "feed: age == maxAge ok, +1s stale",
    "pass": true,
    "detail": "got [true,false]"
   },
   {
    "group": "A pure",
-   "case": "feed: updatedAt == now ok, now+1 stale, answer 0 and -1 stale (audit #7)",
+   "case": "feed: updatedAt == now ok, now+1 stale, answer 0 and -1 stale",
    "pass": true,
    "detail": "got [true,false,false,false]"
   },
   {
    "group": "A pure",
-   "case": "expectedOut: $0.50 at $100/raw token (8+8 dec) = 500000 raw, the vault suite S5 basis (minOut 490000 = 98%)",
+   "case": "expectedOut: $0.50 at $100/raw token = 500000 raw with USDC 6 decimals, the same with an 18-decimal USDC (Hermes #14)",
    "pass": true,
-   "detail": "got \"500000\""
+   "detail": "got [\"500000\",\"500000\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "expectedOut: a feed this high buys 0 raw; answer 0 gives 0",
+   "pass": true,
+   "detail": "got [\"0\",\"0\"]"
   },
   {
    "group": "A pure",
@@ -68,9 +128,27 @@
   },
   {
    "group": "A pure",
-   "case": "lib vaultAbi (14 functions) matches the compiled Vault",
+   "case": "deviation needs expected > 0 and received > 0: (0,0) (1,0) (0,500000) all fail (Hermes #3)",
+   "pass": true,
+   "detail": "got [false,false,false]"
+  },
+  {
+   "group": "A pure",
+   "case": "lib vaultAbi (15 entries incl. buy + Purchased) matches the compiled Vault",
    "pass": true,
    "detail": "all present"
+  },
+  {
+   "group": "A pure",
+   "case": "every custom error of the compiled Vault is mapped to a reason code",
+   "pass": true,
+   "detail": "got [\"AlreadyClaimed\",\"BadConfig\",\"BelowMinimum\",\"Blackout\",\"CapExceeded\",\"ClaimExceedsInflow\",\"Deviation\",\"ExceedsBudget\",\"NotAllowed\",\"NotOwner\",\"Reentrancy\",\"StalePrice\",\"UnusedAuthorization\",\"ZeroAmount\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "redact: path, query, user:pass and fragments cut to scheme://host:port (Hermes #15)",
+   "pass": true,
+   "detail": "got [\"HTTP request failed.\\nURL: http://127.0.0.1:9\\nVersion: viem\",\"wss://rpc.example.org:8546\",\"no url here\"]"
   },
   {
    "group": "A pure",
@@ -80,213 +158,417 @@
   },
   {
    "group": "A pure",
-   "case": "loadAccount: the returned account does not expose the key (inspect + JSON)",
+   "case": "loadAccount: the account leaks none of the key's 57 8-char windows (inspect + JSON)",
    "pass": true,
    "detail": ""
   },
   {
    "group": "A pure",
-   "case": "loadAccount: wrong address throws, message has no key material",
+   "case": "loadAccount: wrong address throws; message + stack have no 8-char window of the key",
    "pass": true,
    "detail": ""
   },
   {
    "group": "A pure",
-   "case": "loadAccount: invalid key value throws, message has no key material",
+   "case": "loadAccount: invalid key value throws; message + stack have no 8-char window of the key",
    "pass": true,
    "detail": ""
   },
   {
    "group": "A pure",
-   "case": "loadAccount: missing variable throws, message has no key material",
+   "case": "loadAccount: missing variable throws; message + stack have no 8-char window of the key",
    "pass": true,
    "detail": ""
   },
   {
    "group": "A pure",
-   "case": "loadAccount: missing file throws, message has no key material",
+   "case": "loadAccount: missing file throws; message + stack have no 8-char window of the key",
    "pass": true,
    "detail": ""
   },
   {
-   "group": "B live",
-   "case": "routeCheck NVDAc: pool from the Aerodrome factory, router on it, registry-approved, gauge -> Voter",
+   "group": "B fixture",
+   "case": "routeCheck NVDAc at 67700000: canonical router + factory, approved, pool listed, gauge -> Voter",
+   "pass": true,
+   "detail": "got {\"ok\":true,\"problems\":[],\"warnings\":[]}"
+  },
+  {
+   "group": "B fixture",
+   "case": "routeCheck NVDAc with the AAPLc pool -> POOL_NOT_LISTED + POOL_TOKENS_MISMATCH",
+   "pass": true,
+   "detail": "got [\"POOL_NOT_LISTED\",\"POOL_TOKENS_MISMATCH\"]"
+  },
+  {
+   "group": "B fixture",
+   "case": "routeCheck with a router that is not the pinned Aerodrome router -> ROUTER_NOT_CANONICAL first (Hermes #9)",
+   "pass": true,
+   "detail": "got \"ROUTER_NOT_CANONICAL\""
+  },
+  {
+   "group": "B fixture",
+   "case": "policyCheck NVDAc: B20, the 3 transfer scopes = policy 5 (BLOCKLIST, exists), both transfers simulate, no problems",
+   "pass": true,
+   "detail": "got [true,true,[[\"5\",true,\"BLOCKLIST\"],[\"5\",true,\"BLOCKLIST\"],[\"5\",true,\"BLOCKLIST\"]],[]]"
+  },
+  {
+   "group": "B fixture",
+   "case": "policyCheck of an address without code -> TOKEN_NO_CODE (Hermes #7)",
+   "pass": true,
+   "detail": "got {\"ok\":false,\"b20\":false,\"problems\":[\"TOKEN_NO_CODE\"]}"
+  },
+  {
+   "group": "B fixture",
+   "case": "policyCheck with plain ERC-20 code (USDC) -> not B20, transfers simulate, ok",
+   "pass": true,
+   "detail": "got [true,false]"
+  },
+  {
+   "group": "B fixture",
+   "case": "USDC blacklists the vault -> USDC_BLACKLISTED (read as it is, not hidden by the transfer probe override)",
+   "pass": true,
+   "detail": "got [\"USDC_BLACKLISTED\"]"
+  },
+  {
+   "group": "B fixture",
+   "case": "USDC paused -> USDC_PAUSED + the USDC vault -> pool transfer fails",
+   "pass": true,
+   "detail": "got [\"USDC_PAUSED\",\"USDC_VAULT_TO_POOL_FAILS\"]"
+  },
+  {
+   "group": "B fixture",
+   "case": "quote $0.50 NVDAc at the fixture block = exactly 373476 raw",
+   "pass": true,
+   "detail": "got \"373476\""
+  },
+  {
+   "group": "B fixture",
+   "case": "readMany: one sub-call reverts, optional -> [6, undefined, 6]",
+   "pass": true,
+   "detail": "got [6,null,6]"
+  },
+  {
+   "group": "B fixture",
+   "case": "readMany: the same sub-call required -> ChainError DATA_UNAVAILABLE",
+   "pass": true,
+   "detail": "got \"ChainError:DATA_UNAVAILABLE\""
+  },
+  {
+   "group": "B fixture",
+   "case": "readMany: a uint8 read declared bool (wrong shape) -> DATA_UNAVAILABLE (Hermes #6)",
+   "pass": true,
+   "detail": "got \"ChainError:DATA_UNAVAILABLE\""
+  },
+  {
+   "group": "B fixture",
+   "case": "readMany: Multicall3 answers one result short -> DATA_UNAVAILABLE (Hermes #6)",
+   "pass": true,
+   "detail": "got \"ChainError:DATA_UNAVAILABLE\""
+  },
+  {
+   "group": "B fixture",
+   "case": "eth_simulateV1 answers one call short -> DATA_UNAVAILABLE (Hermes #6)",
+   "pass": true,
+   "detail": "got \"ChainError:DATA_UNAVAILABLE\""
+  },
+  {
+   "group": "C live smoke",
+   "case": "no block given: pinned to head - 3 of this moment",
+   "pass": true,
+   "detail": "pinned 67714696, head 67714699..67714699"
+  },
+  {
+   "group": "C live smoke",
+   "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
+   "pass": true,
+   "detail": "out 375107 vs feed 374400 (18 bps)"
+  },
+  {
+   "group": "C live smoke",
+   "case": "live routeCheck + policyCheck NVDAc ok",
    "pass": true,
    "detail": "no problems"
   },
   {
-   "group": "B live",
-   "case": "routeCheck NVDAc with the AAPLc pool -> not ok",
+   "group": "C live smoke",
+   "case": "live block + funded vault in a prelude -> GO, market GO, executable GO; source.block = the pinned block",
    "pass": true,
-   "detail": "clFactory.getPool() 0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9 != pool; pool tokens are not USDC + token"
+   "detail": "got [\"GO\",\"GO\",\"GO\",[],[],true]"
   },
   {
-   "group": "B live",
-   "case": "policyCheck NVDAc: B20, 3 transfer scopes exist, pool may send + execute, a fresh address may receive",
+   "group": "C live smoke",
+   "case": "non-vault address (getters revert) -> NO_GO unavailable DATA_UNAVAILABLE",
    "pass": true,
-   "detail": "BLOCKLIST/BLOCKLIST/BLOCKLIST"
+   "detail": "got [\"NO_GO\",true,[\"DATA_UNAVAILABLE\"]]"
   },
   {
-   "group": "B live",
-   "case": "policyCheck USDC: not a B20 -> no transfer policy",
+   "group": "C live smoke",
+   "case": "RPC down -> NO_GO unavailable, never GO",
+   "pass": true,
+   "detail": "got [\"NO_GO\",true,[\"DATA_UNAVAILABLE\"]]"
+  },
+  {
+   "group": "C live smoke",
+   "case": "RPC serving another chain -> NO_GO unavailable WRONG_CHAIN",
+   "pass": true,
+   "detail": "got [\"NO_GO\",true,[\"WRONG_CHAIN\"]]"
+  },
+  {
+   "group": "C live smoke",
+   "case": "RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not",
+   "pass": true,
+   "detail": "raw has key: true, result has key: false, internal \"RPC: HTTP request failed.\n\nURL: http://127.0.0.1:9...\""
+  },
+  {
+   "group": "C live smoke",
+   "case": "public reasons carry only a stable code, never the raw message (Hermes #16)",
    "pass": true,
    "detail": ""
   },
   {
-   "group": "B live",
-   "case": "quote $0.50 NVDAc through the real pool (USDC override proven in-block) within ±5% of the real feed (units sanity)",
+   "group": "D vault in simulation",
+   "case": "funded vault, market open, fresh feed, real route -> GO = market GO + executable GO, no reasons",
    "pass": true,
-   "detail": "out 373783 raw vs feed 373812 (0 bps), gas 206563"
+   "detail": "got [\"GO\",\"GO\",\"GO\",[],[],false]"
   },
   {
-   "group": "B live",
-   "case": "preflight with a non-vault address -> NO_GO + unavailable (getters revert)",
+   "group": "D vault in simulation",
+   "case": "limits are bigints straight from the vault getters (Hermes #18)",
    "pass": true,
-   "detail": "usdc on 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 reverted"
+   "detail": "got [\"maxFeedAge:bigint:14400\",\"deviationBps:bigint:200\",\"minBuy:bigint:500000\",\"capBps:bigint:4000\"]"
   },
   {
-   "group": "B live",
-   "case": "RPC down -> NO_GO + unavailable, never GO",
+   "group": "D vault in simulation",
+   "case": "every check ran and passed, including the simulated buy",
    "pass": true,
-   "detail": "RPC: HTTP request failed."
+   "detail": "got {\"market\":true,\"feed\":true,\"blackout\":true,\"route\":true,\"policy\":true,\"quote\":true,\"buy\":true}"
   },
   {
-   "group": "B live",
-   "case": "RPC serving another chain -> NO_GO + unavailable",
+   "group": "D vault in simulation",
+   "case": "inside a prelude the token is still seen as a B20 (code read by simulation) with its 3 policies checked",
    "pass": true,
-   "detail": "RPC serves chain 8453, not 84532"
+   "detail": "got [true,3]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "fresh feed, market open, real route -> GO with no reasons",
+   "group": "D vault in simulation",
+   "case": "time is the block timestamp of the pinned block + prelude (Hermes #12)",
    "pass": true,
-   "detail": "GO []"
+   "detail": "block 67700000, time 1796832000"
   },
   {
-   "group": "C vault in simulation",
-   "case": "limits come from the vault getters",
+   "group": "D vault in simulation",
+   "case": "simulated buy as the agent: received == probe quote, gas x 1.25 recorded and under the 600k limit (Hermes #11)",
    "pass": true,
-   "detail": "got {\"maxFeedAge\":\"14400\",\"deviationBps\":\"200\",\"minBuy\":\"500000\",\"capBps\":\"4000\"}"
+   "detail": "received 373476, gas 311150 -> 388937"
   },
   {
-   "group": "C vault in simulation",
-   "case": "every check ran and passed",
+   "group": "D vault in simulation",
+   "case": "a `now` argument is ignored: still GO at the block time (Hermes #12)",
    "pass": true,
-   "detail": "got {\"market\":true,\"feed\":true,\"blackout\":true,\"route\":true,\"policy\":true,\"quote\":true}"
+   "detail": "got [\"GO\",\"1796832000\"]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "vault.check of an unfunded vault = ExceedsBudget (reported, not a market reason)",
+   "group": "D vault in simulation",
+   "case": "unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO",
    "pass": true,
-   "detail": "got \"ExceedsBudget\""
+   "detail": "got [\"NO_GO\",\"GO\",\"NO_GO\",[],[\"ExceedsBudget\"]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "source: pinned base block, and the vault-clock timestamp of the read block (not before the prelude)",
+   "group": "D vault in simulation",
+   "case": "$0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50)",
    "pass": true,
-   "detail": "block 67700863, time 1796730608 >= 1796730608"
+   "detail": "got [\"NO_GO\",[\"BelowMinimum\"]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "quote deviation vs the calibrated feed ~0",
+   "group": "D vault in simulation",
+   "case": "$10 allocated: $2.720001 -> CapExceeded; $2.72 (= 40% of invest) passes the cap",
    "pass": true,
-   "detail": "0 bps"
+   "detail": "got [[\"CapExceeded\"],false]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "Saturday -> NO_GO, reasons exactly [MARKET_CLOSED]",
+   "group": "D vault in simulation",
+   "case": "Saturday -> market MARKET_CLOSED, executable GO (the vault does not check hours: advisory, Hermes #13), verdict NO_GO",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"MARKET_CLOSED\"]]"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"GO\",[\"MARKET_CLOSED\"],[]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "feed 5h old -> FEED_STALE only, and vault.check says StalePrice in the same block",
+   "group": "D vault in simulation",
+   "case": "feed 5h old -> FEED_STALE + vault StalePrice",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"FEED_STALE\"],\"StalePrice\",false]"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"FEED_STALE\"],[\"StalePrice\"]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "feed updatedAt 1h in the future -> FEED_STALE only, and vault.check says StalePrice in the same block",
+   "group": "D vault in simulation",
+   "case": "feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5)",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"FEED_STALE\"],\"StalePrice\",false]"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"GO\",[\"FEED_STALE\"],[]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "feed answer 0 -> FEED_STALE only, and vault.check says StalePrice in the same block",
+   "group": "D vault in simulation",
+   "case": "feed 4h - 60s old -> GO (margin boundary, inclusive)",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"FEED_STALE\"],\"StalePrice\",false]"
+   "detail": "got [\"GO\",\"GO\",\"GO\",[],[]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "feed -3% -> DEVIATION only (vault.check cannot see it: R8)",
+   "group": "D vault in simulation",
+   "case": "feed updatedAt 1h in the future -> FEED_STALE + StalePrice",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"DEVIATION\"],\"ExceedsBudget\"]"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"FEED_STALE\"],[\"StalePrice\"]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "feed +1.5% -> GO (inside ±2%)",
+   "group": "D vault in simulation",
+   "case": "feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped",
    "pass": true,
-   "detail": "GO 150 bps"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"FEED_STALE\"],[\"StalePrice\"],true]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "owner blackout -> BLACKOUT, vault.check Blackout",
+   "group": "D vault in simulation",
+   "case": "feed -3% -> market DEVIATION; the buy reverts in the router (amountOutMinimum) -> EXTERNAL_REVERT",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"BLACKOUT\"],\"Blackout\"]"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"DEVIATION\"],[\"EXTERNAL_REVERT\"]]"
   },
   {
-   "group": "C vault in simulation",
+   "group": "D vault in simulation",
+   "case": "feed +3% -> market DEVIATION + vault Deviation",
+   "pass": true,
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"DEVIATION\"],[\"Deviation\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "feed +1.5% -> GO (inside ±2% on both sides)",
+   "pass": true,
+   "detail": "got [\"GO\",\"GO\",\"GO\",[],[]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3)",
+   "pass": true,
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"EXPECTED_ZERO\"],[\"ZeroAmount\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "owner blackout -> BLACKOUT + vault Blackout",
+   "pass": true,
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"BLACKOUT\"],[\"Blackout\"]]"
+  },
+  {
+   "group": "D vault in simulation",
    "case": "token not on the allowlist -> NOT_ALLOWED",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"NOT_ALLOWED\"]]"
+   "detail": "got [\"NOT_ALLOWED\"]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "usdIn 0 or a symbol instead of an address -> BAD_INPUT",
+   "group": "D vault in simulation",
+   "case": "usdIn 0 / a number / undefined, a symbol for token, a bad caller -> BAD_INPUT (Hermes #6)",
    "pass": true,
-   "detail": "got [[\"BAD_INPUT\"],[\"BAD_INPUT\"]]"
+   "detail": "got [\"BAD_INPUT\",\"BAD_INPUT\",\"BAD_INPUT\",\"BAD_INPUT\",\"BAD_INPUT\"]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "vault on a MockRouter route (not Aerodrome) -> NO_GO ROUTE, swap itself fine, MockToken has no B20 policy",
+   "group": "D vault in simulation",
+   "case": "no vault -> NO_GO unavailable VAULT_PARAMS_INVALID",
    "pass": true,
-   "detail": "ROUTE | pool tokens are not USDC + token; pool tickSpacing unreadable != 10; clFactory is not the Aerodrome CL factory; clFactory not approved by the Aerodrome FactoryRegistry; pool gauge does not report the Aerodrome Voter"
+   "detail": "got [true,[\"VAULT_PARAMS_INVALID\"]]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "funded vault ($10 allocated) -> vault.check OK and GO",
+   "group": "D vault in simulation",
+   "case": "caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10)",
    "pass": true,
-   "detail": "got [\"OK\",\"GO\"]"
+   "detail": "got [[\"NO_GO\",\"GO\",\"NO_GO\",[],[\"CALLER_NOT_AGENT\"]],true]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "quote amountOut == tokens the vault buy() receives at the same block position",
+   "group": "D vault in simulation",
+   "case": "caller = owner -> GO; caller = agent given explicitly -> GO",
    "pass": true,
-   "detail": "got \"373783\""
+   "detail": "got [\"GO\",\"GO\"]"
   },
   {
-   "group": "C vault in simulation",
-   "case": "vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION (GO on the real vault above)",
+   "group": "D vault in simulation",
+   "case": "buyCheck as a stranger -> the vault's own NotOwner",
    "pass": true,
-   "detail": "got [[\"DEVIATION\"],\"100\"]"
+   "detail": "got \"NotOwner\""
   },
   {
-   "group": "C vault in simulation",
-   "case": "vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + vault StalePrice (fresh on the real vault)",
+   "group": "D vault in simulation",
+   "case": "buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1)",
    "pass": true,
-   "detail": "got [[\"FEED_STALE\"],\"StalePrice\",\"3600\"]"
+   "detail": "got [false,[\"BUY_USDC_DELTA\",\"BUY_TOKEN_DELTA\",\"BUY_NO_EVENT\"]]"
   },
   {
-   "group": "C vault in simulation",
+   "group": "D vault in simulation",
+   "case": "buy() that returns usdIn but moves nothing (and logs a matching Purchased) -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA (Hermes #1)",
+   "pass": true,
+   "detail": "got [false,[\"BUY_USDC_DELTA\",\"BUY_TOKEN_DELTA\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "USDC blacklists the vault -> market POLICY (USDC_BLACKLISTED), executable EXTERNAL_REVERT (Hermes #7)",
+   "pass": true,
+   "detail": "got [[\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"POLICY\"],[\"EXTERNAL_REVERT\"]],[\"USDC_BLACKLISTED\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "USDC paused -> market POLICY + SWAP_REVERTS, executable EXTERNAL_REVERT",
+   "pass": true,
+   "detail": "got [[\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"POLICY\",\"SWAP_REVERTS\"],[\"EXTERNAL_REVERT\"]],[\"USDC_PAUSED\",\"USDC_VAULT_TO_POOL_FAILS\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "vault on a MockRouter route: the vault can buy (executable GO) but the route is not canonical Aerodrome -> NO_GO (Hermes #9)",
+   "pass": true,
+   "detail": "got [[\"NO_GO\",\"NO_GO\",\"GO\",[\"ROUTE\",\"POLICY\"],[]],[\"ROUTER_NOT_CANONICAL\",\"FACTORY_NOT_CANONICAL\"],[\"TOKEN_POOL_TO_VAULT_FAILS\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "gauge reports another Voter -> GO with warning GAUGE_VOTER_MISMATCH, not NO_GO",
+   "pass": true,
+   "detail": "got [\"GO\",[\"GAUGE_VOTER_MISMATCH\"],true]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "gas limit 300k (buy needs ~390k with buffer) -> executable GAS_TOO_HIGH (Hermes #11)",
+   "pass": true,
+   "detail": "got [\"NO_GO\",\"GO\",\"NO_GO\",[],[\"GAS_TOO_HIGH\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION + vault Deviation (GO on the real vault)",
+   "pass": true,
+   "detail": "got [[\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"DEVIATION\"],[\"Deviation\"]],\"100\"]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + StalePrice",
+   "pass": true,
+   "detail": "got [[\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"FEED_STALE\"],[\"StalePrice\"]],\"3600\"]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "vault limits out of range -> NO_GO unavailable VAULT_PARAMS_INVALID (Hermes #6)",
+   "pass": true,
+   "detail": "got [\"DEVIATION_BPS 1001:NO_GO/true/VAULT_PARAMS_INVALID\",\"MIN_BUY 0:NO_GO/true/VAULT_PARAMS_INVALID\",\"CAP_BPS 10001:NO_GO/true/VAULT_PARAMS_INVALID\",\"MAX_FEED_AGE 60s:NO_GO/true/VAULT_PARAMS_INVALID\"]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used",
+   "pass": true,
+   "detail": "got [true,[\"BLOCK_STALE\"],false,false]"
+  },
+  {
+   "group": "D vault in simulation",
    "case": "vaultParams cached: second read makes 0 RPC calls and returns the same frozen object",
    "pass": true,
    "detail": "0 calls"
   },
   {
-   "group": "C vault in simulation",
-   "case": "fault injection: the GO run makes 10 requests; failing any one of them -> NO_GO + unavailable",
+   "group": "D vault in simulation",
+   "case": "fault injection: the GO run makes 13 requests; failing any one of them -> NO_GO + unavailable",
    "pass": true,
-   "detail": "1:NO_GO/unavailable 2:NO_GO/unavailable 3:NO_GO/unavailable 4:NO_GO/unavailable 5:NO_GO/unavailable 6:NO_GO/unavailable 7:NO_GO/unavailable 8:NO_GO/unavailable 9:NO_GO/unavailable 10:NO_GO/unavailable"
+   "detail": "1:NO_GO/unavailable 2:NO_GO/unavailable 3:NO_GO/unavailable 4:NO_GO/unavailable 5:NO_GO/unavailable 6:NO_GO/unavailable 7:NO_GO/unavailable 8:NO_GO/unavailable 9:NO_GO/unavailable 10:NO_GO/unavailable 11:NO_GO/unavailable 12:NO_GO/unavailable 13:NO_GO/unavailable"
+  },
+  {
+   "group": "E leaks",
+   "case": "the fake RPC path key appears in no printed line and not in the evidence file (Hermes #15)",
+   "pass": true,
+   "detail": "86 lines checked"
   }
  ]
 }

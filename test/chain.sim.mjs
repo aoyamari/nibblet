@@ -1,10 +1,12 @@
-// T5: lib/chain.mjs against Base mainnet state. READ ONLY: live reads at one pinned block, and eth_simulateV1 with
-// a prelude that deploys the vault inside the simulation (the same seam server.mjs never uses). Nothing is broadcast.
+// lib/chain.mjs against Base mainnet state. READ ONLY: reads at a pinned block, and eth_simulateV1 with a prelude that
+// deploys the vault inside the simulation (the seam server.mjs never uses). Nothing is broadcast.
 //
-//   node test/chain.sim.mjs            (RPC=<url> to change the endpoint)
+//   node test/chain.sim.mjs            (RPC=<url> to change the endpoint; it is printed and stored redacted)
 //
-// Every account is generated in this process and thrown away. The loadAccount cases write a throwaway key to a temp
-// file and only ever print booleans; no key is printed.
+// Groups: A pure rules | B regression at the pinned fixture block (exact values) | C live smoke at head - 3 (no block
+// injected) | D the vault inside a simulation on the fixture block | E leak checks over everything this run printed
+// and wrote. Every account is generated here and thrown away; the loadAccount cases write a throwaway key to a temp
+// file and only print booleans.
 //
 // Exit codes: 0 all pass | 1 a lib/chain.mjs assertion failed | 2 harness failure (RPC, a prelude that did not run).
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
@@ -13,124 +15,157 @@ import { join } from 'node:path';
 import { inspect } from 'node:util';
 import { createRequire } from 'node:module';
 import {
-  createPublicClient, http, custom, encodeDeployData, encodeFunctionData, decodeFunctionResult, encodeAbiParameters,
-  getContractAddress, keccak256, toHex, parseAbi,
+  createPublicClient, custom, encodeDeployData, getContractAddress, decodeFunctionResult, encodeFunctionResult, parseAbi, toHex,
 } from 'viem';
 import { base } from 'viem/chains';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { compileWithMocks } from '../lib/build.mjs';
 import * as chain from '../lib/chain.mjs';
+import * as S from './sim-vault.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const RPC = process.env.RPC ?? 'https://base-rpc.publicnode.com';
-
-const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
-const NVDAC = '0xb20000000000000000000078ee7ce2fE4908108C';
-const FEED = '0x04689a41629776563E6822F76f2e57D148d28513';
-const POOL = '0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9';
-const ROUTER = '0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F';
-const FACTORY = '0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef';
-const AAPLC = '0xb200000000000000000000C2e324d24d7eEcd1fb';
-const AAPLC_POOL = '0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0';
+const FAKE_RPC = 'http://127.0.0.1:9/v2/FAKEKEY'; // Hermes #15: this key must never appear in any output
+const { USDC, NVDAC, FEED, POOL, ROUTER, FACTORY, AAPLC, AAPLC_POOL, FIXTURE_BLOCK: FIX } = S;
 const USD = 500_000n; // $0.50
-const OPEN = new Date('2026-12-08T15:00:00Z'); // Tue 10:00 New York
-const SATURDAY = new Date('2026-12-12T15:00:00Z');
 const HOUR = 3600n;
+// Regression values at the fixture block (Hermes #23), read once on 8 Dec and pinned.
+const FIXTURE = { quoteOut: S.FIXTURE_QUOTE_OUT, policyId: 5n };
 
-const C = compileWithMocks();
-const fresh = () => privateKeyToAccount(generatePrivateKey()).address;
-const OWNER = fresh();
-const AGENT = fresh();
-const OPEX = fresh();
-const slotOf = (a) => keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [a, 9n]));
-const show = (v) => chain.toJson(v);
 const feedAbi = parseAbi(['function latestRoundData() view returns (uint80,int256,uint256,uint256,uint80)']);
+const show = (v) => chain.toJson(v);
+const codes = (x) => (x?.reasons ?? []).map((r) => r.code);
+const view = (r) => [r.verdict, r.marketVerdict, r.executableVerdict, codes(r.market), codes(r.executable)];
 
-// ------------------------------------------------------------------ results
+// ------------------------------------------------------------------ results (everything printed is also kept for E)
 
+// Printed as is: only the harness redacts (stacks of unexpected errors), so a leak from the library shows up in E.
+const printed = [];
+const say = (line) => {
+  printed.push(line);
+  console.log(line);
+};
 const results = [];
 const info = {};
 const record = (group, name, pass, detail = '') => {
   results.push({ group, case: name, pass, detail });
-  console.log(`${pass ? 'PASS' : 'FAIL [CHAIN]'} ${group} | ${name}${detail ? ` | ${detail}` : ''}`);
+  say(`${pass ? 'PASS' : 'FAIL [CHAIN]'} ${group} | ${name}${detail ? ` | ${detail}` : ''}`);
 };
 const eq = (group, name, got, want) => record(group, name, show(got) === show(want), `got ${show(got)}${show(got) === show(want) ? '' : `, want ${show(want)}`}`);
 function finish(code, note) {
+  const evidence = () => chain.toJson({ at: new Date().toISOString(), rpc: chain.redact(RPC), passed: results.filter((r) => r.pass).length, failed: results.filter((r) => !r.pass).length, note, info, results }, 1);
+  // E: the leak check runs over the final evidence text and every printed line, then is recorded in it.
+  const leaked = [evidence(), ...printed].filter((t) => t.includes('FAKEKEY') || t.includes('/v2/FAKE'));
+  record('E leaks', 'the fake RPC path key appears in no printed line and not in the evidence file (Hermes #15)', leaked.length === 0, `${printed.length} lines checked`);
+  if (leaked.length && code === 0) code = 1;
+  writeFileSync(`${ROOT}evidence/t5_chain_result.json`, evidence());
   const failed = results.filter((r) => !r.pass).length;
-  writeFileSync(`${ROOT}evidence/t5_chain_result.json`, chain.toJson({ at: new Date().toISOString(), rpc: RPC, passed: results.length - failed, failed, note, info, results }, 1));
-  console.log(`\n${results.length - failed}/${results.length} pass${note ? ` | ${note}` : ''} | written to evidence/t5_chain_result.json`);
+  say(`\n${results.length - failed}/${results.length} pass${note ? ` | ${note}` : ''} | written to evidence/t5_chain_result.json`);
   process.exit(code);
 }
 const harness = (msg) => {
-  console.log(`FAIL [HARNESS] ${msg}`);
-  finish(2, `harness: ${msg}`);
+  say(`FAIL [HARNESS] ${chain.redact(msg)}`);
+  finish(2, `harness: ${chain.redact(msg).slice(0, 300)}`);
 };
+
+let C;
+let realPub;
 
 // ------------------------------------------------------------------ A. pure rules (no RPC)
 
+// NYSE 2026-2027 as published (NYSE Group press release, 2025; nyse.com/markets/hours-calendars). Independent of the
+// library's table on purpose: the library must match this list exactly.
+const NYSE_PUBLISHED = {
+  2026: {
+    holidays: ['2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26', '2026-12-25'],
+    early: ['2026-11-27', '2026-12-24'],
+  },
+  2027: {
+    holidays: ['2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'],
+    early: ['2027-11-26'],
+  },
+};
+
 function pure() {
   const g = 'A pure';
-  const at = (iso) => chain.marketStatus(new Date(iso)).open;
-  eq(g, 'market: Tue 09:29 ET closed, 09:30 open, 15:59 open, 16:00 closed',
-    [at('2026-12-08T14:29:00Z'), at('2026-12-08T14:30:00Z'), at('2026-12-08T20:59:00Z'), at('2026-12-08T21:00:00Z')], [false, true, true, false]);
-  eq(g, 'market: Saturday closed, Christmas closed, 24 Dec closes 13:00 ET',
-    [at('2026-12-12T15:00:00Z'), at('2026-12-25T15:00:00Z'), at('2026-12-24T17:59:00Z'), at('2026-12-24T18:00:00Z')], [false, false, true, false]);
+  const ts = (iso) => BigInt(Date.parse(iso) / 1000);
+  const at = (iso) => chain.marketStatus(ts(iso));
+  const open = (isos) => isos.map((i) => at(i).open);
+  eq(g, 'market EST: Tue 09:29 closed, 09:30 open, 15:59 open, 16:00 closed',
+    open(['2026-12-08T14:29:00Z', '2026-12-08T14:30:00Z', '2026-12-08T20:59:00Z', '2026-12-08T21:00:00Z']), [false, true, true, false]);
+  eq(g, 'market DST 2026: Fri 6 Mar EST opens 14:30Z; Mon 9 Mar EDT opens 13:30Z and closes 20:00Z; Mon 2 Nov EST again 14:30Z',
+    open(['2026-03-06T14:29:00Z', '2026-03-06T14:30:00Z', '2026-03-09T13:29:00Z', '2026-03-09T13:30:00Z', '2026-03-09T19:59:00Z', '2026-03-09T20:00:00Z', '2026-11-02T14:29:00Z', '2026-11-02T14:30:00Z']),
+    [false, true, false, true, true, false, false, true]);
+  eq(g, 'NYSE table in lib/chain.mjs == the published 2026 + 2027 calendar, exactly', chain.NYSE, NYSE_PUBLISHED);
+  const all = (y, k) => NYSE_PUBLISHED[y][k];
+  const hol = [...all(2026, 'holidays'), ...all(2027, 'holidays')];
+  eq(g, `every 2026/2027 holiday (${hol.length}) closed all day as HOLIDAY, incl. 2027-01-01, 07-05, 11-25, 12-24`,
+    hol.map((d) => `${d}:${at(`${d}T16:00:00Z`).why}`), hol.map((d) => `${d}:HOLIDAY`));
+  const early = [...all(2026, 'early'), ...all(2027, 'early')];
+  eq(g, `every early close (${early.join(', ')}): 12:59 ET open, 13:00 ET EARLY_CLOSE`,
+    early.map((d) => `${at(`${d}T17:59:00Z`).why}/${at(`${d}T18:00:00Z`).why}`), early.map(() => 'OPEN/EARLY_CLOSE'));
+  eq(g, '2027 ordinary days open: Mon 4 Jan, Fri 2 Jul, Thu 23 Dec (11:00 ET)',
+    open(['2027-01-04T16:00:00Z', '2027-07-02T15:00:00Z', '2027-12-23T16:00:00Z']), [true, true, true]);
+  eq(g, 'years outside the calendar are closed (fail-closed): Wed 31 Dec 2025, Mon 3 Jan 2028',
+    [at('2025-12-31T16:00:00Z').why, at('2028-01-03T16:00:00Z').why], ['CALENDAR_UNKNOWN', 'CALENDAR_UNKNOWN']);
+  eq(g, 'weekend closed', [at('2026-12-12T16:00:00Z').why, at('2027-01-03T16:00:00Z').why], ['WEEKEND', 'WEEKEND']);
 
   const max = 14_400n;
   const fv = (answer, updatedAt) => chain.feedVerdict(answer, updatedAt, 1_000_000n, max).ok;
-  eq(g, 'feed: age == MAX_FEED_AGE ok, +1s stale (vault: block.timestamp - updatedAt > MAX_FEED_AGE)',
-    [fv(1n, 1_000_000n - max), fv(1n, 1_000_000n - max - 1n)], [true, false]);
-  eq(g, 'feed: updatedAt == now ok, now+1 stale, answer 0 and -1 stale (audit #7)',
-    [fv(1n, 1_000_000n), fv(1n, 1_000_001n), fv(0n, 1_000_000n), fv(-1n, 1_000_000n)], [true, false, false, false]);
+  eq(g, 'feed: age == maxAge ok, +1s stale', [fv(1n, 1_000_000n - max), fv(1n, 1_000_000n - max - 1n)], [true, false]);
+  eq(g, 'feed: updatedAt == now ok, now+1 stale, answer 0 and -1 stale', [fv(1n, 1_000_000n), fv(1n, 1_000_001n), fv(0n, 1_000_000n), fv(-1n, 1_000_000n)], [true, false, false, false]);
 
-  eq(g, 'expectedOut: $0.50 at $100/raw token (8+8 dec) = 500000 raw, the vault suite S5 basis (minOut 490000 = 98%)',
-    chain.expectedOut(USD, 10_000_000_000n, 8, 8), 500_000n);
-  const dv = (r) => chain.deviationVerdict(r, 500_000n, 200n).ok;
-  eq(g, 'deviation: 490000 ok, 489999 not, 510000 ok, 510001 not (vault buy bounds, inclusive)',
-    [dv(490_000n), dv(489_999n), dv(510_000n), dv(510_001n)], [true, false, true, false]);
+  eq(g, 'expectedOut: $0.50 at $100/raw token = 500000 raw with USDC 6 decimals, the same with an 18-decimal USDC (Hermes #14)',
+    [chain.expectedOut(USD, 10_000_000_000n, 8, 8, 6), chain.expectedOut(5n * 10n ** 17n, 10_000_000_000n, 8, 8, 18)], [500_000n, 500_000n]);
+  eq(g, 'expectedOut: a feed this high buys 0 raw; answer 0 gives 0', [chain.expectedOut(USD, 10n ** 30n, 8, 8, 6), chain.expectedOut(USD, 0n, 8, 8, 6)], [0n, 0n]);
+  const dv = (r, e = 500_000n) => chain.deviationVerdict(r, e, 200n).ok;
+  eq(g, 'deviation: 490000 ok, 489999 not, 510000 ok, 510001 not (vault buy bounds, inclusive)', [dv(490_000n), dv(489_999n), dv(510_000n), dv(510_001n)], [true, false, true, false]);
+  eq(g, 'deviation needs expected > 0 and received > 0: (0,0) (1,0) (0,500000) all fail (Hermes #3)', [dv(0n, 0n), dv(1n, 0n), dv(0n)], [false, false, false]);
 
-  // Every vault function lib/chain.mjs reads exists in the compiled Vault with the same inputs and outputs.
-  const sig = (f) => `${f.name}(${f.inputs.map((i) => i.type).join(',')})->(${f.outputs.map((o) => o.type).join(',')})`;
-  const compiled = new Set(C.Vault.abi.filter((f) => f.type === 'function').map(sig));
-  const missing = chain.vaultAbi.filter((f) => !compiled.has(sig(f))).map(sig);
-  record(g, `lib vaultAbi (${chain.vaultAbi.length} functions) matches the compiled Vault`, missing.length === 0, missing.join(' ') || 'all present');
+  const sig = (f) => (f.type === 'event' ? `event ${f.name}(${f.inputs.map((i) => `${i.type}${i.indexed ? ' indexed' : ''}`).join(',')})`
+    : `${f.name}(${f.inputs.map((i) => i.type).join(',')})->(${f.outputs.map((o) => o.type).join(',')})`);
+  const compiled = new Set(C.Vault.abi.filter((f) => f.type === 'function' || f.type === 'event').map(sig));
+  const missing = chain.vaultAbi.map(sig).filter((s) => !compiled.has(s));
+  record(g, `lib vaultAbi (${chain.vaultAbi.length} entries incl. buy + Purchased) matches the compiled Vault`, missing.length === 0, missing.join(' ') || 'all present');
+  eq(g, 'every custom error of the compiled Vault is mapped to a reason code', C.Vault.abi.filter((f) => f.type === 'error').map((f) => f.name).sort(), [...chain.VAULT_ERRORS].sort());
 
-  // loadAccount: a throwaway key in a temp file. Only booleans are printed.
+  eq(g, 'redact: path, query, user:pass and fragments cut to scheme://host:port (Hermes #15)', [
+    chain.redact(`HTTP request failed.\nURL: ${FAKE_RPC}\nVersion: viem`), chain.redact('wss://u:p@rpc.example.org:8546/ws?key=abc#x'), chain.redact('no url here'),
+  ], ['HTTP request failed.\nURL: http://127.0.0.1:9\nVersion: viem', 'wss://rpc.example.org:8546', 'no url here']);
+
+  // loadAccount with a throwaway key. Leak = any 8-character window of the key's hex in the output (Hermes #22).
   const dir = mkdtempSync(join(tmpdir(), 'chain-key-'));
   try {
     const key = generatePrivateKey();
     const addr = privateKeyToAccount(key).address;
     const file = join(dir, '.env.test');
     writeFileSync(file, `OTHER=1\nTEST_KEY=${key}\nBAD_KEY=not-a-key-${key.slice(2, 20)}\n`, { mode: 0o600 });
+    const hex = key.slice(2).toLowerCase();
+    const windows = Array.from({ length: hex.length - 7 }, (_, i) => hex.slice(i, i + 8));
+    const leaks = (s) => windows.some((w) => String(s).toLowerCase().includes(w));
     const acct = chain.loadAccount({ envFile: file, keyVar: 'TEST_KEY', address: addr });
-    const leaks = (s) => s.toLowerCase().includes(key.slice(2).toLowerCase());
     record(g, 'loadAccount: right key for the configured address', acct.address === addr);
-    record(g, 'loadAccount: the returned account does not expose the key (inspect + JSON)',
+    record(g, `loadAccount: the account leaks none of the key's ${windows.length} 8-char windows (inspect + JSON)`,
       !leaks(inspect(acct, { depth: 10, showHidden: true })) && !leaks(JSON.stringify(acct) ?? ''));
     const err = (args) => { try { chain.loadAccount(args); return null; } catch (e) { return `${e.message}\n${e.stack}`; } };
-    const cases = [
-      ['wrong address', { envFile: file, keyVar: 'TEST_KEY', address: fresh() }],
+    for (const [label, args] of [
+      ['wrong address', { envFile: file, keyVar: 'TEST_KEY', address: S.fresh() }],
       ['invalid key value', { envFile: file, keyVar: 'BAD_KEY' }],
       ['missing variable', { envFile: file, keyVar: 'NOPE' }],
       ['missing file', { envFile: join(dir, 'nope'), keyVar: 'TEST_KEY' }],
-    ];
-    for (const [label, args] of cases) {
+    ]) {
       const m = err(args);
-      record(g, `loadAccount: ${label} throws, message has no key material`, m !== null && !leaks(m) && !m.includes(`not-a-key-${key.slice(2, 20)}`));
+      record(g, `loadAccount: ${label} throws; message + stack have no 8-char window of the key`, m !== null && !leaks(m));
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-// ------------------------------------------------------------------ simulation helpers
+// ------------------------------------------------------------------ transports for fault injection and tampering
 
-const realPub = chain.client(RPC, 8453);
-let head;
-let T0; // time of the prelude block
-
-/** A client that counts requests and can fail the n-th one (fault injection). No retries, so n is exact. */
-function counting(failAt) {
+/** A client over realPub that counts requests and can fail the n-th one. No retries, so n is exact. */
+function counting(failAt, tamper) {
   let n = 0;
   const pub = createPublicClient({
     chain: base,
@@ -138,176 +173,261 @@ function counting(failAt) {
       async request({ method, params }) {
         n += 1;
         if (n === failAt) throw new Error(`injected failure of request ${n} (${method})`);
-        return realPub.request({ method, params });
+        const out = await realPub.request({ method, params });
+        return tamper ? tamper(method, params, out) : out;
       },
     }, { retryCount: 0 }),
   });
   return { pub, count: () => n };
 }
 
-const ctxOf = (pub, p, extra = {}) => chain.context(pub, { block: head, ...(p ? { prelude: p.blocks } : {}), ...extra });
+const mc3 = parseAbi(['struct Call3 { address target; bool allowFailure; bytes callData; }', 'struct Result { bool success; bytes returnData; }',
+  'function aggregate3(Call3[] calls) payable returns (Result[] returnData)']);
+/** Multicall3 answers with its last result dropped: the library must notice the short answer. */
+const shortMulticall = (method, params, out) => {
+  if (method !== 'eth_call' || params[0]?.to?.toLowerCase() !== chain.MULTICALL3.toLowerCase()) return out;
+  const res = decodeFunctionResult({ abi: mc3, functionName: 'aggregate3', data: out });
+  return encodeFunctionResult({ abi: mc3, functionName: 'aggregate3', result: res.slice(0, -1) });
+};
+const shortSimulate = (method, params, out) => (method === 'eth_simulateV1' ? out.map((b, i) => (i === out.length - 1 ? { ...b, calls: b.calls.slice(0, -1) } : b)) : out);
 
-/**
- * One prelude block at T0 deploying (as OWNER) a MockFeed and a vault on the real NVDAc route, or on a MockRouter
- * route; optionally funds + allocates it, sets a blackout, or deploys another vault build.
- */
-function prelude({ answer, updatedAt, route = 'real', blackout, fund, vaultArt = C.Vault }) {
-  let nonce = 0n;
-  const calls = [];
-  const deploy = (art, args) => {
-    const address = getContractAddress({ from: OWNER, nonce });
-    nonce += 1n;
-    calls.push({ from: OWNER, data: encodeDeployData({ abi: art.abi, bytecode: art.bytecode, args }) });
-    return address;
-  };
-  const feed = deploy(C.MockFeed, [8, answer, updatedAt]);
-  let token = NVDAC; let router = ROUTER; let pool = POOL; let factory = FACTORY;
-  if (route === 'mock') {
-    token = deploy(C.MockToken, [10n ** 18n]);
-    router = deploy(C.MockRouter, [USDC, token, answer]);
-    pool = router; factory = router;
-  }
-  const vault = deploy(vaultArt, [USDC, factory, AGENT, OPEX, [token], [feed], [router], [pool], [10]]);
-  const call = (from, functionName, args) => calls.push({ from, to: vault, data: encodeFunctionData({ abi: C.Vault.abi, functionName, args }) });
-  if (blackout) call(OWNER, 'setBlackout', [token, blackout]);
-  if (fund) call(AGENT, 'allocate', [[]]);
-  const block = { blockOverrides: { time: toHex(T0) }, calls };
-  if (fund) block.stateOverrides = { [USDC]: { stateDiff: { [slotOf(vault)]: toHex(fund, { size: 32 }) } } };
-  return { blocks: [block], vault, feed, token };
+// ------------------------------------------------------------------ B. regression at the pinned fixture block
+
+const fixCtx = (pub = realPub, extra = {}) => chain.context(pub, { block: FIX, ...extra });
+const ROUTE = { token: NVDAC, feed: FEED, router: ROUTER, pool: POOL, tickSpacing: 10, feedDecimals: 8, tokenDecimals: 8 };
+
+async function fixture() {
+  const g = 'B fixture';
+  const params = { address: S.fresh(), usdc: USDC, clFactory: FACTORY };
+  eq(g, `routeCheck NVDAc at ${FIX}: canonical router + factory, approved, pool listed, gauge -> Voter`, await chain.routeCheck(fixCtx(), params, ROUTE), { ok: true, problems: [], warnings: [] });
+  const wrongPool = await chain.routeCheck(fixCtx(), params, { ...ROUTE, pool: AAPLC_POOL });
+  eq(g, 'routeCheck NVDAc with the AAPLc pool -> POOL_NOT_LISTED + POOL_TOKENS_MISMATCH', wrongPool.problems, ['POOL_NOT_LISTED', 'POOL_TOKENS_MISMATCH']);
+  const wrongRouter = await chain.routeCheck(fixCtx(), params, { ...ROUTE, router: POOL });
+  eq(g, 'routeCheck with a router that is not the pinned Aerodrome router -> ROUTER_NOT_CANONICAL first (Hermes #9)', wrongRouter.problems[0], 'ROUTER_NOT_CANONICAL');
+
+  const pol = await chain.policyCheck(fixCtx(), params, ROUTE);
+  eq(g, 'policyCheck NVDAc: B20, the 3 transfer scopes = policy 5 (BLOCKLIST, exists), both transfers simulate, no problems',
+    [pol.ok, pol.b20, Object.values(pol.scopes).map((s) => [s.policyId, s.exists, s.type]), pol.problems],
+    [true, true, [[FIXTURE.policyId, true, 'BLOCKLIST'], [FIXTURE.policyId, true, 'BLOCKLIST'], [FIXTURE.policyId, true, 'BLOCKLIST']], []]);
+  eq(g, 'policyCheck of an address without code -> TOKEN_NO_CODE (Hermes #7)', await chain.policyCheck(fixCtx(), params, { ...ROUTE, token: S.fresh() }), { ok: false, b20: false, problems: ['TOKEN_NO_CODE'] });
+  const notB20 = await chain.policyCheck(fixCtx(), params, { ...ROUTE, token: USDC });
+  eq(g, 'policyCheck with plain ERC-20 code (USDC) -> not B20, transfers simulate, ok', [notB20.ok, notB20.b20], [true, false]);
+  const flagBlock = (diff) => [{ stateOverrides: { [USDC]: { stateDiff: diff } }, calls: [] }];
+  const bl = await chain.policyCheck(fixCtx(realPub, { prelude: flagBlock({ [S.slotOf(params.address)]: toHex((1n << 255n) | 5n, { size: 32 }) }) }), params, ROUTE);
+  eq(g, 'USDC blacklists the vault -> USDC_BLACKLISTED (read as it is, not hidden by the transfer probe override)', bl.problems, ['USDC_BLACKLISTED']);
+  const pz = await chain.policyCheck(fixCtx(realPub, { prelude: flagBlock({ [toHex(1n, { size: 32 })]: toHex(1n << 160n, { size: 32 }) }) }), params, ROUTE);
+  eq(g, 'USDC paused -> USDC_PAUSED + the USDC vault -> pool transfer fails', pz.problems, ['USDC_PAUSED', 'USDC_VAULT_TO_POOL_FAILS']);
+
+  const q = await chain.quote(fixCtx(), params, ROUTE, USD);
+  eq(g, `quote $0.50 NVDAc at the fixture block = exactly ${FIXTURE.quoteOut} raw`, q.amountOut, FIXTURE.quoteOut);
+  info.fixtureQuote = q;
+
+  // One Multicall3 sub-call reverts (Hermes #20): optional -> undefined, the rest still decode; required -> unavailable.
+  const dec = { address: USDC, abi: parseAbi(['function decimals() view returns (uint8)']), functionName: 'decimals', type: 'small' };
+  const reverting = { address: USDC, abi: chain.vaultAbi, functionName: 'MAX_FEED_AGE', type: 'uint' };
+  const okRead = await chain.readMany(fixCtx(), [dec, { ...reverting, optional: true }, dec]);
+  eq(g, 'readMany: one sub-call reverts, optional -> [6, undefined, 6]', okRead.values, [6, undefined, 6]);
+  const thrown = async (ctx, reads) => chain.readMany(ctx, reads).then(() => 'no throw', (e) => `${e.name}:${e.code}`);
+  eq(g, 'readMany: the same sub-call required -> ChainError DATA_UNAVAILABLE', await thrown(fixCtx(), [dec, reverting, dec]), 'ChainError:DATA_UNAVAILABLE');
+  eq(g, 'readMany: a uint8 read declared bool (wrong shape) -> DATA_UNAVAILABLE (Hermes #6)', await thrown(fixCtx(), [{ ...dec, type: 'bool' }]), 'ChainError:DATA_UNAVAILABLE');
+  eq(g, 'readMany: Multicall3 answers one result short -> DATA_UNAVAILABLE (Hermes #6)', await thrown(fixCtx(counting(0, shortMulticall).pub), [dec, dec]), 'ChainError:DATA_UNAVAILABLE');
+  eq(g, 'eth_simulateV1 answers one call short -> DATA_UNAVAILABLE (Hermes #6)',
+    await chain.quote(fixCtx(counting(0, shortSimulate).pub), params, ROUTE, USD).then(() => 'no throw', (e) => `${e.name}:${e.code}`), 'ChainError:DATA_UNAVAILABLE');
 }
 
-/** A prelude must run completely, or a NO_GO later could come from a broken setup instead of the library. */
-async function checkPrelude(p, label) {
-  const [blk] = await realPub.request({ method: 'eth_simulateV1', params: [{ blockStateCalls: p.blocks, validation: false }, toHex(head)] });
-  const bad = blk.calls.findIndex((c) => c.status !== '0x1');
-  if (bad >= 0) harness(`prelude "${label}": call ${bad} failed (${blk.calls[bad].error?.message ?? 'no reason'})`);
-}
+// ------------------------------------------------------------------ C. live smoke at head - 3, no block injected
 
-async function run(label, opts, args) {
-  const p = prelude(opts);
-  await checkPrelude(p, label);
-  const extra = typeof args === 'function' ? args(p) : args;
-  return { p, r: await chain.preflight(ctxOf(realPub, p), { vault: p.vault, token: NVDAC, usdIn: USD, now: OPEN, ...extra }) };
-}
-const codes = (r) => r.reasons.map((x) => x.code);
-
-// ------------------------------------------------------------------ B. live reads at the pinned block (Multicall3)
-
-async function live() {
-  const g = 'B live';
-  const ctx = ctxOf(realPub);
-  const params = { usdc: USDC, clFactory: FACTORY };
-  const route = { token: NVDAC, feed: FEED, router: ROUTER, pool: POOL, tickSpacing: 10, feedDecimals: 8, tokenDecimals: 8 };
-
-  const rt = await chain.routeCheck(ctx, params, route);
-  record(g, 'routeCheck NVDAc: pool from the Aerodrome factory, router on it, registry-approved, gauge -> Voter', rt.ok, rt.problems.join('; ') || 'no problems');
-  const wrong = await chain.routeCheck(ctx, params, { ...route, pool: AAPLC_POOL });
-  record(g, 'routeCheck NVDAc with the AAPLc pool -> not ok', !wrong.ok, wrong.problems.join('; '));
-
-  const pol = await chain.policyCheck(ctx, NVDAC, { pool: POOL, recipient: fresh() });
-  record(g, 'policyCheck NVDAc: B20, 3 transfer scopes exist, pool may send + execute, a fresh address may receive',
-    pol.ok && pol.b20 && Object.values(pol.scopes).every((s) => s.exists === true), pol.problems.join('; ') || Object.values(pol.scopes).map((s) => s.type).join('/'));
-  const notB20 = await chain.policyCheck(ctx, USDC, { pool: POOL, recipient: fresh() });
-  record(g, 'policyCheck USDC: not a B20 -> no transfer policy', notB20.ok && notB20.b20 === false);
-
-  const q = await chain.quote(ctx, params, route, USD);
-  const round = await realPub.readContract({ address: FEED, abi: feedAbi, functionName: 'latestRoundData', blockNumber: head });
-  const expected = chain.expectedOut(USD, round[1], 8, 8);
+async function liveSmoke() {
+  const g = 'C live smoke';
+  const ctx = chain.context(realPub); // no block: the library pins head - 3 itself (Hermes #17)
+  const before = await realPub.getBlockNumber();
+  const params = { address: S.fresh(), usdc: USDC, clFactory: FACTORY };
+  const q = await chain.quote(ctx, params, ROUTE, USD);
+  const after = await realPub.getBlockNumber();
+  record(g, 'no block given: pinned to head - 3 of this moment', ctx.block >= before - 3n && ctx.block <= after - 3n, `pinned ${ctx.block}, head ${before}..${after}`);
+  const round = await realPub.readContract({ address: FEED, abi: feedAbi, functionName: 'latestRoundData', blockNumber: ctx.block });
+  const expected = chain.expectedOut(USD, round[1], 8, 8, 6);
   const dev = q.ok ? chain.deviationVerdict(q.amountOut, expected, 200n).deviationBps : null;
-  info.liveQuote = { block: head, amountOut: q.amountOut, feedAnswer: round[1], feedExpected: expected, deviationBps: dev };
-  record(g, 'quote $0.50 NVDAc through the real pool (USDC override proven in-block) within ±5% of the real feed (units sanity)',
-    q.ok && Math.abs(dev) <= 500, q.ok ? `out ${q.amountOut} raw vs feed ${expected} (${dev} bps), gas ${q.gasUsed}` : q.detail);
+  info.liveQuote = { block: ctx.block, amountOut: q.amountOut, feedAnswer: round[1], feedExpected: expected, deviationBps: dev };
+  record(g, 'live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)', q.ok && Math.abs(dev) <= 500, `out ${q.amountOut} vs feed ${expected} (${dev} bps)`);
+  const rt = await chain.routeCheck(ctx, params, ROUTE);
+  const pol = await chain.policyCheck(ctx, params, ROUTE);
+  record(g, 'live routeCheck + policyCheck NVDAc ok', rt.ok && pol.ok, [...rt.problems, ...pol.problems].join(' ') || 'no problems');
 
-  const notVault = await chain.preflight(ctxOf(realPub), { vault: USDC, token: NVDAC, usdIn: USD, now: OPEN });
-  record(g, 'preflight with a non-vault address -> NO_GO + unavailable (getters revert)',
-    notVault.verdict === 'NO_GO' && notVault.unavailable === true && codes(notVault).join() === 'DATA_UNAVAILABLE', notVault.reasons[0]?.detail);
+  // A full GO at the live block, the same ctx (block already pinned above), vault deployed in a prelude.
+  const T = S.times();
+  const A = (USD * 10n ** 16n) / (q.amountOut * 10n ** 6n);
+  const p = S.vaultPrelude(C, { ...roles, time: T.open, answer: A, fund: 10_000_000n });
+  if ((await S.preludeFails(realPub, ctx.block, p.blocks)) >= 0) harness('live prelude failed');
+  ctx.prelude = p.blocks;
+  const go = await chain.preflight(ctx, { vault: p.vault, token: NVDAC, usdIn: USD });
+  eq(g, 'live block + funded vault in a prelude -> GO, market GO, executable GO; source.block = the pinned block', [...view(go), go.source.block === ctx.block], ['GO', 'GO', 'GO', [], [], true]);
 
-  const down = await chain.preflight(chain.context(chain.client('http://127.0.0.1:9', 8453)), { vault: USDC, token: NVDAC, usdIn: USD, now: OPEN });
-  record(g, 'RPC down -> NO_GO + unavailable, never GO', down.verdict === 'NO_GO' && down.unavailable === true, down.reasons[0]?.detail.slice(0, 90));
+  const un = (r) => [r.verdict, r.unavailable === true, codes(r)];
+  eq(g, 'non-vault address (getters revert) -> NO_GO unavailable DATA_UNAVAILABLE', un(await chain.preflight(chain.context(realPub), { vault: USDC, token: NVDAC, usdIn: USD })), ['NO_GO', true, ['DATA_UNAVAILABLE']]);
+  eq(g, 'RPC down -> NO_GO unavailable, never GO', un(await chain.preflight(chain.context(chain.client('http://127.0.0.1:9', 8453)), { vault: USDC, token: NVDAC, usdIn: USD })), ['NO_GO', true, ['DATA_UNAVAILABLE']]);
+  eq(g, 'RPC serving another chain -> NO_GO unavailable WRONG_CHAIN', un(await chain.preflight(chain.context(chain.client(RPC, 84532)), { vault: USDC, token: NVDAC, usdIn: USD })), ['NO_GO', true, ['WRONG_CHAIN']]);
 
-  const wrongChain = await chain.preflight(chain.context(chain.client(RPC, 84532)), { vault: USDC, token: NVDAC, usdIn: USD, now: OPEN });
-  record(g, 'RPC serving another chain -> NO_GO + unavailable', wrongChain.unavailable === true && /serves chain 8453/.test(wrongChain.reasons[0]?.detail), wrongChain.reasons[0]?.detail);
-  return q;
+  // Hermes #15/#16: the raw library error names the full URL; nothing the preflight returns does.
+  const fakePub = chain.client(FAKE_RPC, 8453);
+  const raw = await fakePub.getBlockNumber().then(() => '', (e) => `${e.message}\n${e.stack}`);
+  const fk = await chain.preflight(chain.context(fakePub), { vault: USDC, token: NVDAC, usdIn: USD });
+  const out = `${chain.toJson(fk)}\n${fk.internal}\n${inspect(fk)}`;
+  record(g, 'RPC with a key in its path: viem\'s own error has it; the preflight result (JSON, inspect, internal detail) does not',
+    raw.includes('FAKEKEY') && fk.unavailable === true && codes(fk).join() === 'DATA_UNAVAILABLE' && !out.includes('FAKEKEY') && fk.internal.includes('http://127.0.0.1:9'),
+    `raw has key: ${raw.includes('FAKEKEY')}, result has key: ${out.includes('FAKEKEY')}, internal "${fk.internal.slice(0, 50)}..."`);
+  record(g, 'public reasons carry only a stable code, never the raw message (Hermes #16)', fk.reasons.every((r) => Object.keys(r).join() === 'code') && !('detail' in (fk.reasons[0] ?? {})));
 }
 
-// ------------------------------------------------------------------ C. simulated vault
+// ------------------------------------------------------------------ D. the vault inside a simulation (fixture block)
 
-async function simulated(liveQuote) {
-  const g = 'C vault in simulation';
-  // Feed answer calibrated so the real pool's $0.50 fill is the feed amount (deviation ~0), then moved per case.
-  const A = (USD * 10n ** 16n) / (liveQuote.amountOut * 10n ** 6n);
+const OWNER = S.fresh();
+const AGENT = S.fresh();
+const roles = { owner: OWNER, agent: AGENT, opex: S.fresh() };
+
+async function simulated() {
+  const g = 'D vault in simulation';
+  const T = S.times();
+  info.times = { open: T.open, saturday: T.saturday, newYork: chain.marketStatus(T.open).newYork };
+  // Feed calibrated so the real pool's $0.50 fill at the fixture block is the feed amount (deviation 0).
+  const A = (USD * 10n ** 16n) / (FIXTURE.quoteOut * 10n ** 6n);
   info.calibratedAnswer = A;
-  const freshFeed = { answer: A, updatedAt: T0 };
-
-  const { p, r: go } = await run('GO', freshFeed);
-  record(g, 'fresh feed, market open, real route -> GO with no reasons', go.verdict === 'GO' && go.reasons.length === 0 && !go.unavailable, `${go.verdict} ${show(go.reasons)}`);
-  eq(g, 'limits come from the vault getters', go.vault?.limits, { maxFeedAge: 14_400n, deviationBps: 200n, minBuy: 500_000n, capBps: 4_000n });
-  eq(g, 'every check ran and passed', Object.fromEntries(Object.entries(go.checks).map(([k, v]) => [k, v.ok])), { market: true, feed: true, blackout: true, route: true, policy: true, quote: true });
-  eq(g, 'vault.check of an unfunded vault = ExceedsBudget (reported, not a market reason)', go.vault?.check, 'ExceedsBudget');
-  record(g, 'source: pinned base block, and the vault-clock timestamp of the read block (not before the prelude)', go.source.block === head && go.source.blockTime >= T0, `block ${go.source.block}, time ${go.source.blockTime} >= ${T0}`);
-  record(g, 'quote deviation vs the calibrated feed ~0', Math.abs(go.checks.quote.deviationBps) <= 1, `${go.checks.quote.deviationBps} bps`);
-
-  const closed = await chain.preflight(ctxOf(realPub, p), { vault: p.vault, token: NVDAC, usdIn: USD, now: SATURDAY });
-  eq(g, 'Saturday -> NO_GO, reasons exactly [MARKET_CLOSED]', [closed.verdict, codes(closed)], ['NO_GO', ['MARKET_CLOSED']]);
-
-  for (const [label, opts, checkWant] of [
-    ['feed 5h old', { answer: A, updatedAt: T0 - 5n * HOUR }, 'StalePrice'],
-    ['feed updatedAt 1h in the future', { answer: A, updatedAt: T0 + HOUR }, 'StalePrice'],
-    ['feed answer 0', { answer: 0n, updatedAt: T0 }, 'StalePrice'],
-  ]) {
-    const { r } = await run(label, opts);
-    eq(g, `${label} -> FEED_STALE only, and vault.check says ${checkWant} in the same block`, [r.verdict, codes(r), r.vault?.check, !!r.unavailable], ['NO_GO', ['FEED_STALE'], checkWant, false]);
+  const FUND = 10_000_000n;
+  const ctxFor = (p, pub = realPub, extra = {}) => fixCtx(pub, { prelude: p.blocks, ...extra });
+  async function run(label, opts, args = {}) {
+    const p = S.vaultPrelude(C, { ...roles, time: T.open, answer: A, ...opts });
+    const bad = await S.preludeFails(realPub, FIX, p.blocks);
+    if (bad >= 0) harness(`prelude "${label}": call ${bad} failed`);
+    const extra = typeof args === 'function' ? args(p) : args;
+    return { p, r: await chain.preflight(ctxFor(p), { vault: p.vault, token: NVDAC, usdIn: USD, ...extra }) };
   }
 
-  const { r: low } = await run('feed -3%', { answer: (A * 97n) / 100n, updatedAt: T0 });
-  eq(g, 'feed -3% -> DEVIATION only (vault.check cannot see it: R8)', [low.verdict, codes(low), low.vault?.check], ['NO_GO', ['DEVIATION'], 'ExceedsBudget']);
-  const { r: high } = await run('feed +1.5%', { answer: (A * 1015n) / 1000n, updatedAt: T0 });
-  record(g, 'feed +1.5% -> GO (inside ±2%)', high.verdict === 'GO', `${high.verdict} ${high.checks.quote?.deviationBps} bps`);
+  const { p, r: go } = await run('GO', { fund: FUND });
+  eq(g, 'funded vault, market open, fresh feed, real route -> GO = market GO + executable GO, no reasons', [...view(go), !!go.unavailable], ['GO', 'GO', 'GO', [], [], false]);
+  eq(g, 'limits are bigints straight from the vault getters (Hermes #18)', Object.entries(go.vault.limits).map(([k, v]) => `${k}:${typeof v}:${v}`),
+    ['maxFeedAge:bigint:14400', 'deviationBps:bigint:200', 'minBuy:bigint:500000', 'capBps:bigint:4000']);
+  eq(g, 'every check ran and passed, including the simulated buy', Object.fromEntries(Object.entries(go.checks).map(([k, v]) => [k, v.ok])),
+    { market: true, feed: true, blackout: true, route: true, policy: true, quote: true, buy: true });
+  eq(g, 'inside a prelude the token is still seen as a B20 (code read by simulation) with its 3 policies checked',
+    [go.checks.policy.b20, Object.keys(go.checks.policy.scopes ?? {}).length], [true, 3]);
+  record(g, 'time is the block timestamp of the pinned block + prelude (Hermes #12)', go.source.block === FIX && go.source.blockTime === T.open, `block ${go.source.block}, time ${go.source.blockTime}`);
+  const b = go.checks.buy;
+  record(g, 'simulated buy as the agent: received == probe quote, gas x 1.25 recorded and under the 600k limit (Hermes #11)',
+    b.received === go.checks.quote.amountOut && b.received > 0n && b.gasWithBuffer === (b.gasUsed * 125n) / 100n && b.gasWithBuffer <= 600_000n && b.gasLimit === 600_000n,
+    `received ${b.received}, gas ${b.gasUsed} -> ${b.gasWithBuffer}`);
+  info.buyGas = { gasUsed: b.gasUsed, gasWithBuffer: b.gasWithBuffer };
+  const ignored = await chain.preflight(ctxFor(p), { vault: p.vault, token: NVDAC, usdIn: USD, now: new Date('2026-12-12T16:00:00Z') });
+  eq(g, 'a `now` argument is ignored: still GO at the block time (Hermes #12)', [ignored.verdict, ignored.source.blockTime], ['GO', T.open]);
 
-  const { r: bo } = await run('blackout', { ...freshFeed, blackout: T0 + HOUR });
-  eq(g, 'owner blackout -> BLACKOUT, vault.check Blackout', [bo.verdict, codes(bo), bo.vault?.check], ['NO_GO', ['BLACKOUT'], 'Blackout']);
+  // The vault's own rules, through the simulated buy only (Hermes #1, #2, #19): nothing here recomputes them.
+  const { r: unfunded } = await run('unfunded', {});
+  eq(g, 'unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO', view(unfunded), ['NO_GO', 'GO', 'NO_GO', [], ['ExceedsBudget']]);
+  const { r: below } = await run('below min', { fund: FUND }, { usdIn: 499_999n });
+  eq(g, '$0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50)', [below.verdict, codes(below.executable)], ['NO_GO', ['BelowMinimum']]);
+  const { r: capOver } = await run('cap +1', { fund: FUND }, { usdIn: 2_720_001n });
+  const { r: capAt } = await run('cap', { fund: FUND }, { usdIn: 2_720_000n });
+  eq(g, '$10 allocated: $2.720001 -> CapExceeded; $2.72 (= 40% of invest) passes the cap', [codes(capOver.executable), codes(capAt.executable).includes('CapExceeded')], [['CapExceeded'], false]);
+  info.capAt = codes(capAt.executable);
 
-  const na = await chain.preflight(ctxOf(realPub, p), { vault: p.vault, token: AAPLC, usdIn: USD, now: OPEN });
-  eq(g, 'token not on the allowlist -> NOT_ALLOWED', [na.verdict, codes(na)], ['NO_GO', ['NOT_ALLOWED']]);
-  const bad = await chain.preflight(ctxOf(realPub, p), { vault: p.vault, token: NVDAC, usdIn: 0n, now: OPEN });
-  const bad2 = await chain.preflight(ctxOf(realPub, p), { vault: p.vault, token: 'NVDAc', usdIn: USD, now: OPEN });
-  eq(g, 'usdIn 0 or a symbol instead of an address -> BAD_INPUT', [codes(bad), codes(bad2)], [['BAD_INPUT'], ['BAD_INPUT']]);
+  const { r: sat } = await run('saturday', { fund: FUND, time: T.saturday });
+  eq(g, 'Saturday -> market MARKET_CLOSED, executable GO (the vault does not check hours: advisory, Hermes #13), verdict NO_GO', view(sat), ['NO_GO', 'NO_GO', 'GO', ['MARKET_CLOSED'], []]);
 
-  const { r: mockRun } = await run('mock route', { ...freshFeed, answer: 10_000_000_000n, route: 'mock' }, (pm) => ({ token: pm.token }));
-  record(g, 'vault on a MockRouter route (not Aerodrome) -> NO_GO ROUTE, swap itself fine, MockToken has no B20 policy',
-    mockRun.verdict === 'NO_GO' && codes(mockRun).join() === 'ROUTE' && mockRun.checks.quote?.ok === true && mockRun.checks.policy?.b20 === false,
-    `${codes(mockRun)} | ${mockRun.checks.route?.problems.join('; ')}`);
+  const ageCase = async (label, age) => (await run(label, { fund: FUND, updatedAt: T.open - age })).r;
+  eq(g, 'feed 5h old -> FEED_STALE + vault StalePrice', view(await ageCase('5h', 5n * HOUR)), ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice']]);
+  eq(g, 'feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5)', view(await ageCase('margin in', 4n * HOUR - 30n)), ['NO_GO', 'NO_GO', 'GO', ['FEED_STALE'], []]);
+  eq(g, 'feed 4h - 60s old -> GO (margin boundary, inclusive)', view(await ageCase('margin edge', 4n * HOUR - 60n)), ['GO', 'GO', 'GO', [], []]);
+  eq(g, 'feed updatedAt 1h in the future -> FEED_STALE + StalePrice', view((await run('future', { fund: FUND, updatedAt: T.open + HOUR })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice']]);
+  const { r: zero } = await run('answer 0', { fund: FUND, answer: 0n });
+  eq(g, 'feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped', [...view(zero), zero.checks.quote.skipped], ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice'], true]);
 
-  // Funded vault: check OK, and the quote equals what the vault's own buy receives at the same point.
-  const { p: pf, r: funded } = await run('funded', { ...freshFeed, fund: 10_000_000n });
-  eq(g, 'funded vault ($10 allocated) -> vault.check OK and GO', [funded.vault?.check, funded.verdict], ['OK', 'GO']);
-  const [, blk] = await realPub.request({ method: 'eth_simulateV1', params: [{ validation: false, blockStateCalls: [...pf.blocks, { calls: [{ from: AGENT, to: pf.vault, data: encodeFunctionData({ abi: C.Vault.abi, functionName: 'buy', args: [NVDAC, USD] }) }] }] }, toHex(head)] });
-  const received = blk.calls[0].status === '0x1' ? decodeFunctionResult({ abi: C.Vault.abi, functionName: 'buy', data: blk.calls[0].returnData }) : null;
-  eq(g, 'quote amountOut == tokens the vault buy() receives at the same block position', funded.checks.quote?.amountOut, received);
+  eq(g, 'feed -3% -> market DEVIATION; the buy reverts in the router (amountOutMinimum) -> EXTERNAL_REVERT',
+    view((await run('-3%', { fund: FUND, answer: (A * 97n) / 100n })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['DEVIATION'], ['EXTERNAL_REVERT']]);
+  eq(g, 'feed +3% -> market DEVIATION + vault Deviation', view((await run('+3%', { fund: FUND, answer: (A * 103n) / 100n })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['DEVIATION'], ['Deviation']]);
+  eq(g, 'feed +1.5% -> GO (inside ±2% on both sides)', view((await run('+1.5%', { fund: FUND, answer: (A * 1015n) / 1000n })).r), ['GO', 'GO', 'GO', [], []]);
+  eq(g, 'feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3)', view((await run('expected 0', { fund: FUND, answer: 10n ** 30n })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['EXPECTED_ZERO'], ['ZeroAmount']]);
+  eq(g, 'owner blackout -> BLACKOUT + vault Blackout', view((await run('blackout', { fund: FUND, blackout: T.open + HOUR })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['BLACKOUT'], ['Blackout']]);
 
-  // A vault build with tighter limits: the library must follow the vault, not its own constants.
-  const tight = compileTight();
-  const { r: t1 } = await run('tight +1.5%', { answer: (A * 1015n) / 1000n, updatedAt: T0, vaultArt: tight });
-  eq(g, 'vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION (GO on the real vault above)', [codes(t1), t1.vault?.limits.deviationBps], [['DEVIATION'], 100n]);
-  const { r: t2 } = await run('tight 2h', { answer: A, updatedAt: T0 - 2n * HOUR, vaultArt: tight });
-  eq(g, 'vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + vault StalePrice (fresh on the real vault)', [codes(t2), t2.vault?.check, t2.vault?.limits.maxFeedAge], [['FEED_STALE'], 'StalePrice', 3600n]);
+  const pf = (extra) => chain.preflight(ctxFor(p), { vault: p.vault, token: NVDAC, usdIn: USD, ...extra });
+  eq(g, 'token not on the allowlist -> NOT_ALLOWED', codes(await pf({ token: AAPLC })), ['NOT_ALLOWED']);
+  const badInputs = await Promise.all([pf({ usdIn: 0n }), pf({ usdIn: 500_000 }), pf({ token: 'NVDAc' }), pf({ usdIn: undefined }), pf({ caller: 'agent' })]);
+  eq(g, 'usdIn 0 / a number / undefined, a symbol for token, a bad caller -> BAD_INPUT (Hermes #6)', badInputs.map((r) => codes(r).join()), ['BAD_INPUT', 'BAD_INPUT', 'BAD_INPUT', 'BAD_INPUT', 'BAD_INPUT']);
+  eq(g, 'no vault -> NO_GO unavailable VAULT_PARAMS_INVALID', [(await pf({ vault: undefined })).unavailable, codes(await pf({ vault: undefined }))], [true, ['VAULT_PARAMS_INVALID']]);
+
+  const stranger = S.fresh();
+  const notAgent = await pf({ caller: stranger });
+  eq(g, 'caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10)', [view(notAgent), notAgent.checks.buy.skipped], [['NO_GO', 'GO', 'NO_GO', [], ['CALLER_NOT_AGENT']], true]);
+  eq(g, 'caller = owner -> GO; caller = agent given explicitly -> GO', [(await pf({ caller: OWNER })).verdict, (await pf({ caller: AGENT })).verdict], ['GO', 'GO']);
+  const params = await chain.vaultParams(ctxFor(p), p.vault);
+  const route = params.routes[0];
+  eq(g, 'buyCheck as a stranger -> the vault\'s own NotOwner', (await chain.buyCheck(ctxFor(p), params, route, USD, stranger)).code, 'NotOwner');
+
+  // A contract that reports success without moving anything: deltas and event are checked, not the return value.
+  for (const [emitEvent, want] of [[false, ['BUY_USDC_DELTA', 'BUY_TOKEN_DELTA', 'BUY_NO_EVENT']], [true, ['BUY_USDC_DELTA', 'BUY_TOKEN_DELTA']]]) {
+    const liar = getContractAddress({ from: OWNER, nonce: 0n });
+    const blocks = [{ blockOverrides: { time: toHex(T.open) }, calls: [{ from: OWNER, data: encodeDeployData({ abi: C.MockLyingVault.abi, bytecode: C.MockLyingVault.bytecode, args: [emitEvent] }) }] }];
+    const lb = await chain.buyCheck(fixCtx(realPub, { prelude: blocks }), { address: liar, usdc: USDC }, { token: NVDAC }, USD, AGENT);
+    eq(g, `buy() that returns usdIn but moves nothing${emitEvent ? ' (and logs a matching Purchased)' : ''} -> not ok: ${want.join(' + ')} (Hermes #1)`, [lb.ok, lb.problems], [false, want]);
+  }
+
+  const { r: black } = await run('blacklisted', { fund: FUND, blacklist: true });
+  eq(g, 'USDC blacklists the vault -> market POLICY (USDC_BLACKLISTED), executable EXTERNAL_REVERT (Hermes #7)',
+    [view(black), black.checks.policy.problems], [['NO_GO', 'NO_GO', 'NO_GO', ['POLICY'], ['EXTERNAL_REVERT']], ['USDC_BLACKLISTED']]);
+  const { r: paused } = await run('paused', { fund: FUND, paused: true });
+  eq(g, 'USDC paused -> market POLICY + SWAP_REVERTS, executable EXTERNAL_REVERT',
+    [view(paused), paused.checks.policy.problems], [['NO_GO', 'NO_GO', 'NO_GO', ['POLICY', 'SWAP_REVERTS'], ['EXTERNAL_REVERT']], ['USDC_PAUSED', 'USDC_VAULT_TO_POOL_FAILS']]);
+
+  const { r: mock } = await run('mock route', { fund: FUND, answer: 10_000_000_000n, route: 'mock' }, (pm) => ({ token: pm.token }));
+  eq(g, 'vault on a MockRouter route: the vault can buy (executable GO) but the route is not canonical Aerodrome -> NO_GO (Hermes #9)',
+    [view(mock), mock.checks.route.problems.slice(0, 2), mock.checks.policy.problems],
+    [['NO_GO', 'NO_GO', 'GO', ['ROUTE', 'POLICY'], []], ['ROUTER_NOT_CANONICAL', 'FACTORY_NOT_CANONICAL'], ['TOKEN_POOL_TO_VAULT_FAILS']]);
+
+  const gauge = await realPub.readContract({ address: POOL, abi: parseAbi(['function gauge() view returns (address)']), functionName: 'gauge', blockNumber: FIX });
+  const { r: gw } = await run('gauge', { fund: FUND, gauge: { address: gauge, voter: S.fresh() } });
+  eq(g, 'gauge reports another Voter -> GO with warning GAUGE_VOTER_MISMATCH, not NO_GO', [gw.verdict, gw.warnings, gw.checks.route.ok], ['GO', ['GAUGE_VOTER_MISMATCH'], true]);
+  eq(g, 'gas limit 300k (buy needs ~390k with buffer) -> executable GAS_TOO_HIGH (Hermes #11)', view(await pf({ gasLimit: 300_000n })), ['NO_GO', 'GO', 'NO_GO', [], ['GAS_TOO_HIGH']]);
+
+  // Vault builds with other constants: the library follows the vault, and refuses limits out of range.
+  const tight = compileVariant({ 'MAX_FEED_AGE = 4 hours;': 'MAX_FEED_AGE = 1 hours;', 'DEVIATION_BPS = 200;': 'DEVIATION_BPS = 100;' });
+  const { r: t1 } = await run('tight +1.5%', { fund: FUND, answer: (A * 1015n) / 1000n, vaultArt: tight });
+  eq(g, 'vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION + vault Deviation (GO on the real vault)', [view(t1), t1.vault.limits.deviationBps], [['NO_GO', 'NO_GO', 'NO_GO', ['DEVIATION'], ['Deviation']], 100n]);
+  const { r: t2 } = await run('tight 2h', { fund: FUND, updatedAt: T.open - 2n * HOUR, vaultArt: tight });
+  eq(g, 'vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + StalePrice', [view(t2), t2.vault.limits.maxFeedAge], [['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice']], 3600n]);
+  const ranges = [
+    ['DEVIATION_BPS 1001', { 'DEVIATION_BPS = 200;': 'DEVIATION_BPS = 1001;' }],
+    ['MIN_BUY 0', { 'MIN_BUY = 500_000;': 'MIN_BUY = 0;' }],
+    ['CAP_BPS 10001', { 'CAP_BPS = 4_000;': 'CAP_BPS = 10_001;' }],
+    ['MAX_FEED_AGE 60s', { 'MAX_FEED_AGE = 4 hours;': 'MAX_FEED_AGE = 60;' }],
+  ];
+  const rangeOut = [];
+  for (const [label, patch] of ranges) {
+    const { r } = await run(label, { vaultArt: compileVariant(patch) });
+    rangeOut.push(`${label}:${r.verdict}/${r.unavailable === true}/${codes(r).join()}`);
+  }
+  eq(g, 'vault limits out of range -> NO_GO unavailable VAULT_PARAMS_INVALID (Hermes #6)', rangeOut, ranges.map(([l]) => `${l}:NO_GO/true/VAULT_PARAMS_INVALID`));
+
+  // Clock (Hermes #5): a block more than 60 s behind the wall clock is not used.
+  const wall = BigInt(Math.floor(Date.now() / 1000));
+  const { r: stale } = await run('stale block', { fund: FUND, time: wall - 120n, updatedAt: wall - 120n });
+  const { r: recent } = await run('recent block', { fund: FUND, time: wall - 20n, updatedAt: wall - 20n });
+  eq(g, 'block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used', [stale.unavailable === true, codes(stale), !!recent.unavailable, codes(recent).includes('BLOCK_STALE')],
+    [true, ['BLOCK_STALE'], false, false]);
 
   // Cache: vault parameters are immutable, so a second request reads them with zero RPC calls.
   const c = counting();
-  const cctx = () => ctxOf(c.pub, p, { preludeId: `go-${p.vault}` });
+  const cctx = () => ctxFor(p, c.pub, { preludeId: `go-${p.vault}` });
   const params1 = await chain.vaultParams(cctx(), p.vault);
-  const before = c.count();
+  const n0 = c.count();
   const params2 = await chain.vaultParams(cctx(), p.vault);
-  record(g, 'vaultParams cached: second read makes 0 RPC calls and returns the same frozen object', c.count() === before && params1 === params2 && Object.isFrozen(params2), `${c.count() - before} calls`);
+  record(g, 'vaultParams cached: second read makes 0 RPC calls and returns the same frozen object', c.count() === n0 && params1 === params2 && Object.isFrozen(params2), `${c.count() - n0} calls`);
 
   // Default NO_GO: fail each RPC request of a full GO run in turn; no position may end in GO.
   const probe = counting();
-  const goRun = await chain.preflight(ctxOf(probe.pub, p), { vault: p.vault, token: NVDAC, usdIn: USD, now: OPEN });
+  const goRun = await chain.preflight(ctxFor(p, probe.pub), { vault: p.vault, token: NVDAC, usdIn: USD });
   const n = probe.count();
   const outcomes = [];
   for (let k = 1; k <= n; k += 1) {
     const f = counting(k);
-    const r = await chain.preflight(ctxOf(f.pub, p), { vault: p.vault, token: NVDAC, usdIn: USD, now: OPEN });
+    const r = await chain.preflight(ctxFor(p, f.pub), { vault: p.vault, token: NVDAC, usdIn: USD });
     outcomes.push(`${k}:${r.verdict}${r.unavailable ? '/unavailable' : ''}`);
   }
   info.faultInjection = { requestsPerGoRun: n, outcomes };
@@ -315,19 +435,19 @@ async function simulated(liveQuote) {
     goRun.verdict === 'GO' && n > 0 && outcomes.every((o) => o.endsWith(':NO_GO/unavailable')), outcomes.join(' '));
 }
 
-/** Vault.sol with DEVIATION_BPS 100 and MAX_FEED_AGE 1 hours, same compiler settings. Test only. */
-function compileTight() {
+/** Vault.sol with some constants replaced, same compiler settings. Test only. */
+function compileVariant(patches) {
   const solc = createRequire(import.meta.url)('solc');
   let src = readFileSync(`${ROOT}contracts/Vault.sol`, 'utf8');
-  for (const [a, b] of [['MAX_FEED_AGE = 4 hours;', 'MAX_FEED_AGE = 1 hours;'], ['DEVIATION_BPS = 200;', 'DEVIATION_BPS = 100;']]) {
-    if (src.split(a).length !== 2) harness(`tight vault patch "${a}" not found exactly once`);
+  for (const [a, b] of Object.entries(patches)) {
+    if (src.split(a).length !== 2) harness(`vault variant patch "${a}" not found exactly once`);
     src = src.replace(a, b);
   }
   const out = JSON.parse(solc.compile(JSON.stringify({
     language: 'Solidity', sources: { 'Vault.sol': { content: src } },
     settings: { optimizer: { enabled: true, runs: 200 }, evmVersion: 'cancun', outputSelection: { '*': { Vault: ['abi', 'evm.bytecode.object'] } } },
   })));
-  if ((out.errors ?? []).some((e) => e.severity === 'error')) harness('tight vault does not compile');
+  if ((out.errors ?? []).some((e) => e.severity === 'error')) harness('vault variant does not compile');
   const v = out.contracts['Vault.sol'].Vault;
   return { abi: v.abi, bytecode: `0x${v.evm.bytecode.object}` };
 }
@@ -335,13 +455,13 @@ function compileTight() {
 // ------------------------------------------------------------------ main
 
 try {
+  C = compileWithMocks();
+  realPub = chain.client(RPC, 8453);
+  info.fixtureBlock = FIX;
   pure();
-  head = (await realPub.getBlockNumber()) - 3n;
-  T0 = (await realPub.getBlock({ blockNumber: head })).timestamp + 60n;
-  info.baseBlock = head;
-  const q = await live();
-  if (!q.ok) harness(`live quote failed (${q.detail}); cannot calibrate the simulated feed`);
-  await simulated(q);
+  await fixture();
+  await liveSmoke();
+  await simulated();
 } catch (e) {
   harness(e.stack ?? e.message);
 }

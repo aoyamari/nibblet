@@ -1,16 +1,23 @@
-// Mutation check for the T3 suite: each mutant is contracts/Vault.sol with one deliberate bug, run through the
-// unchanged test/vault.sim.mjs in a throwaway copy of the project. SIMULATION ONLY, like the suite itself.
+// Mutation check for all three suites. Each mutant is one source file with one deliberate bug, run through its
+// unchanged suite in a throwaway copy of the project. SIMULATION / READ ONLY, like the suites themselves.
 //
-//   node test/mutants.mjs            writes evidence/t3_mutation_result.txt; exit 0 only if every mutant is caught
+//   node test/mutants.mjs [vault|chain|server ...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
+//     writes evidence/t3_mutation_result.txt; exit 0 only if every mutant run is caught
 //
-// Caught = the suite exits 1 with at least one [VAULT] failure and no [HARNESS] failure. A mutant that does not
-// compile, or a harness failure, counts as INVALID (not caught), so a broken patch can never pass for a kill.
+// Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER]) and no
+// [HARNESS] failure. A mutant that does not compile, or a harness failure, counts as INVALID (not caught), so a
+// broken patch can never pass for a kill. Every patch text must occur exactly once in the current source.
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 
 const ROOT = new URL('..', import.meta.url).pathname;
+const TARGETS = {
+  vault: { file: 'contracts/Vault.sol', suite: 'test/vault.sim.mjs', tag: 'VAULT' },
+  chain: { file: 'lib/chain.mjs', suite: 'test/chain.sim.mjs', tag: 'CHAIN' },
+  server: { file: 'server.mjs', suite: 'test/server.sim.mjs', tag: 'SERVER' },
+};
 
 const STALE = `        (, int256 answer,, uint256 updatedAt,) = IFeed(r.feed).latestRoundData();
         if (answer <= 0 || updatedAt > block.timestamp || block.timestamp - updatedAt > MAX_FEED_AGE) {
@@ -27,56 +34,123 @@ const EFFECTS = `        // Effects before the swap (CEI): a callback during the
 `;
 const OUTFLOW_LINE = '        _checkOutflow(usdcBefore, usdIn);\n';
 
-// [name, what it undoes, list of [old, new] replacements; every old must occur exactly once]
+// [target, name, what it undoes, [[old, new], ...]]
 const MUTANTS = [
-  ['order', 'StalePrice checked after BelowMinimum again (old R6 order; undoes Hermes #2)', [[STALE, ''], [MIN_BUY_LINE, MIN_BUY_LINE + STALE]]],
-  ['open', 'allocate without _onlyAgentOrOwner (permissionless again; undoes Hermes #1)',
+  ['vault', 'order', 'StalePrice checked after BelowMinimum again (old R6 order; undoes Hermes #2)', [[STALE, ''], [MIN_BUY_LINE, MIN_BUY_LINE + STALE]]],
+  ['vault', 'open', 'allocate without _onlyAgentOrOwner (permissionless again; undoes Hermes #1)',
     [['    function allocate(Ref[] calldata refs) external nonReentrant returns (uint256 id) {\n        _onlyAgentOrOwner();\n', '    function allocate(Ref[] calldata refs) external nonReentrant returns (uint256 id) {\n']]],
-  ['mult', 'expected amount times uiMultiplier (UI units instead of raw; undoes Hermes #4)',
+  ['vault', 'mult', 'expected amount times uiMultiplier (UI units instead of raw; undoes Hermes #4)',
     [['/ (price * 1e6);', '* IERC8056(token).uiMultiplier() / 1e18 / (price * 1e6);']]],
-  ['minout', 'amountOutMinimum back to 0 (undoes audit #1)',
+  ['vault', 'minout', 'amountOutMinimum back to 0 (undoes audit #1)',
     [['_swap(r, token, usdIn, expected * (10_000 - DEVIATION_BPS) / 10_000);', '_swap(r, token, usdIn, 0);']]],
-  ['guard', 'nonReentrant does nothing, CEI kept (undoes the lock of audit #3)',
+  ['vault', 'guard', 'nonReentrant does nothing, CEI kept (undoes the lock of audit #3)',
     [['    modifier nonReentrant() {\n        if (_locked) revert Reentrancy();\n        _locked = true;\n        _;\n        _locked = false;\n    }', '    modifier nonReentrant() {\n        _;\n    }']]],
-  ['cei', 'buy effects moved after the swap, lock kept (undoes the CEI of audit #3)',
+  ['vault', 'cei', 'buy effects moved after the swap, lock kept (undoes the CEI of audit #3)',
     [[EFFECTS, ''], [OUTFLOW_LINE, OUTFLOW_LINE + EFFECTS.split('\n').slice(1).join('\n')]]],
-  ['blackoutinv', 'setBlackout asserts the money invariants again (undoes audit #9)',
+  ['vault', 'blackoutinv', 'setBlackout asserts the money invariants again (undoes audit #9)',
     [['        emit BlackoutSet(token, until);\n', '        emit BlackoutSet(token, until);\n        _checkInvariants();\n']]],
+  ['vault', 'zero-expected', 'buy swaps although the feed-implied amount is 0 (undoes Hermes chain #3)',
+    [['        if (expected == 0) revert ZeroAmount(); // a feed this high buys nothing for usdIn; never swap for zero\n', '']]],
+  ['vault', 'zero-received', 'buy accepts receiving 0 tokens (undoes Hermes chain #3)', [['        if (received == 0) revert ZeroAmount();\n', '']]],
+
+  ['chain', 'default-go', 'a failed read answers GO', [['    return finish(out, true);', "    out.marketVerdict = 'GO';\n    out.executableVerdict = 'GO';\n    return finish(out);"]]],
+  ['chain', 'dev-const', 'deviation limit hard-coded 200 instead of the vault getter', [['deviationVerdict(q.amountOut, expected, params.limits.deviationBps)', 'deviationVerdict(q.amountOut, expected, 200n)']]],
+  ['chain', 'age-const', 'feed age hard-coded 4h instead of the vault getter', [['feedVerdict(answer, updatedAt, timestamp, params.limits.maxFeedAge - FEED_MARGIN)', 'feedVerdict(answer, updatedAt, timestamp, 14_400n - FEED_MARGIN)']]],
+  ['chain', 'no-chain', 'no chainId check', [['if (id !== ctx.chainId) throw', 'if (false) throw']]],
+  ['chain', 'exec-ignored', 'verdict = market verdict only (undoes Hermes #1)', [["out.verdict = !failed && out.marketVerdict === 'GO' && out.executableVerdict === 'GO' ? 'GO' : 'NO_GO';", "out.verdict = !failed && out.marketVerdict === 'GO' ? 'GO' : 'NO_GO';"]]],
+  ['chain', 'no-delta', 'a successful buy() is trusted without the USDC delta (undoes Hermes #1)', [["  if (usdcAfter > usdcBefore || usdcBefore - usdcAfter !== usdIn) problems.push('BUY_USDC_DELTA');\n", '']]],
+  ['chain', 'no-event', 'a successful buy() is trusted without Purchased (undoes Hermes #1)', [["ev.args.received !== received) problems.push('BUY_NO_EVENT');", "ev.args.received !== received) problems.length;"]]],
+  ['chain', 'zero-dev', 'deviationVerdict accepts zero amounts (undoes Hermes #3)', [['const ok = expected > 0n && received > 0n\n', 'const ok = true\n']]],
+  ['chain', 'no-expected-zero', 'a zero expected amount is reported as plain DEVIATION (undoes Hermes #3)', [["mReason('EXPECTED_ZERO');", "mReason('DEVIATION');"]]],
+  ['chain', 'cal-jul5', '2027-07-05 (Independence Day observed) missing (undoes Hermes #4)', [["'2027-06-18', '2027-07-05', ", "'2027-06-18', "]]],
+  ['chain', 'cal-fail-open', 'a year outside the calendar trades as normal (undoes Hermes #4)',
+    [["  const cal = NYSE[Number(p.year)];\n  if (!cal) return { open: false, why: 'CALENDAR_UNKNOWN', ...at };\n", '  const cal = NYSE[Number(p.year)] ?? { holidays: [], early: [] };\n']]],
+  ['chain', 'no-early', 'early closes ignored (undoes Hermes #4)', [['const close = cal.early.includes(ymd) ? 13 * 60 : 16 * 60;', 'const close = 16 * 60;']]],
+  ['chain', 'no-dst', 'New York fixed at UTC-5, no DST (undoes Hermes #4)', [["timeZone: 'America/New_York'", "timeZone: 'Etc/GMT+5'"]]],
+  ['chain', 'no-lag', 'a stale block is used (undoes Hermes #5)', [['    if (lag > MAX_BLOCK_LAG) throw', '    if (false) throw']]],
+  ['chain', 'no-caller', 'any caller is simulated (undoes Hermes #10)', [['const callerOk = same(who, params.agent) || same(who, params.owner);', 'const callerOk = true;']]],
+  ['chain', 'no-redact', 'URLs kept whole, key included (undoes Hermes #15)', [['      return `${x.protocol}//${x.host}`;', '      return u;']]],
+
+  ['server', '503-to-200', 'a failed chain read answers 200 (and gets settled)', [["res.status(503).type('json')", "res.status(200).type('json')"]]],
+  ['server', 'no-guard', 'replay guard removed', [["  app.get('/preflight', holdPayment);\n", '']]],
+  ['server', 'guard-leak', 'hold released after a settled answer too', [["res.on('finish', () => { if (res.statusCode >= 400) held.delete(key); });", "res.on('finish', () => { held.delete(key); });"]]],
+  ['server', 'no-eip3009', 'assetTransferMethod not pinned', [[", assetTransferMethod: 'eip3009' } },", ' } },']]],
+  ['server', 'no-validate', 'bad input reaches the payment middleware', [['    if (!token || usdIn === null) {', '    if (false) {']]],
+  ['server', 'payto-usdc', 'payTo is not the vault', [['    payTo: vault,\n', '    payTo: usdc,\n']]],
+  ['server', 'check-no-redact', '`check` prints library errors with the RPC URL whole (undoes Hermes #15)', [['${detail ? ` | ${chain.redact(detail)', '${detail ? ` | ${(detail)']]],
 ];
 
-const source = readFileSync(`${ROOT}contracts/Vault.sol`, 'utf8');
-const lines = [`T3 mutation check, ${new Date().toISOString()}. Simulation only (eth_simulateV1 on Base mainnet state).`,
-  'Each mutant = contracts/Vault.sol with one deliberate bug, run through the unchanged test/vault.sim.mjs.', ''];
-let allCaught = true;
+const args = process.argv.slice(2);
+const jobsAt = args.indexOf('--jobs');
+const JOBS = jobsAt >= 0 ? Number(args[jobsAt + 1]) : 3;
+const only = args.filter((a, i) => a in TARGETS && i !== jobsAt + 1);
+const selected = MUTANTS.filter(([t]) => !only.length || only.includes(t));
 
-for (const [name, what, edits] of MUTANTS) {
-  let code = source;
+// Patch everything first: a stale patch is a harness error before any suite runs.
+const sources = Object.fromEntries(Object.entries(TARGETS).map(([t, x]) => [t, readFileSync(`${ROOT}${x.file}`, 'utf8')]));
+const jobs = selected.map(([target, name, what, edits]) => {
+  let code = sources[target];
   for (const [from, to] of edits) {
     const n = code.split(from).length - 1;
-    if (n !== 1) throw new Error(`mutant ${name}: patch text found ${n} times; update the patch to the current Vault.sol`);
+    if (n !== 1) throw new Error(`mutant ${target}/${name}: patch text found ${n} times; update the patch to the current ${TARGETS[target].file}`);
     code = code.replace(from, to);
   }
-  const dir = mkdtempSync(join(tmpdir(), `vault-mutant-${name}-`));
-  try {
-    for (const p of ['contracts', 'lib', 'test', 'package.json']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
-    cpSync(`${ROOT}evidence`, join(dir, 'evidence'), { recursive: true, filter: (s) => !s.includes('base-std') });
-    symlinkSync(`${ROOT}node_modules`, join(dir, 'node_modules'));
-    writeFileSync(join(dir, 'contracts/Vault.sol'), code);
-    const r = spawnSync('node', ['test/vault.sim.mjs'], { cwd: dir, encoding: 'utf8', timeout: 400_000 });
-    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
-    const vaultFails = out.split('\n').filter((l) => l.startsWith('FAIL [VAULT]'));
-    const harness = out.includes('FAIL [HARNESS]') || out.includes('compile failed') || r.status === 2 || r.status === null;
-    const verdict = r.status === 1 && vaultFails.length > 0 && !harness ? 'CAUGHT' : r.status === 0 ? 'SURVIVED' : 'INVALID';
-    if (verdict !== 'CAUGHT') allCaught = false;
-    const tally = out.trim().split('\n').at(-1)?.split('|')[0].trim();
-    console.log(`${verdict.padEnd(8)} ${name.padEnd(12)} exit ${r.status} | ${tally} | ${vaultFails.length} VAULT failures | ${what}`);
-    lines.push(`== ${name}: ${verdict} (exit ${r.status}, ${tally}) | ${what}`, ...vaultFails, ...(verdict === 'INVALID' ? [out.slice(-600)] : []), '');
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  return { target, name, what, code };
+});
+
+if (args.includes('--dry')) {
+  console.log(`${jobs.length} mutants patch cleanly: ${jobs.map((j) => `${j.target}/${j.name}`).join(' ')}`);
+  process.exit(0);
 }
 
-lines.push(`Result: ${allCaught ? `all ${MUTANTS.length} mutants caught` : 'NOT all mutants caught'}.`);
-writeFileSync(`${ROOT}evidence/t3_mutation_result.txt`, lines.join('\n') + '\n');
-console.log(`\n${allCaught ? `all ${MUTANTS.length} mutants caught` : 'NOT all mutants caught'} | written to evidence/t3_mutation_result.txt`);
+function runOne({ target, name, what, code }) {
+  const T = TARGETS[target];
+  const dir = mkdtempSync(join(tmpdir(), `mutant-${target}-${name}-`));
+  for (const p of ['contracts', 'lib', 'test', 'config', 'package.json', 'server.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
+  cpSync(`${ROOT}evidence`, join(dir, 'evidence'), { recursive: true, filter: (s) => !s.includes('base-std') });
+  symlinkSync(`${ROOT}node_modules`, join(dir, 'node_modules'));
+  writeFileSync(join(dir, T.file), code);
+  const t0 = Date.now();
+  return new Promise((resolve) => {
+    const child = spawn('node', [T.suite], { cwd: dir });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    const timer = setTimeout(() => child.kill('SIGKILL'), 1_200_000);
+    child.on('close', (status) => {
+      clearTimeout(timer);
+      rmSync(dir, { recursive: true, force: true });
+      const fails = out.split('\n').filter((l) => l.startsWith(`FAIL [${T.tag}]`));
+      const harness = out.includes('FAIL [HARNESS]') || out.includes('compile failed') || status === 2 || status === null;
+      const verdict = status === 1 && fails.length > 0 && !harness ? 'CAUGHT' : status === 0 ? 'SURVIVED' : 'INVALID';
+      const tally = out.trim().split('\n').at(-1)?.split('|')[0].trim();
+      const secs = Math.round((Date.now() - t0) / 1000);
+      console.log(`${verdict.padEnd(8)} ${`${target}/${name}`.padEnd(24)} exit ${status} | ${tally} | ${fails.length} ${T.tag} failures | ${secs}s | ${what}`);
+      resolve({ target, name, what, verdict, status, tally, fails, tail: verdict === 'INVALID' ? out.slice(-800) : '' });
+    });
+  });
+}
+
+const results = new Array(jobs.length);
+let next = 0;
+await Promise.all(Array.from({ length: Math.max(1, Math.min(JOBS, jobs.length)) }, async () => {
+  while (next < jobs.length) {
+    const i = next;
+    next += 1;
+    results[i] = await runOne(jobs[i]);
+  }
+}));
+
+const caught = results.filter((r) => r.verdict === 'CAUGHT').length;
+const allCaught = caught === results.length;
+const lines = [`Mutation check, ${new Date().toISOString()}. Simulation only (eth_simulateV1 on Base mainnet state).`,
+  'Each mutant = one source file with one deliberate bug, run through its unchanged suite:',
+  ...Object.entries(TARGETS).map(([t, x]) => `  ${t}: ${x.file} -> ${x.suite} (caught = exit 1 with a [${x.tag}] failure, no harness failure)`), ''];
+for (const r of results) {
+  lines.push(`== ${r.target}/${r.name}: ${r.verdict} (exit ${r.status}, ${r.tally}) | ${r.what}`, ...r.fails.map((f) => f.slice(0, 300)), ...(r.tail ? [r.tail] : []), '');
+}
+const summary = `${allCaught ? `all ${results.length} mutants caught` : `NOT all mutants caught (${caught}/${results.length})`}`;
+lines.push(`Result: ${summary}.`);
+writeFileSync(`${ROOT}evidence/t3_mutation_result.txt`, `${lines.join('\n')}\n`);
+console.log(`\n${summary} | written to evidence/t3_mutation_result.txt`);
 process.exit(allCaught ? 0 : 1);

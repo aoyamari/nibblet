@@ -1,18 +1,21 @@
-T3 mutation check, 2026-12-08T11:49:23.995Z. Simulation only (eth_simulateV1 on Base mainnet state).
-Each mutant = contracts/Vault.sol with one deliberate bug, run through the unchanged test/vault.sim.mjs.
+Mutation check, 2026-12-08T12:48:48.093Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
 
-== order: CAUGHT (exit 1, 174/178 pass) | StalePrice checked after BelowMinimum again (old R6 order; undoes Hermes #2)
+== vault/order: CAUGHT (exit 1, 178/182 pass) | StalePrice checked after BelowMinimum again (old R6 order; undoes Hermes #2)
 FAIL [VAULT] S3 revert buy | check $1.30 with stale feed -> StalePrice | got "0x4ed6f97b", want "0x19abf40e"
 FAIL [VAULT] S3 revert buy | buy $1.30 with stale feed | reverts ExceedsBudget, want StalePrice
 FAIL [VAULT] S3 revert buy | check spent > 0, cap would block, feed stale -> StalePrice not CapExceeded (Hermes #2) -> StalePrice | got "0xa4875a49", want "0x19abf40e"
 FAIL [VAULT] S3 revert buy | buy spent > 0, cap would block, feed stale -> StalePrice not CapExceeded (Hermes #2) | reverts CapExceeded, want StalePrice
 
-== open: CAUGHT (exit 1, 175/178 pass) | allocate without _onlyAgentOrOwner (permissionless again; undoes Hermes #1)
+== vault/open: CAUGHT (exit 1, 179/182 pass) | allocate without _onlyAgentOrOwner (permissionless again; undoes Hermes #1)
 FAIL [VAULT] S2 allocate + klaim | third party calls allocate -> NotOwner (Hermes #1) | reverts success, want NotOwner
 FAIL [VAULT] S2 allocate + klaim | claim stores amount + allocation id | got ["1990000","2"]
 FAIL [VAULT] S2 allocate + klaim | allocationCount 6 (reverts do not count) | got 7, want 6
 
-== mult: CAUGHT (exit 1, 168/178 pass) | expected amount times uiMultiplier (UI units instead of raw; undoes Hermes #4)
+== vault/mult: CAUGHT (exit 1, 169/182 pass) | expected amount times uiMultiplier (UI units instead of raw; undoes Hermes #4)
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | buy $0.50: received is raw, expected = usdIn / feed, no multiplier | reverted Error["Too little received"] execution reverted: Too little received
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router got amountOutMinimum = 98% of usdIn / feed = 490000 (audit #1) | got 0, want 490000
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | token.balanceOf(vault) raw 0.005 | got 0, want 500000
@@ -21,25 +24,140 @@ FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router pays 8x (UI unit
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router fills exactly 0.98x -> passes (boundary) | reverted Error["Too little received"] execution reverted: Too little received
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router pays +1.5% -> inside ±2% | reverted Error["Too little received"] execution reverted: Too little received
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | USDC balance goes UP during the swap -> Deviation, not Panic(0x11) (audit #6) | reverts Error(Too little received), want Deviation
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | check($0.50) when the feed-implied amount is 0 -> ZeroAmount (Hermes chain #3) | got "0x00000000", want "0x1f2a2005"
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | feed-implied amount 0, router would pay 8 raw -> ZeroAmount before the swap, not Deviation (Hermes chain #3) | reverts Deviation, want ZeroAmount
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | expected 1 raw, router pays 0 and amountOutMinimum is 0 -> ZeroAmount, not Deviation (Hermes chain #3) | reverts Error(Too little received), want ZeroAmount
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | owner buys while uiMultiplier() reverts -> buy works, multiplier logged 0 (audit #8) | reverted Error["no multiplier"] execution reverted: no multiplier
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | spentTotal 2.00 (4 successful buys) | got 500000, want 2000000
 
-== minout: CAUGHT (exit 1, 174/178 pass) | amountOutMinimum back to 0 (undoes audit #1)
+== vault/minout: CAUGHT (exit 1, 178/182 pass) | amountOutMinimum back to 0 (undoes audit #1)
 FAIL [VAULT] S3 revert buy | buy $0.50 with feed -3% -> the real router stops it at amountOutMinimum (audit #1) | reverts Deviation, want Error(Too little received)
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router got amountOutMinimum = 98% of usdIn / feed = 490000 (audit #1) | got 0, want 490000
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router pays 1/8 -> stopped at amountOutMinimum | reverts Deviation, want Error(Too little received)
 FAIL [VAULT] S5 MockToken multiplier 8 + router guards | router fills 0.979x -> reverts (audit #1) | reverts Deviation, want Error(Too little received)
 
-== guard: CAUGHT (exit 1, 174/178 pass) | nonReentrant does nothing, CEI kept (undoes the lock of audit #3)
+== vault/guard: CAUGHT (exit 1, 178/182 pass) | nonReentrant does nothing, CEI kept (undoes the lock of audit #3)
 FAIL [VAULT] S7 CEI + reentrancy | owner buys $0.80, the token re-enters buy -> Reentrancy, all rolled back | reverts CapExceeded, want Reentrancy
 FAIL [VAULT] S7 CEI + reentrancy | owner buys $0.80, the token re-enters allocate -> Reentrancy (one lock for both) | reverts success, want Reentrancy
 FAIL [VAULT] S7 CEI + reentrancy | owner buys $0.80 with a read-only hook | reverted CapExceeded execution reverted
 FAIL [VAULT] S7 CEI + reentrancy | spentTotal seen from inside the swap == 0.80: effects before the external call (CEI) | seen 2
 
-== cei: CAUGHT (exit 1, 177/178 pass) | buy effects moved after the swap, lock kept (undoes the CEI of audit #3)
+== vault/cei: CAUGHT (exit 1, 181/182 pass) | buy effects moved after the swap, lock kept (undoes the CEI of audit #3)
 FAIL [VAULT] S7 CEI + reentrancy | spentTotal seen from inside the swap == 0.80: effects before the external call (CEI) | seen 0
 
-== blackoutinv: CAUGHT (exit 1, 177/178 pass) | setBlackout asserts the money invariants again (undoes audit #9)
+== vault/blackoutinv: CAUGHT (exit 1, 181/182 pass) | setBlackout asserts the money invariants again (undoes audit #9)
 FAIL [VAULT] S1 swap asli lewat pool 0x853F | setBlackout still works with reservedUSDC > balance: owner can always halt buys (audit #9) | reverted Panic["1"] execution reverted: panic: assertion failed (0x01)
 
-Result: all 7 mutants caught.
+== vault/zero-expected: CAUGHT (exit 1, 181/182 pass) | buy swaps although the feed-implied amount is 0 (undoes Hermes chain #3)
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | feed-implied amount 0, router would pay 8 raw -> ZeroAmount before the swap, not Deviation (Hermes chain #3) | reverts Deviation, want ZeroAmount
+
+== vault/zero-received: CAUGHT (exit 1, 181/182 pass) | buy accepts receiving 0 tokens (undoes Hermes chain #3)
+FAIL [VAULT] S5 MockToken multiplier 8 + router guards | expected 1 raw, router pays 0 and amountOutMinimum is 0 -> ZeroAmount, not Deviation (Hermes chain #3) | reverts Deviation, want ZeroAmount
+
+== chain/default-go: CAUGHT (exit 1, 82/87 pass) | a failed read answers GO
+FAIL [CHAIN] C live smoke | non-vault address (getters revert) -> NO_GO unavailable DATA_UNAVAILABLE | got ["GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC down -> NO_GO unavailable, never GO | got ["GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["GO",true,["WRONG_CHAIN"]], want ["NO_GO",true,["WRONG_CHAIN"]]
+FAIL [CHAIN] D vault in simulation | vault limits out of range -> NO_GO unavailable VAULT_PARAMS_INVALID (Hermes #6) | got ["DEVIATION_BPS 1001:GO/true/VAULT_PARAMS_INVALID","MIN_BUY 0:GO/true/VAULT_PARAMS_INVALID","CAP_BPS 10001:GO/true/VAULT_PARAMS_INVALID","MAX_FEED_AGE 60s:GO/true/VAULT_PARAMS_I
+FAIL [CHAIN] D vault in simulation | fault injection: the GO run makes 13 requests; failing any one of them -> NO_GO + unavailable | 1:GO/unavailable 2:GO/unavailable 3:GO/unavailable 4:GO/unavailable 5:GO/unavailable 6:GO/unavailable 7:GO/unavailable 8:GO/unavailable 9:GO/unavailable 10:GO/unavaila
+
+== chain/dev-const: CAUGHT (exit 1, 86/87 pass) | deviation limit hard-coded 200 instead of the vault getter
+FAIL [CHAIN] D vault in simulation | vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION + vault Deviation (GO on the real vault) | got [["NO_GO","GO","NO_GO",[],["Deviation"]],"100"], want [["NO_GO","NO_GO","NO_GO",["DEVIATION"],["Deviation"]],"100"]
+
+== chain/age-const: CAUGHT (exit 1, 86/87 pass) | feed age hard-coded 4h instead of the vault getter
+FAIL [CHAIN] D vault in simulation | vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + StalePrice | got [["NO_GO","GO","NO_GO",[],["StalePrice"]],"3600"], want [["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]],"3600"]
+
+== chain/no-chain: CAUGHT (exit 1, 86/87 pass) | no chainId check
+FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["NO_GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["WRONG_CHAIN"]]
+
+== chain/exec-ignored: CAUGHT (exit 1, 83/87 pass) | verdict = market verdict only (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO | got ["GO","GO","NO_GO",[],["ExceedsBudget"]], want ["NO_GO","GO","NO_GO",[],["ExceedsBudget"]]
+FAIL [CHAIN] D vault in simulation | $0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50) | got ["GO",["BelowMinimum"]], want ["NO_GO",["BelowMinimum"]]
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10) | got [["GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true], want [["NO_GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+FAIL [CHAIN] D vault in simulation | gas limit 300k (buy needs ~390k with buffer) -> executable GAS_TOO_HIGH (Hermes #11) | got ["GO","GO","NO_GO",[],["GAS_TOO_HIGH"]], want ["NO_GO","GO","NO_GO",[],["GAS_TOO_HIGH"]]
+
+== chain/no-delta: CAUGHT (exit 1, 85/87 pass) | a successful buy() is trusted without the USDC delta (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1) | got [false,["BUY_TOKEN_DELTA","BUY_NO_EVENT"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA","BUY_NO_EVENT"]]
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing (and logs a matching Purchased) -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA (Hermes #1) | got [false,["BUY_TOKEN_DELTA"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA"]]
+
+== chain/no-event: CAUGHT (exit 1, 86/87 pass) | a successful buy() is trusted without Purchased (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1) | got [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA","BUY_NO_EVENT"]]
+
+== chain/zero-dev: CAUGHT (exit 1, 85/87 pass) | deviationVerdict accepts zero amounts (undoes Hermes #3)
+FAIL [CHAIN] A pure | deviation needs expected > 0 and received > 0: (0,0) (1,0) (0,500000) all fail (Hermes #3) | got [true,false,false], want [false,false,false]
+FAIL [CHAIN] D vault in simulation | block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used | got [true,["BLOCK_STALE"],true,true], want [true,["BLOCK_STALE"],false,false]
+
+== chain/no-expected-zero: CAUGHT (exit 1, 85/87 pass) | a zero expected amount is reported as plain DEVIATION (undoes Hermes #3)
+FAIL [CHAIN] D vault in simulation | feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3) | got ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["ZeroAmount"]], want ["NO_GO","NO_GO","NO_GO",["EXPECTED_ZERO"],["ZeroAmount"]]
+FAIL [CHAIN] D vault in simulation | block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used | got [true,["BLOCK_STALE"],true,true], want [true,["BLOCK_STALE"],false,false]
+
+== chain/cal-jul5: CAUGHT (exit 1, 85/87 pass) | 2027-07-05 (Independence Day observed) missing (undoes Hermes #4)
+FAIL [CHAIN] A pure | NYSE table in lib/chain.mjs == the published 2026 + 2027 calendar, exactly | got {"2026":{"holidays":["2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25"],"early":["2026-11-27","2026-12-24"]},"2027":{
+FAIL [CHAIN] A pure | every 2026/2027 holiday (20) closed all day as HOLIDAY, incl. 2027-01-01, 07-05, 11-25, 12-24 | got ["2026-01-01:HOLIDAY","2026-01-19:HOLIDAY","2026-02-16:HOLIDAY","2026-04-03:HOLIDAY","2026-05-25:HOLIDAY","2026-06-19:HOLIDAY","2026-07-03:HOLIDAY","2026-09-07:HOLIDAY","2026-11-
+
+== chain/cal-fail-open: CAUGHT (exit 1, 86/87 pass) | a year outside the calendar trades as normal (undoes Hermes #4)
+FAIL [CHAIN] A pure | years outside the calendar are closed (fail-closed): Wed 31 Dec 2025, Mon 3 Jan 2028 | got ["OPEN","OPEN"], want ["CALENDAR_UNKNOWN","CALENDAR_UNKNOWN"]
+
+== chain/no-early: CAUGHT (exit 1, 86/87 pass) | early closes ignored (undoes Hermes #4)
+FAIL [CHAIN] A pure | every early close (2026-11-27, 2026-12-24, 2027-11-26): 12:59 ET open, 13:00 ET EARLY_CLOSE | got ["OPEN/OPEN","OPEN/OPEN","OPEN/OPEN"], want ["OPEN/EARLY_CLOSE","OPEN/EARLY_CLOSE","OPEN/EARLY_CLOSE"]
+
+== chain/no-dst: CAUGHT (exit 1, 86/87 pass) | New York fixed at UTC-5, no DST (undoes Hermes #4)
+FAIL [CHAIN] A pure | market DST 2026: Fri 6 Mar EST opens 14:30Z; Mon 9 Mar EDT opens 13:30Z and closes 20:00Z; Mon 2 Nov EST again 14:30Z | got [false,true,false,false,true,true,false,true], want [false,true,false,true,true,false,false,true]
+
+== chain/no-lag: CAUGHT (exit 1, 86/87 pass) | a stale block is used (undoes Hermes #5)
+FAIL [CHAIN] D vault in simulation | block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used | got [false,["MARKET_CLOSED"],false,false], want [true,["BLOCK_STALE"],false,false]
+
+== chain/no-caller: CAUGHT (exit 1, 86/87 pass) | any caller is simulated (undoes Hermes #10)
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10) | got [["NO_GO","GO","NO_GO",[],["NotOwner"]],null], want [["NO_GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+
+== chain/no-redact: CAUGHT (exit 1, 84/87 pass) | URLs kept whole, key included (undoes Hermes #15)
+FAIL [CHAIN] A pure | redact: path, query, user:pass and fragments cut to scheme://host:port (Hermes #15) | got ["HTTP request failed.\nURL: http://127.0.0.1:9/v2/FAKEKEY\nVersion: viem","wss://u:p@rpc.example.org:8546/ws?key=abc#x","no url here"], want ["HTTP request failed.\nURL: http://127.0.0.1:
+FAIL [CHAIN] C live smoke | RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not | raw has key: true, result has key: true, internal "RPC: HTTP request failed.
+FAIL [CHAIN] E leaks | the fake RPC path key appears in no printed line and not in the evidence file (Hermes #15) | 86 lines checked
+
+== server/503-to-200: CAUGHT (exit 1, 42/44 pass) | a failed chain read answers 200 (and gets settled)
+FAIL [SERVER] B paid | RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, settle never called (not charged) | 200 NO_GO DATA_UNAVAILABLE
+FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settled once | 402 undefined
+
+== server/no-guard: CAUGHT (exit 1, 41/44 pass) | replay guard removed
+FAIL [SERVER] B paid | replay of the same payment -> 402 from the server guard, facilitator not even asked | 402 invalid_exact_evm_nonce_already_used
+FAIL [SERVER] B paid | same payment twice concurrently -> exactly one 200, one 402, one settlement | 200 GO / 200 GO
+FAIL [SERVER] B paid | vault balance after all settlements = 6 x price
+
+== server/guard-leak: CAUGHT (exit 1, 43/44 pass) | hold released after a settled answer too
+FAIL [SERVER] B paid | replay of the same payment -> 402 from the server guard, facilitator not even asked | 402 invalid_exact_evm_nonce_already_used
+
+== server/no-eip3009: CAUGHT (exit 1, 36/44 pass) | assetTransferMethod not pinned
+FAIL [SERVER] A free | 402 pins assetTransferMethod eip3009 and the on-chain USDC EIP-712 domain | {"name":"USD Coin","version":"2"}
+FAIL [SERVER] B paid | permit2 instead of eip3009 in accepted -> 402, nothing settled | 200 undefined
+FAIL [SERVER] B paid | buyer without USDC -> 402, nothing settled | 402 invalid_exact_evm_insufficient_balance
+FAIL [SERVER] B paid | garbage payment header -> 402 | 402 Payment required
+FAIL [SERVER] B paid | RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, settle never called (not charged) | 503 NO_GO DATA_UNAVAILABLE
+FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settled once | 200 GO
+FAIL [SERVER] B paid | Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold) | 200 NO_GO MARKET_CLOSED executable GO
+FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 200 GO
+
+== server/no-validate: CAUGHT (exit 1, 43/44 pass) | bad input reaches the payment middleware
+FAIL [SERVER] A free | bad input -> 400 before any payment is asked (never 402, facilitator untouched) | token=NVDAc&usd=abc:402 token=FOO&usd=0.5:402 token=NVDAc&usd=0:402 token=NVDAc&usd=0.0000001:402 token=NVDAc:402 usd=0.5:402 token=0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9&usd=0.5:402
+
+== server/payto-usdc: CAUGHT (exit 1, 30/44 pass) | payTo is not the vault
+FAIL [SERVER] A free | 402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01) | exact eip155:8453 payTo 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000
+FAIL [SERVER] B paid | valid payment -> 200 GO, settled once | 402 undefined undefined settled 0
+FAIL [SERVER] B paid | GO = market GO + executable GO (vault.buy simulated from the agent); limits are JSON strings of the vault getters (Hermes #18) | market undefined, executable undefined, buy gas undefined, deviationBps undefined undefined
+FAIL [SERVER] B paid | source = the pinned block, time = its timestamp; the request has no clock (Hermes #12)
+FAIL [SERVER] B paid | settlement emits AuthorizationUsed(buyer, nonce) + Transfer(buyer -> vault, 10000) from native USDC (flag 6)
+FAIL [SERVER] B paid | after settlement: authorizationState(buyer, nonce) = true, vault holds the price
+FAIL [SERVER] B paid | replay of the same payment -> 402 from the server guard, facilitator not even asked | 402 invalid_exact_evm_transaction_simulation_failed
+FAIL [SERVER] B paid | replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used) | 402 invalid_exact_evm_transaction_simulation_failed
+FAIL [SERVER] B paid | same payment twice concurrently -> exactly one 200, one 402, one settlement | 402 invalid_exact_evm_transaction_simulation_failed / 402 payment already used: one authorization buys one answer
+FAIL [SERVER] B paid | RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, settle never called (not charged) | 402 undefined 
+FAIL [SERVER] B paid | RPC URL with a key: 503 body has only the code; the log has the redacted detail (host kept, key gone) (Hermes #15, #16)
+FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settled once | 402 undefined
+FAIL [SERVER] B paid | Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold) | 402 undefined  executable undefined
+FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 402 undefined
+
+== server/check-no-redact: CAUGHT (exit 1, 42/44 pass) | `check` prints library errors with the RPC URL whole (undoes Hermes #15)
+FAIL [SERVER] C process | `check` with a keyed RPC URL: RPC FAIL names the host only, never the key | FAIL RPC | HTTP request failed. URL: http://127.0.0.1:9/v2/FAKEKEY Request body: {"method":"eth_chainId"} Details: fetch
+FAIL [SERVER] D leaks | the fake RPC path key appears in no log line, response, process output or result (Hermes #15) | 63 texts checked
+
+Result: all 32 mutants caught.
