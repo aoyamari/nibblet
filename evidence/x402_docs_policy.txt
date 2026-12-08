@@ -1,0 +1,4 @@
+== docs USDC (dCF7c)
+CLIENT THREW: Failed to create payment payload: Payment creation aborted: Wrong asset
+== real USDC (dCF7e)
+status 402 {"error":"invalid_exact_evm_insufficient_balance"}

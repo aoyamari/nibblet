@@ -1,0 +1,8 @@
+B20 balance units probe, 2026-12-08 (read-only, Base mainnet, public RPC). Token: SNDKc 0xb200000000000000000000397293Cb8cda9a10c5 (8-for-1 split applied).
+decimals 8 | uiMultiplier 8000000000000000000 (8.0) | totalSupply 263303853669
+holder 0x51C72848c68a965f66FA7a88855F9f7784502a7F balanceOf 22361958729 balanceOfUI 178895669832 UI/raw 8.000000
+holder 0x2836e062a3fe75943a7F4A552E2365b98E414E75 balanceOf 84276106362 balanceOfUI 674208850896 UI/raw 8.000000
+holder 0xd635Ef54031152783A4aD0808F3a5656241fD4cB balanceOf 2759846 balanceOfUI 22078768 UI/raw 8.000000
+tx 0xb6a3eb5523bf1383bb1100cacff5fd7996a438d758fc227d348184cd2a9bf746 block 67672184 Transfer value 148716412 | balanceOf delta 148716412 | balanceOfUI delta 1189731296
+tx 0xb3ed68c1da27ead6efa3af9460db63ad0e2d6735530fe3be38d03ddb22926a60 block 67672174 Transfer value 67959223 | balanceOf delta 67959223 | balanceOfUI delta 543673784
+=> balanceOf and Transfer values are RAW (pre-multiplier). balanceOfUI = raw x uiMultiplier. The vault measures balanceOf deltas, so "received" is raw; with a NAV feed quoted per raw token (P2), expected raw = usdIn / feed, no multiplier factor.

@@ -1,0 +1,2 @@
+{"at":"2026-12-08T06:26:32.615Z","send":false,"aborted":"simulation failed: approve=success swap=failure The contract function \"exactInputSingle\" reverted with the following reason:\nSTF"}
+{"at":"2026-12-08T06:26:45.808Z","send":false,"aborted":"wallet not funded: USDC 0 (need 0.5), ETH 0"}

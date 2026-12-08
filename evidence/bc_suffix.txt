@@ -1,0 +1,12 @@
+toDataSuffix(baseapp)          = "0x62617365617070070080218021802180218021802180218021"
+toDataSuffix(bc_b7k3p9da)      = "0x62635f62376b33703964610b0080218021802180218021802180218021"
+fromData(docs overview example)= undefined
+fromData(correct baseapp)      = {"codes":["baseapp"],"id":0}
+toDataSuffix("") "0x000080218021802180218021802180218021"
+toDataSuffix("bc_UPPER") "0x62635f5550504552080080218021802180218021802180218021"
+toDataSuffix("bc_with,comma") "0x62635f776974682c636f6d6d610d0080218021802180218021802180218021"
+toDataSuffix("bc_xxxxxxxxxxxxxxxxxxxxxxxxxx) THROWS: Number `303` is not in safe 8-bit unsigned integer range (`0` to `255`)
+toDataSuffix("bc_émoji🚀") "0x62635fc3a96d6f6a69f09f9a800d0080218021802180218021802180218021"
+toDataSuffix(" bc_space ") "0x2062635f7370616365200a0080218021802180218021802180218021"
+toDataSuffix(two codes)        = "0x62635f61616161313131312c62635f6262626232323232170080218021802180218021802180218021"
+fromData(comma code roundtrip) = {"codes":["bc_with","comma"],"id":0}

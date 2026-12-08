@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "tx": "0x4543c945fc0cc1baa5f7810c689b02b227a861e0aa9180afcd3baac76ef2bd81",
+  "block": "68935914",
+  "submittedBy": "0xd407e409e34e0b9afb99ecceb609bdbcd5e7f1bf",
+  "transfer": [
+    {
+      "from": "0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b",
+      "to": "0xbaFaB8Ab71D0916E5ca844820f486efE7463d467",
+      "value": "0.01"
+    }
+  ],
+  "vaultUSDC": [
+    "0",
+    "0.01"
+  ],
+  "buyerUSDC": [
+    "20",
+    "19.99"
+  ],
+  "explorer": "https://sepolia.basescan.org/tx/0x4543c945fc0cc1baa5f7810c689b02b227a861e0aa9180afcd3baac76ef2bd81",
+  "settlementCall": {
+    "to": "0x036CbD53842c5426634e7929541eC2318f3dCF7e (USDC)",
+    "selector": "0xe3ee160e transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,uint8,bytes32,bytes32)",
+    "logs": [
+      "USDC AuthorizationUsed",
+      "USDC Transfer"
+    ],
+    "vaultCalled": false,
+    "gasPaidBy": "facilitator relayer 0xd407e409e34e0b9afb99ecceb609bdbcd5e7f1bf"
+  },
+  "label": "TEST payment from own testnet wallet, not traction"
+}

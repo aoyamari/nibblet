@@ -1,0 +1,9 @@
+# secrets
+.env
+.env.*
+
+# dependencies
+node_modules/
+
+# gstack tool scratch files
+.gstack/

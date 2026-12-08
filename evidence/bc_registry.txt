@@ -1,0 +1,3 @@
+mainnet registry codeLen 141 isRegistered(bc_testonly)= false payoutAddress= ERR The contract function "payoutAddress" reverted with the following signature:
+0xd
+sepolia registry codeLen 0 isRegistered(bc_testonly)= ERR The contract function "isRegistered" returned no data ("0x"). payoutAddress= ERR The contract function "payoutAddress" returned no data ("0x").

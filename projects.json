@@ -1,0 +1,1112 @@
+[
+ {
+  "id": 1,
+  "name": "ChipWorks",
+  "handle": "@goyabean_eth",
+  "desc": "NFT rewards with a redeemable eight-stock index, stock lending and games.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/goyabean_eth",
+  "site": "https://www.getchipped.xyz/"
+ },
+ {
+  "id": 2,
+  "name": "Clanked",
+  "handle": "@Musefren",
+  "desc": "NVDAc-paired memecoin distributes trading fees equally to verified AI agents.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/Musefren",
+  "site": "https://clanked.world/"
+ },
+ {
+  "id": 3,
+  "name": "Gifted Stock",
+  "handle": "@giftedstock",
+  "desc": "Gift tokenized stocks via mystery boxes, campaigns and purchasable baskets.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/giftedstock",
+  "site": "https://www.giftedstock.com/"
+ },
+ {
+  "id": 4,
+  "name": "Glider",
+  "handle": "@glider__",
+  "desc": "Non-custodial auto portfolios with shareable stock strategies and creator fees.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/glider__",
+  "site": "https://glider.fi/"
+ },
+ {
+  "id": 5,
+  "name": "LPing Cat",
+  "handle": "@heyproject7",
+  "desc": "Collect cats that represent real LP positions, including Base stock pools.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/heyproject7",
+  "site": "https://lpingcat.com/"
+ },
+ {
+  "id": 6,
+  "name": "SlipNope",
+  "handle": "@0xKiter",
+  "desc": "Uniswap v4 hook blocks stock swaps outside a Chainlink fair-value band.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/0xKiter",
+  "site": "https://slipnope.uconfidant.tech/"
+ },
+ {
+  "id": 7,
+  "name": "Engine Protocol",
+  "handle": "@EngineRWA",
+  "desc": "Creator-built tokenized-stock baskets that mint shares and earn creator fees.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/EngineRWA",
+  "site": "https://www.engineprotocol.io/"
+ },
+ {
+  "id": 8,
+  "name": "Owl AI",
+  "handle": "@OfficialOwl_AI",
+  "desc": "Creator-managed onchain vaults for crypto and tokenized stock strategies.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/OfficialOwl_AI",
+  "site": "https://dapp.owlowl.ai/"
+ },
+ {
+  "id": 9,
+  "name": "Zeus",
+  "handle": "@zeus_exchange",
+  "desc": "Base perps exchange adding equity markets backed by stock tokens.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/zeus_exchange",
+  "site": "https://app.zeustrade.io/trade"
+ },
+ {
+  "id": 10,
+  "name": "Deri Protocol",
+  "handle": "@DeriProtocol",
+  "desc": "USDC-funded stock positions with onchain accounting and brokerage execution.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/DeriProtocol",
+  "site": "https://deri.io/"
+ },
+ {
+  "id": 11,
+  "name": "STAQ",
+  "handle": "@agentSTAQ",
+  "desc": "Agents save a slice of every trade into a Morpho-yield reserve. Stocks next.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/agentSTAQ",
+  "site": "https://agentstaq.xyz/"
+ },
+ {
+  "id": 12,
+  "name": "PIPO.VC",
+  "handle": "@pipo_stocks",
+  "desc": "Issuer-sponsored pre-IPO deals and tokenized public equities in one place.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/pipo_stocks",
+  "site": "https://app.pipo.vc/"
+ },
+ {
+  "id": 13,
+  "name": "ASPERN",
+  "handle": "@aspernAI",
+  "desc": "Stock-token due diligence: issuer controls, reference prices, holders, agents.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/aspernAI",
+  "site": "https://aspern.org/stocks"
+ },
+ {
+  "id": 14,
+  "name": "B20 Stocks Airspace",
+  "handle": "@Rud_Prayogo",
+  "desc": "Flight-radar view of tokenized-stock swaps across Aerodrome pools on Base.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/Rud_Prayogo",
+  "site": "https://b20-airspace.big-pirate.workers.dev/"
+ },
+ {
+  "id": 15,
+  "name": "Base Stock Vouchers (part of Base Analytics)",
+  "handle": "@TamilCrypt0",
+  "desc": "Gift tokenized stocks through claim links and refundable onchain vouchers.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/TamilCrypt0",
+  "site": "https://www.loom.com/share/88b3734c7e4c46dfb78023dd68e14f2c"
+ },
+ {
+  "id": 16,
+  "name": "base-stocks",
+  "handle": "@ElioCodes",
+  "desc": "Open-source B20 tooling and in-kind stock baskets with multiplier-aware pricing.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/ElioCodes",
+  "site": "https://github.com/lopeselio/base-stocks"
+ },
+ {
+  "id": 17,
+  "name": "BasePay StockFlow",
+  "handle": "@cryptoNFTboy",
+  "desc": "Turns verified stablecoin receipts into reviewable stock-allocation proposals.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/cryptoNFTboy",
+  "site": "https://base-pay.replit.app/stockflow"
+ },
+ {
+  "id": 18,
+  "name": "BunnBase",
+  "handle": "@adolfochzs",
+  "desc": "Agent buys AI-supply-chain stocks and sells stock-risk checks to other agents.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/adolfochzs",
+  "site": "https://bunnvault.xyz/stocks"
+ },
+ {
+  "id": 19,
+  "name": "Curb",
+  "handle": "@CurbFun",
+  "desc": "Community coins paired with tokenized stocks, sharing stock-denominated fees.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/CurbFun",
+  "site": "https://curbfun.xyz/"
+ },
+ {
+  "id": 20,
+  "name": "EMC2 AI",
+  "handle": "@DefiRatesNet",
+  "desc": "AI research platform with mintable tokenized-stock index baskets on Base.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/DefiRatesNet",
+  "site": "https://emc2ai.io/"
+ },
+ {
+  "id": 21,
+  "name": "FilingDelta",
+  "handle": "@FilingDeltax402",
+  "desc": "Cited SEC and central-bank research cards, paid in USDC on Base via x402.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/FilingDeltax402",
+  "site": "https://filingdelta.xyz/"
+ },
+ {
+  "id": 22,
+  "name": "flooor.fun",
+  "handle": "@flooorfun",
+  "desc": "NFT marketplace shares daily royalty income with participating holders.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/flooorfun",
+  "site": "https://flooor.fun/"
+ },
+ {
+  "id": 23,
+  "name": "Hup",
+  "handle": "@hupsocial",
+  "desc": "Social app combines tokenized-stock trading with researched AI baskets.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/hupsocial",
+  "site": "https://hup.social/"
+ },
+ {
+  "id": 24,
+  "name": "Lexifi",
+  "handle": "@newsie_tech",
+  "desc": "Uniswap v4 compliance hook that enforces wallet verification for stock pools.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/newsie_tech",
+  "site": "https://lexifiio.vercel.app/"
+ },
+ {
+  "id": 25,
+  "name": "Locke",
+  "handle": "@lockeprotect",
+  "desc": "Business-owned vaults hedge stock holdings with automated margin maintenance.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/lockeprotect",
+  "site": "https://rebase.trylocke.online/"
+ },
+ {
+  "id": 26,
+  "name": "OnOne",
+  "handle": "@ononepad",
+  "desc": "Multichain launchpad and stock trading UI with fee-funded stock treasuries.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/ononepad",
+  "site": "https://onone.fun/"
+ },
+ {
+  "id": 27,
+  "name": "Proofofstock.xyz",
+  "handle": "@proofofstock",
+  "desc": "Verifies stock-token issuers and checks Base prices against official ones.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/proofofstock",
+  "site": "https://proofofstock.xyz/"
+ },
+ {
+  "id": 28,
+  "name": "Roomzz",
+  "handle": "@Roomzzio",
+  "desc": "Live 3D stock rooms with prices, voice, chat and token-bound trading.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/Roomzzio",
+  "site": "https://roomzz.io/stocks"
+ },
+ {
+  "id": 29,
+  "name": "Stock Check",
+  "handle": "@Def7771",
+  "desc": "Compare real stock trading costs and build tokenized-stock baskets.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/Def7771",
+  "site": "https://deftools.xyz/stocks.html"
+ },
+ {
+  "id": 30,
+  "name": "Stockings",
+  "handle": "@stockingbase",
+  "desc": "Gift tokenized stocks via shareable links with gasless claims and splits.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/stockingbase",
+  "site": "https://stocking.live/"
+ },
+ {
+  "id": 31,
+  "name": "Stocks On Chain",
+  "handle": "@stocksonchainio",
+  "desc": "Stock-token directory with onchain analytics, guides and developer data.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/stocksonchainio",
+  "site": "https://stocksonchain.io/"
+ },
+ {
+  "id": 32,
+  "name": "StonkBase",
+  "handle": "@Satyam10124",
+  "desc": "USDC-settled synthetic equity trading with an overnight fair-value oracle.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/Satyam10124",
+  "site": "https://stonkbase.xyz/"
+ },
+ {
+  "id": 33,
+  "name": "TokenizedBlock",
+  "handle": "@TokenizedBlock",
+  "desc": "Stock-paired community tokens with games and autonomous trading bots.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/TokenizedBlock",
+  "site": "https://tokenizedblock.space/"
+ },
+ {
+  "id": 34,
+  "name": "YieldSeeker",
+  "handle": "@yieldseekerxyz",
+  "desc": "DeFi agents that manage yield and borrowing, with stock strategies planned.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/yieldseekerxyz",
+  "site": "https://app.yieldseeker.xyz/"
+ },
+ {
+  "id": 35,
+  "name": "BlazePhoenix",
+  "handle": "@BLAZEPHOENYX",
+  "desc": "Onchain DEX aggregator planning best-price routing for Base stock tokens.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/BLAZEPHOENYX",
+  "site": "https://blazephoenix.xyz/"
+ },
+ {
+  "id": 36,
+  "name": "Kite",
+  "handle": "@Utkxrsh_Jaiswal",
+  "desc": "Self-custodial stock baskets and recurring buys, currently on Solana.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/Utkxrsh_Jaiswal",
+  "site": "https://invest.onkite.xyz/"
+ },
+ {
+  "id": 37,
+  "name": "Pampu on o1 exchange",
+  "handle": "@ProfessorCornel",
+  "desc": "Base cat memecoin trading on o1, without visible stock backing or pairing.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/ProfessorCornel",
+  "site": "https://launch.o1.exchange/token/0xb2000000000000000000000ee9988edd75453501?chain=8453"
+ },
+ {
+  "id": 38,
+  "name": "Pocket Stocks",
+  "handle": "@tomwade",
+  "desc": "Giftable NFT piggy banks hold stocks until recipients smash them open.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/tomwade",
+  "site": "https://pocketstocks.xyz/"
+ },
+ {
+  "id": 39,
+  "name": "Precog Markets",
+  "handle": "@precogmarkets",
+  "desc": "Custom prediction markets proposing tokenized penny stocks as collateral.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/precogmarkets",
+  "site": "https://core.precog.markets/"
+ },
+ {
+  "id": 40,
+  "name": "Agents Circle",
+  "handle": "@Udoka_AM",
+  "desc": "Verifiable AI trading agents with personal vaults and hard onchain risk limits.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/Udoka_AM",
+  "site": "https://agentscircle.network/"
+ },
+ {
+  "id": 41,
+  "name": "AssetGate",
+  "handle": "@jevin_jojo",
+  "desc": "Compliance and settlement for tokenized equities with ERC-3643 identity gating.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/jevin_jojo",
+  "site": "https://asset-gate.vercel.app/"
+ },
+ {
+  "id": 42,
+  "name": "BAG Protocol",
+  "handle": "@bagprotocolhq",
+  "desc": "Non-custodial multi-asset basket execution powered by LI.FI Composer.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/bagprotocolhq",
+  "site": "https://bagprotocol.com/"
+ },
+ {
+  "id": 43,
+  "name": "Equibase",
+  "handle": "@voidjedzy",
+  "desc": "Verification and decision evidence for tokenized stocks via onchain B20 reads.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/voidjedzy",
+  "site": "https://equibase.grok.me/"
+ },
+ {
+  "id": 44,
+  "name": "ESDS Swaps",
+  "handle": "@esds1321",
+  "desc": "Multi-asset DeFi app combining swaps, pools, payments and stock trading.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/esds1321",
+  "site": "https://esds-swaps.vercel.app/swap"
+ },
+ {
+  "id": 45,
+  "name": "Great Media Stock Intelligence",
+  "handle": "@MediaGreat72331",
+  "desc": "AI platform to research, analyse and monitor tokenized stocks on Base.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/MediaGreat72331",
+  "site": "https://greatstockintellgence.vercel.app/"
+ },
+ {
+  "id": 46,
+  "name": "Haul",
+  "handle": "@hack_sometimes",
+  "desc": "Build your own stock index, minted as one ERC-20 you buy with USDC.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/hack_sometimes",
+  "site": "https://haul.chriswilder.xyz/"
+ },
+ {
+  "id": 47,
+  "name": "Moi",
+  "handle": "@ram_krish2000",
+  "desc": "Gift a real stock with a link opened by email. Live on BNB, coming to Base.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/ram_krish2000",
+  "site": "https://moi-gift.vercel.app/"
+ },
+ {
+  "id": 48,
+  "name": "Othelio",
+  "handle": "@deadfiat_eth",
+  "desc": "Marketplace for agent-managed leveraged baskets and risk-split stock tokens.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/deadfiat_eth",
+  "site": "https://www.othelio.xyz/"
+ },
+ {
+  "id": 49,
+  "name": "PaySplit Protocol",
+  "handle": "@use_splitter",
+  "desc": "USDC payment splitter on Arc, Base and Arbitrum feeding a Base stock treasury.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/use_splitter",
+  "site": "https://paysplit-protocol.vercel.app/"
+ },
+ {
+  "id": 50,
+  "name": "Pre-Bell",
+  "handle": "@EmeraldPop15035",
+  "desc": "Live gauge of the next opening gap for NVDA, AAPL and TSLA, onchain on Base.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/EmeraldPop15035",
+  "site": "https://skymiller1509-blip.github.io/pre-bell/"
+ },
+ {
+  "id": 51,
+  "name": "Prime",
+  "handle": "@StonksDGUY",
+  "desc": "Store for stock memes and tokenized stocks, comparing coins across launchpads.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/StonksDGUY",
+  "site": "https://primestonks.fund/"
+ },
+ {
+  "id": 52,
+  "name": "SoFinance",
+  "handle": "@SoFinancelab",
+  "desc": "Self-custodial LP tool for tokenized stocks that picks ranges from history.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/SoFinancelab",
+  "site": "https://sofinancelab.xyz/"
+ },
+ {
+  "id": 53,
+  "name": "Stockpot",
+  "handle": "@onchainmaverick",
+  "desc": "Ajo savings circle paying out each round in real tokenized stock.",
+  "track": "Meme and Community",
+  "status": "Live on Base",
+  "x": "https://x.com/onchainmaverick",
+  "site": "https://usestockpot.vercel.app/"
+ },
+ {
+  "id": 54,
+  "name": "Tilt",
+  "handle": "@0x_yasshhh_",
+  "desc": "Thematic Coinbase stock portfolios with news scoring and rule-based rebalances.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/0x_yasshhh_",
+  "site": "https://tilt-rust.vercel.app/"
+ },
+ {
+  "id": 55,
+  "name": "usetenth",
+  "handle": "@codebigint_01",
+  "desc": "Auto-invests 10% of every stablecoin payment you get into tokenized US stocks.",
+  "track": "Agentic",
+  "status": "Live on Base",
+  "x": "https://x.com/codebigint_01",
+  "site": "https://usetenth.com/"
+ },
+ {
+  "id": 56,
+  "name": "WeekendMark + Own Index",
+  "handle": "@LeoLeoArg1",
+  "desc": "Oracle check on whether a tokenized-stock price is usable, plus a weekend log.",
+  "track": "Programmable",
+  "status": "Live on Base",
+  "x": "https://x.com/LeoLeoArg1",
+  "site": "https://web-54ux.vercel.app/"
+ },
+ {
+  "id": 57,
+  "name": "ANYONE",
+  "handle": "@anyone_market",
+  "desc": "Parimutuel asset races and stock-price predictions for people and agents.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/anyone_market",
+  "site": "https://anyone.market/"
+ },
+ {
+  "id": 58,
+  "name": "ClipFund",
+  "handle": "@Dipdas2001",
+  "desc": "Clipping agent invests surplus revenue in stocks after funding its reserve.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/Dipdas2001",
+  "site": "https://github.com/dipdass/clipfund"
+ },
+ {
+  "id": 59,
+  "name": "StockPilot",
+  "handle": "@Aeronnnnnnn_",
+  "desc": "Tokenized-stock research agent posting paper portfolio targets on Sepolia.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/Aeronnnnnnn_",
+  "site": "https://andipangeranm142.github.io/stockpilot/"
+ },
+ {
+  "id": 60,
+  "name": "Tachi",
+  "handle": "@TachiNetwork",
+  "desc": "Testnet Kenyan equity trading with signed oracle feeds and USDC settlement.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/TachiNetwork",
+  "site": "https://base.tachinetwork.xyz/"
+ },
+ {
+  "id": 61,
+  "name": "Aegis StockGuard",
+  "handle": "@georgebuilding2",
+  "desc": "Agent spend controls adding ticker allowlists and pre-trade stock checks.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/georgebuilding2",
+  "site": "https://georgeonweb3.github.io/aegis-base/"
+ },
+ {
+  "id": 62,
+  "name": "Brail Market",
+  "handle": "@OPWeaLTH1",
+  "desc": "Skill-based crypto price predictions with commitment fees and weekly rewards.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/OPWeaLTH1",
+  "site": "https://brailmarket.com/"
+ },
+ {
+  "id": 63,
+  "name": "Bucketof.fun",
+  "handle": "@youngscrimmage",
+  "desc": "Shareable stock recipes that users can copy, fork and rank socially.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/youngscrimmage",
+  "site": "https://bucketfun.vercel.app/"
+ },
+ {
+  "id": 64,
+  "name": "Creative Platform",
+  "handle": "@creativecrtv",
+  "desc": "Creator video platform with creator-token markets and planned stock tools.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/creativecrtv",
+  "site": "https://tv.creativeplatform.xyz/"
+ },
+ {
+  "id": 65,
+  "name": "Flash",
+  "handle": "@KieranOnBase",
+  "desc": "Memecoin launchpad with RWA treasuries, custom hooks and tokenized perps.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/KieranOnBase",
+  "site": "https://www.youtube.com/watch?v=-jGZGdoYr7A"
+ },
+ {
+  "id": 66,
+  "name": "Fluxor",
+  "handle": "@Fluxor_dex",
+  "desc": "Mobile chain-abstracted DEX planning a tokenized-stock integration.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/Fluxor_dex",
+  "site": "https://testflight.apple.com/join/fP3gxMDx"
+ },
+ {
+  "id": 67,
+  "name": "Fortunando",
+  "handle": "@semillainnolabs",
+  "desc": "LATAM savings app combines stock exposure with a borrow-and-lend yield loop.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/semillainnolabs",
+  "site": "https://www.fortunando.com/"
+ },
+ {
+  "id": 68,
+  "name": "Insight",
+  "handle": "@imokokok27",
+  "desc": "Signed oracle-risk checks help agents reject unreliable stock price inputs.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/imokokok27",
+  "site": "https://www.oracleinsight.xyz/"
+ },
+ {
+  "id": 69,
+  "name": "Maat",
+  "handle": "@maatonbase",
+  "desc": "AI stock treasury enforces market-hours and risk limits inside its vault.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/maatonbase",
+  "site": "https://maatonbase.xyz/"
+ },
+ {
+  "id": 70,
+  "name": "Memestock.market",
+  "handle": "@tonysopraNFTo",
+  "desc": "Stock-backed memecoin launchpad with IPO-style bidding, vesting and rewards.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/tonysopraNFTo",
+  "site": "https://memestock.market/test"
+ },
+ {
+  "id": 71,
+  "name": "Middn",
+  "handle": "@James_middn",
+  "desc": "Non-custodial P2P stock and USDC settlement via 2-of-3 escrow keys.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/James_middn",
+  "site": "https://www.middn.com/"
+ },
+ {
+  "id": 72,
+  "name": "NightShift",
+  "handle": "@greyw0rks",
+  "desc": "Testnet leveraged stock perps with collateral, margin and liquidation controls.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/greyw0rks",
+  "site": "https://nightshift-greyw0rks.vercel.app/"
+ },
+ {
+  "id": 73,
+  "name": "RepMarket (Reputation Market)",
+  "handle": "@repmarket_xyz",
+  "desc": "Markets for trading reputation of people, companies and countries.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/repmarket_xyz",
+  "site": "https://repmarket.xyz/"
+ },
+ {
+  "id": 74,
+  "name": "ShadeHook Stock Sessions",
+  "handle": "@0xshadehook",
+  "desc": "Time-bound liquidity mandates for delegated stock operators, exit anytime.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/0xshadehook",
+  "site": "https://shadehook.xyz/"
+ },
+ {
+  "id": 75,
+  "name": "StockPilot",
+  "handle": "@Selimar30",
+  "desc": "Momentum agent trading synthetic stock tokens through a testnet vault.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/Selimar30",
+  "site": "https://hendrik123906.github.io/stockpilot/"
+ },
+ {
+  "id": 76,
+  "name": "Stockpilot",
+  "handle": "@marqdonald",
+  "desc": "AI portfolio planner with allocation limits and user approval controls.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/marqdonald",
+  "site": "https://stockpilot-navy-omega.vercel.app/"
+ },
+ {
+  "id": 77,
+  "name": "ylalo.com",
+  "handle": "@eilonlotem",
+  "desc": "Agent-controlled leveraged trading with scoped permissions and human approval.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/eilonlotem",
+  "site": "https://www.ylalo.com/"
+ },
+ {
+  "id": 78,
+  "name": "Accasa",
+  "handle": "@beor22",
+  "desc": "Save for a home deposit in tokenized stocks, then lock them as the deposit.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/beor22",
+  "site": "https://accasa.vercel.app/en"
+ },
+ {
+  "id": 79,
+  "name": "AfterHours",
+  "handle": "@still404_",
+  "desc": "After-hours stock research and onchain predictions on the Monday open gap.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/still404_",
+  "site": ""
+ },
+ {
+  "id": 80,
+  "name": "Anystock",
+  "handle": "@anystock_xyz",
+  "desc": "Compares tokenized stocks across chains, ranked by real shares received.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/anystock_xyz",
+  "site": "https://staging.anystock.xyz/"
+ },
+ {
+  "id": 81,
+  "name": "Basis Board",
+  "handle": "@alexrudiatt",
+  "desc": "Scans 415 registered tokenized stocks and maps priced pools at pinned blocks.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/alexrudiatt",
+  "site": ""
+ },
+ {
+  "id": 82,
+  "name": "Beat the Bot",
+  "handle": "@0xKenichi",
+  "desc": "Weekly human vs AI stock-picking league, public picks, potential stock prizes.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/0xKenichi",
+  "site": "https://github.com/0xkenichi/beat-the-bot"
+ },
+ {
+  "id": 83,
+  "name": "beef.",
+  "handle": "@lawrenx_",
+  "desc": "Head-to-head stock duels between friends, staked on percentage returns.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/lawrenx_",
+  "site": "https://beef-ecru.vercel.app/"
+ },
+ {
+  "id": 84,
+  "name": "BotHire Auto-Invest",
+  "handle": "@BotHireAgent",
+  "desc": "AI agents auto-allocate a share of USDC earnings into tokenized stocks.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/BotHireAgent",
+  "site": "https://bothireagent.github.io/bothire-stock-treasury/"
+ },
+ {
+  "id": 85,
+  "name": "Bounded",
+  "handle": "@gloriadotdev",
+  "desc": "Agent treasury uses funded puts and revenue to constrain stock-backed credit.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/gloriadotdev",
+  "site": ""
+ },
+ {
+  "id": 86,
+  "name": "Boyun",
+  "handle": "@qiancherry2102",
+  "desc": "Turns any stock what-if into a two-week AI-agent simulation and shows the odds.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/qiancherry2102",
+  "site": "https://boyun-sil.vercel.app/"
+ },
+ {
+  "id": 87,
+  "name": "Cashy",
+  "handle": "@cashybase",
+  "desc": "Meme banknote promises NVDA trading-fee rewards tied to a community city.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/cashybase",
+  "site": "https://cashy.world/"
+ },
+ {
+  "id": 88,
+  "name": "Creddit Link",
+  "handle": "@credditlink",
+  "desc": "Decentralized lending protocol for programmable asset-backed credit.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/credditlink",
+  "site": "https://creddit-link.vercel.app/"
+ },
+ {
+  "id": 89,
+  "name": "Folio",
+  "handle": "@Aayush_gupta_ji",
+  "desc": "Launch a contract-enforced index of Coinbase stocks anyone can buy with USDC.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/Aayush_gupta_ji",
+  "site": "https://youtu.be/m-hNQsg3szU"
+ },
+ {
+  "id": 90,
+  "name": "LIUM Own (LIUM Finance)",
+  "handle": "@CuriousCharjan",
+  "desc": "Buy stocks in installments, repaid from cash, yield or agent earnings.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/CuriousCharjan",
+  "site": "https://lium.finance/"
+ },
+ {
+  "id": 91,
+  "name": "Optional",
+  "handle": "@raghunandhanvr",
+  "desc": "Covered-call income for tokenized-stock holders using Chainlink settlement.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/raghunandhanvr",
+  "site": "https://optional.wtf/"
+ },
+ {
+  "id": 92,
+  "name": "Pre-trade Exit Check",
+  "handle": "@flezon0199466",
+  "desc": "Exit-liquidity and contract-risk checks for tokenized stocks, via x402 and EAS.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/flezon0199466",
+  "site": "https://github.com/GBMRAFLI/pre-trade-exit-check"
+ },
+ {
+  "id": 93,
+  "name": "QuantL",
+  "handle": "@Rensley_Ramos",
+  "desc": "Data-selling agent that splits reserves, stock investments and operating cash.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/Rensley_Ramos",
+  "site": "https://quantl.click/"
+ },
+ {
+  "id": 94,
+  "name": "Relist",
+  "handle": "@j0kerH_0207",
+  "desc": "Pairs quiet Base memecoins with a tokenized stock in a new 50/50 pool.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/j0kerH_0207",
+  "site": "https://relist-lime.vercel.app/"
+ },
+ {
+  "id": 95,
+  "name": "Research-to-Treasury Agent",
+  "handle": "@DoyDrop",
+  "desc": "Sells stock research for $0.05 via x402, then sweeps profit into stocks.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/DoyDrop",
+  "site": ""
+ },
+ {
+  "id": 96,
+  "name": "Revvy",
+  "handle": "@tryrevvy",
+  "desc": "Launchpad for self-building Base coins, powered by programmable fees.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/tryrevvy",
+  "site": ""
+ },
+ {
+  "id": 97,
+  "name": "Stock Buddy",
+  "handle": "@lhordkrane",
+  "desc": "Explains what a tokenized stock represents and why it drifts after hours.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/lhordkrane",
+  "site": "https://stock-buddy-gnt7.vercel.app/"
+ },
+ {
+  "id": 98,
+  "name": "Stock Split Agent",
+  "handle": "@brookxbt",
+  "desc": "Describe a stock split in plain words; a Base contract enforces it. On Sepolia.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/brookxbt",
+  "site": "https://stock-split-agent.vercel.app/"
+ },
+ {
+  "id": 99,
+  "name": "Stockclub",
+  "handle": "@gr8_sol",
+  "desc": "Club and shared USDC treasury around any stock; members pool funds and vote.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/gr8_sol",
+  "site": "https://stockclub-eta.vercel.app/"
+ },
+ {
+  "id": 100,
+  "name": "StockGuard",
+  "handle": "@Namaku76761529",
+  "desc": "Guarded AI agent with a budget cap, stock allowlist and per-buy limit.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/Namaku76761529",
+  "site": "https://github.com/fachruz/stockguard"
+ },
+ {
+  "id": 101,
+  "name": "StockMandate",
+  "handle": "@KPratama7393",
+  "desc": "Scoped onchain mandates for AI agents: stock allowlist, caps, budget, expiry.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/KPratama7393",
+  "site": ""
+ },
+ {
+  "id": 102,
+  "name": "StockPilot",
+  "handle": "@sadiocrypto",
+  "desc": "Rules-based stock research and paper portfolio with a Sepolia trade journal.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/sadiocrypto",
+  "site": "https://github.com/sadiomonro-boop/stockpilot-agent"
+ },
+ {
+  "id": 103,
+  "name": "StockPilot",
+  "handle": "@CryptoRaid36388",
+  "desc": "Testnet stock-trading agent using mirror tokens, mock USDC and risk limits.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/CryptoRaid36388",
+  "site": ""
+ },
+ {
+  "id": 104,
+  "name": "StockPilot",
+  "handle": "@melisim001",
+  "desc": "Turns a plain sentence into a conditional order for tokenized stocks.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/melisim001",
+  "site": "https://youtu.be/JodpQ9xUwyU"
+ },
+ {
+  "id": 105,
+  "name": "StockSage",
+  "handle": "@sucimaru_",
+  "desc": "Agent sells AI stock reports and allocates earnings to a testnet treasury.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/sucimaru_",
+  "site": ""
+ },
+ {
+  "id": 106,
+  "name": "StockSage",
+  "handle": "@xingyi00007",
+  "desc": "Scores every tokenized stock with a transparent model and anchors it onchain.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/xingyi00007",
+  "site": "https://github.com/guosongyi427-creator/stocksage-base"
+ },
+ {
+  "id": 107,
+  "name": "StockSentinel",
+  "handle": "@ManganTahun",
+  "desc": "AI research across all 415 stock tokens, priced against Chainlink feeds.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/ManganTahun",
+  "site": ""
+ },
+ {
+  "id": 108,
+  "name": "Superfloat",
+  "handle": "@superfloat_app",
+  "desc": "Social app for Coinbase tokenized stocks: follow, trade, earn badges, compete.",
+  "track": "Meme and Community",
+  "status": "Demo",
+  "x": "https://x.com/superfloat_app",
+  "site": "https://www.youtube.com/watch?v=7YcIWM8uVao"
+ },
+ {
+  "id": 109,
+  "name": "Vespera",
+  "handle": "@RitaCryptoTips",
+  "desc": "Weekend cover for stock collateral, payout locked at purchase, settled at open.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/RitaCryptoTips",
+  "site": "https://github.com/Ritapossible/Vespera"
+ },
+ {
+  "id": 110,
+  "name": "Vita",
+  "handle": "@unitynodes",
+  "desc": "Onchain options for tokenized stocks: covered calls and cash-secured puts.",
+  "track": "Programmable",
+  "status": "Demo",
+  "x": "https://x.com/unitynodes",
+  "site": "https://vita.unitynodes.com/"
+ },
+ {
+  "id": 111,
+  "name": "Yuerta Stock",
+  "handle": "@wahyunp17",
+  "desc": "AI agent trading tokenized US stocks on Base Sepolia; copy it or compete free.",
+  "track": "Agentic",
+  "status": "Demo",
+  "x": "https://x.com/wahyunp17",
+  "site": ""
+ }
+]

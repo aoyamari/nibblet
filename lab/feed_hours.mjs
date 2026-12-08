@@ -1,0 +1,15 @@
+import { createPublicClient, http, parseAbi } from 'viem';
+import { base } from 'viem/chains';
+const c = createPublicClient({ chain: base, transport: http('https://base-rpc.publicnode.com') });
+const abi = parseAbi(['function latestRoundData() view returns (uint80,int256,uint256,uint256,uint80)', 'function getRoundData(uint80) view returns (uint80,int256,uint256,uint256,uint80)']);
+const FEED = process.argv[2]; const N = Number(process.argv[3] ?? 150);
+const [rid] = await c.readContract({ address: FEED, abi, functionName: 'latestRoundData' });
+const rows = await Promise.all([...Array(N).keys()].map((i) => c.readContract({ address: FEED, abi, functionName: 'getRoundData', args: [rid - BigInt(i)] }).then((x) => Number(x[3])).catch(() => null)));
+const ts = rows.filter(Boolean).sort();
+const isRTH = (t) => { const d = new Date(t * 1000); const m = d.getUTCHours() * 60 + d.getUTCMinutes(); const wd = d.getUTCDay(); return wd >= 1 && wd <= 5 && m >= 14 * 60 + 30 && m < 21 * 60; };
+const off = ts.filter((t) => !isRTH(t));
+console.log('rounds', ts.length, 'from', new Date(ts[0] * 1000).toISOString(), 'to', new Date(ts.at(-1) * 1000).toISOString());
+console.log('updates outside 14:30-21:00 UTC Mon-Fri:', off.length);
+off.slice(-8).forEach((t) => console.log('  off-hours update', new Date(t * 1000).toISOString(), ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(t*1000).getUTCDay()]));
+let gaps = []; for (let i = 1; i < ts.length; i++) gaps.push([ts[i] - ts[i - 1], ts[i - 1]]);
+gaps.sort((a, b) => b[0] - a[0]); gaps.slice(0, 4).forEach(([g, t]) => console.log('  gap', (g / 3600).toFixed(1) + 'h after', new Date(t * 1000).toISOString()));

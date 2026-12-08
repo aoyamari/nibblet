@@ -1,0 +1,14 @@
+== mainnet factory code none AR code 0xef
+mainnet NVDAc isB20= true init= true symbol= NVDAc
+mainnet fakeB2 isB20= true init= false symbol= ERR(The contract function "symbol" reverted.)
+mainnet zero isB20= false init= false symbol= ERR(The contract function "symbol" returned no data ("0x").)
+mainnet randomEOA isB20= false init= false symbol= ERR(The contract function "symbol" returned no data ("0x").)
+mainnet getB20Address(ASSET, 0x1111.., 0x0)= 0xb200000000000000000000f043c50fe795c69f30
+mainnet AR.admin= 0xcE3a3bEE7E72E2A24079f3c0Cb3b97740ED425A9
+== sepolia factory code none AR code 0xef
+sepolia NVDAc isB20= true init= false symbol= ERR(The contract function "symbol" reverted.)
+sepolia fakeB2 isB20= true init= false symbol= ERR(The contract function "symbol" reverted.)
+sepolia zero isB20= false init= false symbol= ERR(The contract function "symbol" returned no data ("0x").)
+sepolia randomEOA isB20= false init= false symbol= ERR(The contract function "symbol" returned no data ("0x").)
+sepolia getB20Address(ASSET, 0x1111.., 0x0)= 0xb200000000000000000000f043c50fe795c69f30
+sepolia AR.admin= 0x5F43072722f59964d886CBb507F6a85ca0759D42

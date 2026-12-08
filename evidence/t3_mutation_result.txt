@@ -1,0 +1,24 @@
+T3 mutation check, 2026-12-08T10:55Z, Vault.sol with the 30/10/60 split (D22). Simulation only.
+Each mutant is a copy of contracts/Vault.sol with one deliberate bug, run through the unchanged test/vault.sim.mjs.
+
+order: StalePrice check moved back after BelowMinimum (old R6 order, undoes Hermes #2)
+open:  _onlyAgentOrOwner removed from allocate (permissionless again, undoes Hermes #1)
+mult:  Deviation expected amount multiplied by uiMultiplier (UI units instead of raw, undoes Hermes #4)
+
+== order: order exit=1 | 111/115 pass 
+FAIL [VAULT] S3 revert buy | check $1.30 with stale feed -> StalePrice | got "0x4ed6f97b", want "0x19abf40e"
+FAIL [VAULT] S3 revert buy | buy $1.30 with stale feed | reverts ExceedsBudget, want StalePrice
+FAIL [VAULT] S3 revert buy | check spent > 0, cap would block, feed stale -> StalePrice not CapExceeded (Hermes #2) -> StalePrice | got "0xa4875a49", want "0x19abf40e"
+FAIL [VAULT] S3 revert buy | buy spent > 0, cap would block, feed stale -> StalePrice not CapExceeded (Hermes #2) | reverts CapExceeded, want StalePrice
+== open: open exit=1 | 112/115 pass 
+FAIL [VAULT] S2 allocate + klaim | third party calls allocate -> NotOwner (Hermes #1) | reverts success, want NotOwner
+FAIL [VAULT] S2 allocate + klaim | claim stores amount + allocation id | got ["1990000","2"]
+FAIL [VAULT] S2 allocate + klaim | allocationCount 7 (reverts do not count) | got 8, want 7
+== mult: mult exit=1 | 110/115 pass 
+FAIL [VAULT] S5 MockToken multiplier 8 | buy $0.50: received is raw, expected = usdIn / feed, no multiplier | reverted Deviation execution reverted
+FAIL [VAULT] S5 MockToken multiplier 8 | token.balanceOf(vault) raw 0.005 | got 0, want 500000
+FAIL [VAULT] S5 MockToken multiplier 8 | token.balanceOfUI(vault) = raw x 8 | got 0, want 4000000
+FAIL [VAULT] S5 MockToken multiplier 8 | router pays 8x (UI units) -> Deviation | reverts success, want Deviation
+FAIL [VAULT] S5 MockToken multiplier 8 | router pays +1.5% -> inside ±2% | reverted Deviation execution reverted
+
+Result: all 3 mutants caught (exit 1, every failure kind VAULT, no HARNESS failure). Unmutated suite: 115/115.

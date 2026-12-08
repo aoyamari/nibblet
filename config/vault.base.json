@@ -1,0 +1,48 @@
+{
+  "network": "base",
+  "chainId": 8453,
+  "rpc": "https://base-rpc.publicnode.com",
+  "explorer": "https://basescan.org",
+  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "deployer": {
+    "address": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+    "envFile": ".env.p4",
+    "keyVar": "P4_PRIVATE_KEY"
+  },
+  "agent": null,
+  "opexWallet": null,
+  "tokens": [
+    {
+      "symbol": "NVDAc",
+      "token": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "feed": "0x04689a41629776563E6822F76f2e57D148d28513",
+      "router": "0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F",
+      "pool": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
+      "tickSpacing": 10
+    },
+    {
+      "symbol": "AAPLc",
+      "token": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+      "router": "0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F",
+      "pool": "0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0",
+      "tickSpacing": 10
+    },
+    {
+      "symbol": "GOOGLc",
+      "token": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "feed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+      "router": "0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F",
+      "pool": "0xB1987CAD1682841b4b641d50E520777eC5Ab5542",
+      "tickSpacing": 10
+    },
+    {
+      "symbol": "TSLAc",
+      "token": "0xb2000000000000000000001e800a7f5189430cD0",
+      "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+      "router": "0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F",
+      "pool": "0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB",
+      "tickSpacing": 10
+    }
+  ]
+}

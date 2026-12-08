@@ -1,0 +1,48 @@
+token=0xb200000000000000000000d0070d16Af5191A6A9 T0=1796671645 decimals=8 suffix=0x62635f746573746f6e6c790b0080218021802180218021802180218021
+ 1 [blk1] createB20(ASSET, decimals=8)                         -> OK "0xb200000000000000000000d0070d16Af5191A6A9" logs=6 gas=303091
+ 2 [blk1] createB20 again same salt                            -> REVERT execution reverted
+ 3 [blk1] mint(A, 100)                                         -> OK undefined logs=1 gas=76082
+ 4 [blk1] transfer(B, 10)                                      -> OK true logs=1 gas=54554
+ 5 [blk1] transfer(B, 1) + BuilderCode suffix                  -> OK true logs=1 gas=37912
+ 6 [blk1] balanceOf(B)                                         -> OK "1100000000" logs=0 gas=23428
+ 7 [blk1] approve(C, 5)                                        -> OK true logs=1 gas=45354
+ 8 [blk1] approve(C, 5) + BuilderCode suffix                   -> OK true logs=1 gas=25912
+ 9 [blk1] transferFrom(A->B, 5) by C                           -> OK true logs=1 gas=38028
+10 [blk1] transferFrom(A->B, 1 wei) by C (allowance 0)         -> REVERT execution reverted
+11 [blk1] transfer(token itself, 1)                            -> REVERT execution reverted
+12 [blk1] transfer(0x0, 1)                                     -> REVERT execution reverted
+13 [blk1] transfer(B, 0)                                       -> OK true logs=1 gas=31818
+14 [blk1] transfer(B, 2^256-1)                                 -> REVERT execution reverted
+15 [blk1] approve(0x0, 1)                                      -> REVERT execution reverted
+16 [blk1] updateUIMultiplier(2, T0+3600) [NOT WAD]             -> OK undefined logs=1 gas=49416
+17 [blk1] uiMultiplier()                                       -> OK "1000000000000000000" logs=0 gas=25370
+18 [blk1] newUIMultiplier()                                    -> OK "2" logs=0 gas=23370
+19 [blk1] cancelUIMultiplierUpdate()                           -> OK undefined logs=1 gas=24932
+20 [blk1] updateUIMultiplier(0, T0+3600)                       -> REVERT execution reverted
+21 [blk1] cancelUIMultiplierUpdate()#2                         -> REVERT execution reverted
+22 [blk1] updateUIMultiplier(2e18, T0-1) [past]                -> REVERT execution reverted
+23 [blk1] updateUIMultiplier(2e18, T0) [now]                   -> REVERT execution reverted
+24 [blk1] cancelUIMultiplierUpdate()#3                         -> REVERT execution reverted
+25 [blk1] updateUIMultiplier(2e18, T0+100y) [far]              -> OK undefined logs=1 gas=49488
+26 [blk1] updateUIMultiplier(2e18, T0+3600) [2:1 split]        -> REVERT execution reverted
+27 [blk1] updateUIMultiplier(3e18, T0+7200) [2nd pending]      -> REVERT execution reverted
+28 [blk1] updateUIMultiplier by non-operator B                 -> REVERT execution reverted
+29 [blk1] uiMultiplier() before flip                           -> OK "1000000000000000000" logs=0 gas=25370
+30 [blk1] newUIMultiplier() before flip                        -> OK "2000000000000000000" logs=0 gas=23370
+31 [blk1] effectiveAt()                                        -> OK "4950271645" logs=0 gas=23270
+32 [blk1] balanceOfUI(B) before flip                           -> OK "1600000000" logs=0 gas=27628
+33 [blk1] toUIAmount(1)                                        -> OK "1" logs=0 gas=25516
+34 [blk2] uiMultiplier() after flip                            -> OK "1000000000000000000" logs=0 gas=25370
+35 [blk2] balanceOf(B) after flip (raw)                        -> OK "1600000000" logs=0 gas=23428
+36 [blk2] balanceOfUI(B) after flip                            -> OK "1600000000" logs=0 gas=27628
+37 [blk2] allowance(A,C) after flip                            -> OK "0" logs=0 gas=23802
+38 [blk2] toUIAmount(1) (1 raw unit)                           -> OK "1" logs=0 gas=25516
+39 [blk2] fromUIAmount(1) (1 UI unit)                          -> OK "1" logs=0 gas=25516
+40 [blk2] updateUIMultiplier(3e18, T0+7200) (after flip)       -> REVERT execution reverted
+41 [blk2] updateUIMultiplier(1.5e18, now+60) (reverse-ish while pending) -> REVERT execution reverted
+42 [blk2] updateMultiplier(1e18) instant (deprecated)          -> OK undefined logs=3 gas=49862
+43 [blk2] newUIMultiplier() after instant                      -> OK "1000000000000000000" logs=0 gas=25470
+44 [blk2] effectiveAt() after instant                          -> OK "0" logs=0 gas=23270
+45 [blk2] pause([TRANSFER])                                    -> OK undefined logs=1 gas=47689
+46 [blk2] approve(C, 1) while TRANSFER paused                  -> OK true logs=1 gas=45330
+47 [blk2] transfer(B, 1) while TRANSFER paused                 -> REVERT execution reverted

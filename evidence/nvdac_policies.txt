@@ -1,0 +1,5 @@
+NVDAc TRANSFER_SENDER_POLICY policyId= 5
+NVDAc TRANSFER_RECEIVER_POLICY policyId= 5
+NVDAc TRANSFER_EXECUTOR_POLICY policyId= 5
+NVDAc MINT_RECEIVER_POLICY policyId= 5
+policy5 exists true isAuthorized(5, fresh testnet addr) true isAuthorized(999999, x) true

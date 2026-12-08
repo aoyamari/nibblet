@@ -1,0 +1,1421 @@
+{
+ "start": "50000000",
+ "head": "67580278",
+ "failures": [
+  {
+   "from": "50000000",
+   "to": "50049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50050000",
+   "to": "50099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50100000",
+   "to": "50149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50000000",
+   "to": "50049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50050000",
+   "to": "50099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50100000",
+   "to": "50149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50250000",
+   "to": "50299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50200000",
+   "to": "50249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50150000",
+   "to": "50199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50200000",
+   "to": "50249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50250000",
+   "to": "50299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50150000",
+   "to": "50199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50350000",
+   "to": "50399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50300000",
+   "to": "50349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50400000",
+   "to": "50449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50350000",
+   "to": "50399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50300000",
+   "to": "50349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50400000",
+   "to": "50449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50450000",
+   "to": "50499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50550000",
+   "to": "50599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50500000",
+   "to": "50549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50450000",
+   "to": "50499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50500000",
+   "to": "50549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50550000",
+   "to": "50599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50650000",
+   "to": "50699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50700000",
+   "to": "50749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50600000",
+   "to": "50649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50650000",
+   "to": "50699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50600000",
+   "to": "50649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50700000",
+   "to": "50749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50750000",
+   "to": "50799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50850000",
+   "to": "50899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50750000",
+   "to": "50799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50800000",
+   "to": "50849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50850000",
+   "to": "50899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50800000",
+   "to": "50849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50950000",
+   "to": "50999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50900000",
+   "to": "50949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51000000",
+   "to": "51049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51000000",
+   "to": "51049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50900000",
+   "to": "50949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "50950000",
+   "to": "50999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51050000",
+   "to": "51099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51100000",
+   "to": "51149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51050000",
+   "to": "51099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51150000",
+   "to": "51199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51150000",
+   "to": "51199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51100000",
+   "to": "51149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51200000",
+   "to": "51249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51300000",
+   "to": "51349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51200000",
+   "to": "51249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51300000",
+   "to": "51349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51250000",
+   "to": "51299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51250000",
+   "to": "51299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51350000",
+   "to": "51399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51350000",
+   "to": "51399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51450000",
+   "to": "51499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51400000",
+   "to": "51449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51400000",
+   "to": "51449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51450000",
+   "to": "51499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51600000",
+   "to": "51649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51550000",
+   "to": "51599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51500000",
+   "to": "51549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51600000",
+   "to": "51649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51550000",
+   "to": "51599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51500000",
+   "to": "51549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51650000",
+   "to": "51699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51750000",
+   "to": "51799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51650000",
+   "to": "51699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51750000",
+   "to": "51799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51700000",
+   "to": "51749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51700000",
+   "to": "51749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51900000",
+   "to": "51949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51800000",
+   "to": "51849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51800000",
+   "to": "51849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51850000",
+   "to": "51899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51900000",
+   "to": "51949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51850000",
+   "to": "51899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52000000",
+   "to": "52049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51950000",
+   "to": "51999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "51950000",
+   "to": "51999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52050000",
+   "to": "52099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52000000",
+   "to": "52049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52050000",
+   "to": "52099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52100000",
+   "to": "52149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52100000",
+   "to": "52149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52200000",
+   "to": "52249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52150000",
+   "to": "52199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52200000",
+   "to": "52249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52150000",
+   "to": "52199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52350000",
+   "to": "52399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52250000",
+   "to": "52299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52300000",
+   "to": "52349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52300000",
+   "to": "52349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52250000",
+   "to": "52299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52350000",
+   "to": "52399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52450000",
+   "to": "52499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52500000",
+   "to": "52549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52500000",
+   "to": "52549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52450000",
+   "to": "52499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52400000",
+   "to": "52449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52400000",
+   "to": "52449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52550000",
+   "to": "52599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52600000",
+   "to": "52649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52600000",
+   "to": "52649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52650000",
+   "to": "52699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52550000",
+   "to": "52599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52650000",
+   "to": "52699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52800000",
+   "to": "52849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52750000",
+   "to": "52799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52700000",
+   "to": "52749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52700000",
+   "to": "52749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52800000",
+   "to": "52849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52750000",
+   "to": "52799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52850000",
+   "to": "52899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52850000",
+   "to": "52899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52950000",
+   "to": "52999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52900000",
+   "to": "52949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52950000",
+   "to": "52999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "52900000",
+   "to": "52949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53050000",
+   "to": "53099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53000000",
+   "to": "53049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53100000",
+   "to": "53149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53100000",
+   "to": "53149999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53000000",
+   "to": "53049999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53050000",
+   "to": "53099999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53250000",
+   "to": "53299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53150000",
+   "to": "53199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53250000",
+   "to": "53299999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53200000",
+   "to": "53249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53150000",
+   "to": "53199999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53200000",
+   "to": "53249999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53350000",
+   "to": "53399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53300000",
+   "to": "53349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53350000",
+   "to": "53399999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53400000",
+   "to": "53449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53300000",
+   "to": "53349999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53400000",
+   "to": "53449999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53450000",
+   "to": "53499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53450000",
+   "to": "53499999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53500000",
+   "to": "53549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53550000",
+   "to": "53599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53550000",
+   "to": "53599999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53500000",
+   "to": "53549999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53600000",
+   "to": "53649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53650000",
+   "to": "53699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53700000",
+   "to": "53749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53700000",
+   "to": "53749999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53650000",
+   "to": "53699999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53600000",
+   "to": "53649999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53750000",
+   "to": "53799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53850000",
+   "to": "53899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53800000",
+   "to": "53849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53800000",
+   "to": "53849999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53750000",
+   "to": "53799999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53850000",
+   "to": "53899999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53900000",
+   "to": "53949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53950000",
+   "to": "53999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53950000",
+   "to": "53999999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  },
+  {
+   "from": "53900000",
+   "to": "53949999",
+   "err": "Archive requests require a personal token. Get one at: https://www.allnodes.com/publicnode"
+  }
+ ],
+ "rows": [
+  {
+   "symbol": "PFEc",
+   "event": "Announcement",
+   "block": "54098950",
+   "time": "2026-11-07T00:09:25.000Z",
+   "tx": "0xba2beb2a98f1f0d9a1e630dce54cd26d53a771986b452b06106f79d70071ff75",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "a32d45fa-dedb-46be-b6cf-30580689841c:pre",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/a32d45fa-dedb-46be-b6cf-30580689841c"
+   }
+  },
+  {
+   "symbol": "PFEc",
+   "event": "EndAnnouncement",
+   "block": "54098950",
+   "time": "2026-11-07T00:09:25.000Z",
+   "tx": "0xba2beb2a98f1f0d9a1e630dce54cd26d53a771986b452b06106f79d70071ff75",
+   "args": {
+    "id": "a32d45fa-dedb-46be-b6cf-30580689841c:pre"
+   }
+  },
+  {
+   "symbol": "GOOGLc",
+   "event": "Announcement",
+   "block": "55419918",
+   "time": "2026-11-10T01:32:39.000Z",
+   "tx": "0xf9ded54b23b505122f56aa603a22f162c98d1ac8e9c1cc9f5f13f5b43f564e59",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "70925ca4-7aae-45d5-bbc4-adc4415d9248:pre",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/70925ca4-7aae-45d5-bbc4-adc4415d9248"
+   }
+  },
+  {
+   "symbol": "GOOGLc",
+   "event": "EndAnnouncement",
+   "block": "55419918",
+   "time": "2026-11-10T01:32:39.000Z",
+   "tx": "0xf9ded54b23b505122f56aa603a22f162c98d1ac8e9c1cc9f5f13f5b43f564e59",
+   "args": {
+    "id": "70925ca4-7aae-45d5-bbc4-adc4415d9248:pre"
+   }
+  },
+  {
+   "symbol": "NOKc",
+   "event": "Announcement",
+   "block": "55661764",
+   "time": "2026-11-10T14:58:48.000Z",
+   "tx": "0x5026af113d8ac997ad30974e4f0510baac41d3e1aa0f54d43351e074424e0ad7",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "b80863d5-db65-43a7-8578-59adf6922e78",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/b80863d5-db65-43a7-8578-59adf6922e78"
+   }
+  },
+  {
+   "symbol": "NOKc",
+   "event": "MultiplierUpdated",
+   "block": "55661764",
+   "time": "2026-11-10T14:58:48.000Z",
+   "tx": "0x5026af113d8ac997ad30974e4f0510baac41d3e1aa0f54d43351e074424e0ad7",
+   "args": {
+    "multiplier": "1001960475625609247"
+   }
+  },
+  {
+   "symbol": "NOKc",
+   "event": "UIMultiplierUpdated",
+   "block": "55661764",
+   "time": "2026-11-10T14:58:48.000Z",
+   "tx": "0x5026af113d8ac997ad30974e4f0510baac41d3e1aa0f54d43351e074424e0ad7",
+   "args": {
+    "oldMultiplier": "1000000000000000000",
+    "newMultiplier": "1001960475625609247",
+    "effectiveAtTimestamp": "1794322728"
+   }
+  },
+  {
+   "symbol": "NOKc",
+   "event": "EndAnnouncement",
+   "block": "55661764",
+   "time": "2026-11-10T14:58:48.000Z",
+   "tx": "0x5026af113d8ac997ad30974e4f0510baac41d3e1aa0f54d43351e074424e0ad7",
+   "args": {
+    "id": "b80863d5-db65-43a7-8578-59adf6922e78"
+   }
+  },
+  {
+   "symbol": "AAPLc",
+   "event": "Announcement",
+   "block": "56284948",
+   "time": "2026-11-12T01:36:05.000Z",
+   "tx": "0x550e8608beff144bf7ee7ce20c397936749ae1f2db701324a0931cf8ded59c98",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "399166b9-8068-42a5-8924-8ce881d49376:pre",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/399166b9-8068-42a5-8924-8ce881d49376"
+   }
+  },
+  {
+   "symbol": "AAPLc",
+   "event": "EndAnnouncement",
+   "block": "56284948",
+   "time": "2026-11-12T01:36:05.000Z",
+   "tx": "0x550e8608beff144bf7ee7ce20c397936749ae1f2db701324a0931cf8ded59c98",
+   "args": {
+    "id": "399166b9-8068-42a5-8924-8ce881d49376:pre"
+   }
+  },
+  {
+   "symbol": "AAPLc",
+   "event": "Announcement",
+   "block": "58271537",
+   "time": "2026-11-16T15:58:03.000Z",
+   "tx": "0x194cf3f65e657060df3425c76cf9b03c5cc19ca0c2afe647e4f882c18c50de40",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "399166b9-8068-42a5-8924-8ce881d49376",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/399166b9-8068-42a5-8924-8ce881d49376"
+   }
+  },
+  {
+   "symbol": "AAPLc",
+   "event": "MultiplierUpdated",
+   "block": "58271537",
+   "time": "2026-11-16T15:58:03.000Z",
+   "tx": "0x194cf3f65e657060df3425c76cf9b03c5cc19ca0c2afe647e4f882c18c50de40",
+   "args": {
+    "multiplier": "1000500389301980219"
+   }
+  },
+  {
+   "symbol": "AAPLc",
+   "event": "UIMultiplierUpdated",
+   "block": "58271537",
+   "time": "2026-11-16T15:58:03.000Z",
+   "tx": "0x194cf3f65e657060df3425c76cf9b03c5cc19ca0c2afe647e4f882c18c50de40",
+   "args": {
+    "oldMultiplier": "1000000000000000000",
+    "newMultiplier": "1000500389301980219",
+    "effectiveAtTimestamp": "1794844683"
+   }
+  },
+  {
+   "symbol": "AAPLc",
+   "event": "EndAnnouncement",
+   "block": "58271537",
+   "time": "2026-11-16T15:58:03.000Z",
+   "tx": "0x194cf3f65e657060df3425c76cf9b03c5cc19ca0c2afe647e4f882c18c50de40",
+   "args": {
+    "id": "399166b9-8068-42a5-8924-8ce881d49376"
+   }
+  },
+  {
+   "symbol": "INFYc",
+   "event": "Announcement",
+   "block": "58281439",
+   "time": "2026-11-16T16:31:03.000Z",
+   "tx": "0xc443c043144d945d32c02a1e2096380da27871cbed999e7700ff7ade9a790791",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "4c12706d-8ecb-417a-aeb2-46e758628536",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/4c12706d-8ecb-417a-aeb2-46e758628536"
+   }
+  },
+  {
+   "symbol": "INFYc",
+   "event": "MultiplierUpdated",
+   "block": "58281439",
+   "time": "2026-11-16T16:31:03.000Z",
+   "tx": "0xc443c043144d945d32c02a1e2096380da27871cbed999e7700ff7ade9a790791",
+   "args": {
+    "multiplier": "1021642990925283286"
+   }
+  },
+  {
+   "symbol": "INFYc",
+   "event": "UIMultiplierUpdated",
+   "block": "58281439",
+   "time": "2026-11-16T16:31:03.000Z",
+   "tx": "0xc443c043144d945d32c02a1e2096380da27871cbed999e7700ff7ade9a790791",
+   "args": {
+    "oldMultiplier": "1000000000000000000",
+    "newMultiplier": "1021642990925283286",
+    "effectiveAtTimestamp": "1794846663"
+   }
+  },
+  {
+   "symbol": "INFYc",
+   "event": "EndAnnouncement",
+   "block": "58281439",
+   "time": "2026-11-16T16:31:03.000Z",
+   "tx": "0xc443c043144d945d32c02a1e2096380da27871cbed999e7700ff7ade9a790791",
+   "args": {
+    "id": "4c12706d-8ecb-417a-aeb2-46e758628536"
+   }
+  },
+  {
+   "symbol": "NVDAc",
+   "event": "Announcement",
+   "block": "59309136",
+   "time": "2026-11-19T01:36:42.000Z",
+   "tx": "0x0a6c0fa33ad9e02c34b719ac7aa7c2f3fa60efc6ac370cebd59e51d03d2c9190",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "4f332b80-3d7e-4f13-ad0d-0cb4cdc1a442:pre",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/4f332b80-3d7e-4f13-ad0d-0cb4cdc1a442"
+   }
+  },
+  {
+   "symbol": "NVDAc",
+   "event": "EndAnnouncement",
+   "block": "59309136",
+   "time": "2026-11-19T01:36:42.000Z",
+   "tx": "0x0a6c0fa33ad9e02c34b719ac7aa7c2f3fa60efc6ac370cebd59e51d03d2c9190",
+   "args": {
+    "id": "4f332b80-3d7e-4f13-ad0d-0cb4cdc1a442:pre"
+   }
+  },
+  {
+   "symbol": "SNDKc",
+   "event": "Announcement",
+   "block": "59674150",
+   "time": "2026-11-19T21:53:25.000Z",
+   "tx": "0x3f1dbf9658e3fc8f6d38d57793c7d864fe58647c9aae2fbf6c88eb25b67bdf65",
+   "args": {
+    "caller": "0xe6CB3c8Fd23c66E26E091B4fc0c0B5ABD8DD8C37",
+    "id": "4d449eba-9206-4c35-8c1e-921c20e864d5",
+    "description": "8-for-1 Stock Split",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/4d449eba-9206-4c35-8c1e-921c20e864d5"
+   }
+  },
+  {
+   "symbol": "SNDKc",
+   "event": "UIMultiplierUpdated",
+   "block": "59674150",
+   "time": "2026-11-19T21:53:25.000Z",
+   "tx": "0x3f1dbf9658e3fc8f6d38d57793c7d864fe58647c9aae2fbf6c88eb25b67bdf65",
+   "args": {
+    "oldMultiplier": "1000000000000000000",
+    "newMultiplier": "8000000000000000000",
+    "effectiveAtTimestamp": "1795150800"
+   }
+  },
+  {
+   "symbol": "SNDKc",
+   "event": "EndAnnouncement",
+   "block": "59674150",
+   "time": "2026-11-19T21:53:25.000Z",
+   "tx": "0x3f1dbf9658e3fc8f6d38d57793c7d864fe58647c9aae2fbf6c88eb25b67bdf65",
+   "args": {
+    "id": "4d449eba-9206-4c35-8c1e-921c20e864d5"
+   }
+  },
+  {
+   "symbol": "CAKEc",
+   "event": "Announcement",
+   "block": "61758087",
+   "time": "2026-11-24T17:39:53.000Z",
+   "tx": "0x9fcc2c59446bd30178244913e0e3fb0a66b6c5f3fa3a6bd66c37efdaee55257b",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "e9ab20a2-6e1d-4825-8c14-04be154cfb9b",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/e9ab20a2-6e1d-4825-8c14-04be154cfb9b"
+   }
+  },
+  {
+   "symbol": "CAKEc",
+   "event": "MultiplierUpdated",
+   "block": "61758087",
+   "time": "2026-11-24T17:39:53.000Z",
+   "tx": "0x9fcc2c59446bd30178244913e0e3fb0a66b6c5f3fa3a6bd66c37efdaee55257b",
+   "args": {
+    "multiplier": "1001716356027849111"
+   }
+  },
+  {
+   "symbol": "CAKEc",
+   "event": "UIMultiplierUpdated",
+   "block": "61758087",
+   "time": "2026-11-24T17:39:53.000Z",
+   "tx": "0x9fcc2c59446bd30178244913e0e3fb0a66b6c5f3fa3a6bd66c37efdaee55257b",
+   "args": {
+    "oldMultiplier": "1000000000000000000",
+    "newMultiplier": "1001716356027849111",
+    "effectiveAtTimestamp": "1795541993"
+   }
+  },
+  {
+   "symbol": "CAKEc",
+   "event": "EndAnnouncement",
+   "block": "61758087",
+   "time": "2026-11-24T17:39:53.000Z",
+   "tx": "0x9fcc2c59446bd30178244913e0e3fb0a66b6c5f3fa3a6bd66c37efdaee55257b",
+   "args": {
+    "id": "e9ab20a2-6e1d-4825-8c14-04be154cfb9b"
+   }
+  },
+  {
+   "symbol": "PFEc",
+   "event": "Announcement",
+   "block": "67341023",
+   "time": "2026-12-07T15:49:40.000Z",
+   "tx": "0x7431316996a854a9f38a890b62564edc7bcb57ea0855ad13df0143279a119cb3",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "a32d45fa-dedb-46be-b6cf-30580689841c",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/a32d45fa-dedb-46be-b6cf-30580689841c"
+   }
+  },
+  {
+   "symbol": "PFEc",
+   "event": "MultiplierUpdated",
+   "block": "67341023",
+   "time": "2026-12-07T15:49:40.000Z",
+   "tx": "0x7431316996a854a9f38a890b62564edc7bcb57ea0855ad13df0143279a119cb3",
+   "args": {
+    "multiplier": "1009616788989132867"
+   }
+  },
+  {
+   "symbol": "PFEc",
+   "event": "UIMultiplierUpdated",
+   "block": "67341023",
+   "time": "2026-12-07T15:49:40.000Z",
+   "tx": "0x7431316996a854a9f38a890b62564edc7bcb57ea0855ad13df0143279a119cb3",
+   "args": {
+    "oldMultiplier": "1000000000000000000",
+    "newMultiplier": "1009616788989132867",
+    "effectiveAtTimestamp": "1796658580"
+   }
+  },
+  {
+   "symbol": "PFEc",
+   "event": "EndAnnouncement",
+   "block": "67341023",
+   "time": "2026-12-07T15:49:40.000Z",
+   "tx": "0x7431316996a854a9f38a890b62564edc7bcb57ea0855ad13df0143279a119cb3",
+   "args": {
+    "id": "a32d45fa-dedb-46be-b6cf-30580689841c"
+   }
+  },
+  {
+   "symbol": "METAc",
+   "event": "Announcement",
+   "block": "67478967",
+   "time": "2026-12-07T23:29:29.000Z",
+   "tx": "0x5cbe58d0448db01c38afccf730221937a99b7c9732c255679e6ccb44e2b998aa",
+   "args": {
+    "caller": "0x5Da41bDDc73406F246d73CbE2e319f3cFc814D9A",
+    "id": "a7e4c14e-806c-40ee-bd55-76d12aa68902:pre",
+    "description": "Cash Dividend",
+    "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/a7e4c14e-806c-40ee-bd55-76d12aa68902"
+   }
+  },
+  {
+   "symbol": "METAc",
+   "event": "EndAnnouncement",
+   "block": "67478967",
+   "time": "2026-12-07T23:29:29.000Z",
+   "tx": "0x5cbe58d0448db01c38afccf730221937a99b7c9732c255679e6ccb44e2b998aa",
+   "args": {
+    "id": "a7e4c14e-806c-40ee-bd55-76d12aa68902:pre"
+   }
+  }
+ ],
+ "actions": {
+  "a32d45fa-dedb-46be-b6cf-30580689841c": {
+   "id": "a32d45fa-dedb-46be-b6cf-30580689841c",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/a32d45fa-dedb-46be-b6cf-30580689841c",
+   "contract_address": "0xB20000000000000000000018FE7eC7d6DfeeB528",
+   "symbol": "PFEc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_APPLIED",
+   "announced_at": "2026-11-07T00:09:25Z",
+   "applied_at": "2026-12-07T15:49:40Z",
+   "multiplier_before": 1,
+   "multiplier_after": 1.0096167889891328,
+   "announcements": [
+    {
+     "announcement_id": "a32d45fa-dedb-46be-b6cf-30580689841c:pre",
+     "description": "Cash Dividend",
+     "tx_hash": "0xba2beb2a98f1f0d9a1e630dce54cd26d53a771986b452b06106f79d70071ff75",
+     "block_number": "54098950",
+     "block_time": "2026-11-07T00:09:25Z"
+    },
+    {
+     "announcement_id": "a32d45fa-dedb-46be-b6cf-30580689841c",
+     "description": "Cash Dividend",
+     "tx_hash": "0x7431316996a854a9f38a890b62564edc7bcb57ea0855ad13df0143279a119cb3",
+     "block_number": "67341023",
+     "block_time": "2026-12-07T15:49:40Z"
+    }
+   ],
+   "announcement_tx_hash": "0xba2beb2a98f1f0d9a1e630dce54cd26d53a771986b452b06106f79d70071ff75",
+   "execution_tx_hash": "0x7431316996a854a9f38a890b62564edc7bcb57ea0855ad13df0143279a119cb3",
+   "execution_block_number": "67341023"
+  },
+  "70925ca4-7aae-45d5-bbc4-adc4415d9248": {
+   "id": "70925ca4-7aae-45d5-bbc4-adc4415d9248",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/70925ca4-7aae-45d5-bbc4-adc4415d9248",
+   "contract_address": "0xb2000000000000000000002D0BA3164cc74f58B7",
+   "symbol": "GOOGLc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_ANNOUNCED",
+   "announced_at": "2026-11-10T01:32:39Z",
+   "announcements": [
+    {
+     "announcement_id": "70925ca4-7aae-45d5-bbc4-adc4415d9248:pre",
+     "description": "Cash Dividend",
+     "tx_hash": "0xf9ded54b23b505122f56aa603a22f162c98d1ac8e9c1cc9f5f13f5b43f564e59",
+     "block_number": "55419918",
+     "block_time": "2026-11-10T01:32:39Z"
+    }
+   ],
+   "announcement_tx_hash": "0xf9ded54b23b505122f56aa603a22f162c98d1ac8e9c1cc9f5f13f5b43f564e59"
+  },
+  "b80863d5-db65-43a7-8578-59adf6922e78": {
+   "id": "b80863d5-db65-43a7-8578-59adf6922e78",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/b80863d5-db65-43a7-8578-59adf6922e78",
+   "contract_address": "0xB2000000000000000000005ac674f707E357409c",
+   "symbol": "NOKc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_APPLIED",
+   "announced_at": "2026-10-23T02:16:29Z",
+   "applied_at": "2026-11-10T14:58:48Z",
+   "multiplier_before": 1,
+   "multiplier_after": 1.0019604756256093,
+   "announcements": [
+    {
+     "announcement_id": "b80863d5-db65-43a7-8578-59adf6922e78:pre",
+     "description": "Cash Dividend",
+     "tx_hash": "0x35d0b47eb8a6ad4403d45fd5854cd59d1a118b342831c9db94be4a46f9026a72",
+     "block_number": "52966221",
+     "block_time": "2026-10-23T02:16:29Z"
+    },
+    {
+     "announcement_id": "b80863d5-db65-43a7-8578-59adf6922e78",
+     "description": "Cash Dividend",
+     "tx_hash": "0x5026af113d8ac997ad30974e4f0510baac41d3e1aa0f54d43351e074424e0ad7",
+     "block_number": "55661764",
+     "block_time": "2026-11-10T14:58:48Z"
+    }
+   ],
+   "announcement_tx_hash": "0x35d0b47eb8a6ad4403d45fd5854cd59d1a118b342831c9db94be4a46f9026a72",
+   "execution_tx_hash": "0x5026af113d8ac997ad30974e4f0510baac41d3e1aa0f54d43351e074424e0ad7",
+   "execution_block_number": "55661764"
+  },
+  "399166b9-8068-42a5-8924-8ce881d49376": {
+   "id": "399166b9-8068-42a5-8924-8ce881d49376",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/399166b9-8068-42a5-8924-8ce881d49376",
+   "contract_address": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+   "symbol": "AAPLc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_APPLIED",
+   "announced_at": "2026-11-12T01:36:05Z",
+   "applied_at": "2026-11-16T15:58:03Z",
+   "multiplier_before": 1,
+   "multiplier_after": 1.0005003893019802,
+   "announcements": [
+    {
+     "announcement_id": "399166b9-8068-42a5-8924-8ce881d49376:pre",
+     "description": "Cash Dividend",
+     "tx_hash": "0x550e8608beff144bf7ee7ce20c397936749ae1f2db701324a0931cf8ded59c98",
+     "block_number": "56284948",
+     "block_time": "2026-11-12T01:36:05Z"
+    },
+    {
+     "announcement_id": "399166b9-8068-42a5-8924-8ce881d49376",
+     "description": "Cash Dividend",
+     "tx_hash": "0x194cf3f65e657060df3425c76cf9b03c5cc19ca0c2afe647e4f882c18c50de40",
+     "block_number": "58271537",
+     "block_time": "2026-11-16T15:58:03Z"
+    }
+   ],
+   "announcement_tx_hash": "0x550e8608beff144bf7ee7ce20c397936749ae1f2db701324a0931cf8ded59c98",
+   "execution_tx_hash": "0x194cf3f65e657060df3425c76cf9b03c5cc19ca0c2afe647e4f882c18c50de40",
+   "execution_block_number": "58271537"
+  },
+  "4c12706d-8ecb-417a-aeb2-46e758628536": {
+   "id": "4c12706d-8ecb-417a-aeb2-46e758628536",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/4c12706d-8ecb-417a-aeb2-46e758628536",
+   "contract_address": "0xb200000000000000000000F6b0417af5F52341FC",
+   "symbol": "INFYc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_APPLIED",
+   "announced_at": "2026-11-16T16:31:03Z",
+   "applied_at": "2026-11-16T16:31:03Z",
+   "multiplier_before": 1,
+   "multiplier_after": 1.0216429909252833,
+   "announcements": [
+    {
+     "announcement_id": "4c12706d-8ecb-417a-aeb2-46e758628536",
+     "description": "Cash Dividend",
+     "tx_hash": "0xc443c043144d945d32c02a1e2096380da27871cbed999e7700ff7ade9a790791",
+     "block_number": "58281439",
+     "block_time": "2026-11-16T16:31:03Z"
+    }
+   ],
+   "announcement_tx_hash": "0xc443c043144d945d32c02a1e2096380da27871cbed999e7700ff7ade9a790791",
+   "execution_tx_hash": "0xc443c043144d945d32c02a1e2096380da27871cbed999e7700ff7ade9a790791",
+   "execution_block_number": "58281439"
+  },
+  "4f332b80-3d7e-4f13-ad0d-0cb4cdc1a442": {
+   "id": "4f332b80-3d7e-4f13-ad0d-0cb4cdc1a442",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/4f332b80-3d7e-4f13-ad0d-0cb4cdc1a442",
+   "contract_address": "0xb20000000000000000000078ee7ce2fE4908108C",
+   "symbol": "NVDAc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_ANNOUNCED",
+   "announced_at": "2026-11-19T01:36:42Z",
+   "announcements": [
+    {
+     "announcement_id": "4f332b80-3d7e-4f13-ad0d-0cb4cdc1a442:pre",
+     "description": "Cash Dividend",
+     "tx_hash": "0x0a6c0fa33ad9e02c34b719ac7aa7c2f3fa60efc6ac370cebd59e51d03d2c9190",
+     "block_number": "59309136",
+     "block_time": "2026-11-19T01:36:42Z"
+    }
+   ],
+   "announcement_tx_hash": "0x0a6c0fa33ad9e02c34b719ac7aa7c2f3fa60efc6ac370cebd59e51d03d2c9190"
+  },
+  "4d449eba-9206-4c35-8c1e-921c20e864d5": {
+   "id": "4d449eba-9206-4c35-8c1e-921c20e864d5",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/4d449eba-9206-4c35-8c1e-921c20e864d5",
+   "contract_address": "0xb200000000000000000000397293Cb8cda9a10c5",
+   "symbol": "SNDKc",
+   "description": "8-for-1 Stock Split",
+   "status": "CORPORATE_ACTION_STATUS_APPLIED",
+   "announced_at": "2026-10-30T19:01:05Z",
+   "applied_at": "2026-11-20T05:00:00Z",
+   "multiplier_before": 1,
+   "multiplier_after": 8,
+   "announcements": [
+    {
+     "announcement_id": "4d449eba-9206-4c35-8c1e-921c20e864d5:pre",
+     "description": "Stock Split",
+     "tx_hash": "0xa7bf39d215adc43ca33f56922f8a81f90b43ec8161e207a283e3df26ba9c1446",
+     "block_number": "53298759",
+     "block_time": "2026-10-30T19:01:05Z"
+    },
+    {
+     "announcement_id": "4d449eba-9206-4c35-8c1e-921c20e864d5",
+     "description": "8-for-1 Stock Split",
+     "tx_hash": "0x3f1dbf9658e3fc8f6d38d57793c7d864fe58647c9aae2fbf6c88eb25b67bdf65",
+     "block_number": "59674150",
+     "block_time": "2026-11-19T21:53:25Z"
+    }
+   ],
+   "announcement_tx_hash": "0xa7bf39d215adc43ca33f56922f8a81f90b43ec8161e207a283e3df26ba9c1446",
+   "execution_tx_hash": "0x3f1dbf9658e3fc8f6d38d57793c7d864fe58647c9aae2fbf6c88eb25b67bdf65",
+   "execution_block_number": "59674150"
+  },
+  "e9ab20a2-6e1d-4825-8c14-04be154cfb9b": {
+   "id": "e9ab20a2-6e1d-4825-8c14-04be154cfb9b",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/e9ab20a2-6e1d-4825-8c14-04be154cfb9b",
+   "contract_address": "0xb200000000000000000000f215E4C890CFb7176B",
+   "symbol": "CAKEc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_APPLIED",
+   "announced_at": "2026-10-29T00:37:15Z",
+   "applied_at": "2026-11-24T17:39:53Z",
+   "multiplier_before": 1,
+   "multiplier_after": 1.001716356027849,
+   "announcements": [
+    {
+     "announcement_id": "e9ab20a2-6e1d-4825-8c14-04be154cfb9b:pre",
+     "description": "Cash Dividend",
+     "tx_hash": "0xb8bc0c46d747c0f268349b19ea6fa8aca99dbd93e90255feb9a92eadeb18e6e9",
+     "block_number": "53222444",
+     "block_time": "2026-10-29T00:37:15Z"
+    },
+    {
+     "announcement_id": "e9ab20a2-6e1d-4825-8c14-04be154cfb9b",
+     "description": "Cash Dividend",
+     "tx_hash": "0x9fcc2c59446bd30178244913e0e3fb0a66b6c5f3fa3a6bd66c37efdaee55257b",
+     "block_number": "61758087",
+     "block_time": "2026-11-24T17:39:53Z"
+    }
+   ],
+   "announcement_tx_hash": "0xb8bc0c46d747c0f268349b19ea6fa8aca99dbd93e90255feb9a92eadeb18e6e9",
+   "execution_tx_hash": "0x9fcc2c59446bd30178244913e0e3fb0a66b6c5f3fa3a6bd66c37efdaee55257b",
+   "execution_block_number": "61758087"
+  },
+  "a7e4c14e-806c-40ee-bd55-76d12aa68902": {
+   "id": "a7e4c14e-806c-40ee-bd55-76d12aa68902",
+   "uri": "https://api.coinbase.com/v1/tokenized-stocks/corporate-actions/a7e4c14e-806c-40ee-bd55-76d12aa68902",
+   "contract_address": "0xb2000000000000000000008bC8786B856E61707C",
+   "symbol": "METAc",
+   "description": "Cash Dividend",
+   "status": "CORPORATE_ACTION_STATUS_ANNOUNCED",
+   "announced_at": "2026-12-07T23:29:29Z",
+   "announcements": [
+    {
+     "announcement_id": "a7e4c14e-806c-40ee-bd55-76d12aa68902:pre",
+     "description": "Cash Dividend",
+     "tx_hash": "0x5cbe58d0448db01c38afccf730221937a99b7c9732c255679e6ccb44e2b998aa",
+     "block_number": "67478967",
+     "block_time": "2026-12-07T23:29:29Z"
+    }
+   ],
+   "announcement_tx_hash": "0x5cbe58d0448db01c38afccf730221937a99b7c9732c255679e6ccb44e2b998aa"
+  }
+ }
+}

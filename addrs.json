@@ -1,0 +1,840 @@
+{
+ "0x76bb9c2debcecdf6f8fc4fd0cfb069e194057162": [
+  [
+   2,
+   "Clanked"
+  ]
+ ],
+ "0xfab900fe1ac602e07d41eba9128fdb462e73cccc": [
+  [
+   2,
+   "Clanked"
+  ],
+  [
+   2,
+   "Clanked"
+  ]
+ ],
+ "0xa2dea69f3f2a71521d942dcc59022e18ab2d9495": [
+  [
+   2,
+   "Clanked"
+  ]
+ ],
+ "0xfc4633d297e936072cbf83e43f26b104b70188dc": [
+  [
+   3,
+   "Gifted Stock"
+  ]
+ ],
+ "0x04689a41629776563e6822f76f2e57d148d28513": [
+  [
+   6,
+   "SlipNope"
+  ],
+  [
+   29,
+   "Stock Check"
+  ],
+  [
+   50,
+   "Pre-Bell"
+  ],
+  [
+   57,
+   "ANYONE"
+  ],
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0xd335522d530c6c5f2230cd8ae2c71b6a8df9eda2": [
+  [
+   6,
+   "SlipNope"
+  ]
+ ],
+ "0xece3446f0e08398d1282423c547b8776f339e0c8": [
+  [
+   6,
+   "SlipNope"
+  ]
+ ],
+ "0xee7344d34b3ec4f2ad24a668bc0d84e55de640c0": [
+  [
+   6,
+   "SlipNope"
+  ]
+ ],
+ "0x10fe729a9b140bef7e088460daad1b8eee918e9f": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0x3a031a5d54356ee7522475c471859ef2bfa8a151": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0x465cae69b9a76ea76fe3da242feecbaf36a5111e": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0x5dc7a79f81efbf9fa78926f6cf54fdb63cbfed4b": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0x5e65597cd34da6eea0804b236a454dc9101a5a28": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0x5ef6b6dda695254c2244b78cadb45b09e8f4b121": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0x7c00000000000000000000000000000000000000": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0xbad52264820f196258728ddbd2b6ee9076042b5a": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0xb1551d5f8c39647e60f627658559105b331a5947": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0xb94704422c2a1e396835a571837aa5ae53285a95": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0xc075145fcd4a1c667c24972b4d380e0a8a0a2025": [
+  [
+   11,
+   "STAQ"
+  ]
+ ],
+ "0xabf06f7e25e1cabdb9d25fb80aacd6d3d25ed0bf": [
+  [
+   16,
+   "base-stocks"
+  ]
+ ],
+ "0x01a22391cafe4f95213c79030e4a30b99e573c5b": [
+  [
+   18,
+   "BunnBase"
+  ]
+ ],
+ "0x62635f68717433647633370b0080218021802180": [
+  [
+   18,
+   "BunnBase"
+  ]
+ ],
+ "0xcdd5cb6ab2b9c5f3d2bae896ce516b65010c1f4e": [
+  [
+   18,
+   "BunnBase"
+  ]
+ ],
+ "0xeec5c813491cdab10a65bee6eb43a7b9569baad9": [
+  [
+   18,
+   "BunnBase"
+  ]
+ ],
+ "0xfd7c0e5a947bcb6c34b26bce1eef1d48d1327ecb": [
+  [
+   18,
+   "BunnBase"
+  ]
+ ],
+ "0x699727f9e01a822efdcf7333073f0461e5914b4e": [
+  [
+   22,
+   "flooor.fun"
+  ]
+ ],
+ "0x880fb3cf5c6cc2d7dfc13a993e839a9411200c17": [
+  [
+   22,
+   "flooor.fun"
+  ]
+ ],
+ "0xd53292182a342953f446cd4d10dc177776044306": [
+  [
+   22,
+   "flooor.fun"
+  ]
+ ],
+ "0xbb56a9359df63014b3347585565d6f80ac6305fd": [
+  [
+   22,
+   "flooor.fun"
+  ]
+ ],
+ "0xf6d0e92a6f3ce3e1dbc6e2649ff6538b02b29017": [
+  [
+   27,
+   "Proofofstock.xyz"
+  ]
+ ],
+ "0x0ddcab9ae04bda0c87ecc1640636fa11e8e613e8": [
+  [
+   28,
+   "Roomzz"
+  ]
+ ],
+ "0x6ec90334d89dbdc89e08a133271be3d104128edb": [
+  [
+   28,
+   "Roomzz"
+  ]
+ ],
+ "0x7d52095e844251c504c14fc1382d031b66217777": [
+  [
+   28,
+   "Roomzz"
+  ]
+ ],
+ "0x7fe995a80075df3dc8ae11a9b82c7fe4202cd87f": [
+  [
+   28,
+   "Roomzz"
+  ]
+ ],
+ "0x8d7f95370e1d1e78ff3ee2faec42eef057fbb310": [
+  [
+   28,
+   "Roomzz"
+  ]
+ ],
+ "0x904ccdcee00a4f4596b1e92604c00274b75cb244": [
+  [
+   28,
+   "Roomzz"
+  ]
+ ],
+ "0x9f4c76f421f47b3c234f841f477897f1d895177d": [
+  [
+   28,
+   "Roomzz"
+  ]
+ ],
+ "0x06a8e4b3abb3b7543d8396fb2b763d22820cb295": [
+  [
+   29,
+   "Stock Check"
+  ],
+  [
+   57,
+   "ANYONE"
+  ]
+ ],
+ "0x0885710dd7c62c7ca70fe8f8889388fab75a5ce4": [
+  [
+   29,
+   "Stock Check"
+  ]
+ ],
+ "0x171bcba74582a9ea038c4c244b6d60837ecfbf92": [
+  [
+   29,
+   "Stock Check"
+  ]
+ ],
+ "0x1c9ebdca05eef60d2b6191d080e814e3ba6d4d9f": [
+  [
+   29,
+   "Stock Check"
+  ]
+ ],
+ "0x388b0dc46c0fb05a74bee0994fa5b02c6fcca2ea": [
+  [
+   29,
+   "Stock Check"
+  ]
+ ],
+ "0x4b791ef48a542d7f5992b478c1c5ad162be6fde9": [
+  [
+   29,
+   "Stock Check"
+  ]
+ ],
+ "0x5bf49e0ffa937ce2fff033c739ad7c634c4d34f2": [
+  [
+   29,
+   "Stock Check"
+  ],
+  [
+   57,
+   "ANYONE"
+  ]
+ ],
+ "0x6526ae6797a76123638b863aee4dd27ba4e4b27d": [
+  [
+   29,
+   "Stock Check"
+  ]
+ ],
+ "0x6a634b235903c4ad6376892180d6ff8612e3fa68": [
+  [
+   29,
+   "Stock Check"
+  ]
+ ],
+ "0x787f13dea48db0897cbcdd985de77809d837f988": [
+  [
+   29,
+   "Stock Check"
+  ],
+  [
+   50,
+   "Pre-Bell"
+  ],
+  [
+   57,
+   "ANYONE"
+  ],
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0xc3f632fcaa8a6f3245775032ec037f8103cad84a": [
+  [
+   30,
+   "Stockings"
+  ]
+ ],
+ "0x019432f1942d7cd98892e4d172a58efb3d3ec203": [
+  [
+   31,
+   "Stocks On Chain"
+  ]
+ ],
+ "0x6c4a8299212a35ebb4cb11e0929024682565d388": [
+  [
+   31,
+   "Stocks On Chain"
+  ]
+ ],
+ "0xbad143473d87346eb52eb57312d19c20860f25a4": [
+  [
+   31,
+   "Stocks On Chain"
+  ]
+ ],
+ "0xf71ee6ba7e51f9792070485caf23ded74d66ae91": [
+  [
+   32,
+   "StonkBase"
+  ]
+ ],
+ "0x2a779f9be49aac57495a8b6467cc325a8a47eb9f": [
+  [
+   35,
+   "BlazePhoenix"
+  ]
+ ],
+ "0x4a20aa0912388ff7a9221ab6bfc224cc20baa0c3": [
+  [
+   35,
+   "BlazePhoenix"
+  ]
+ ],
+ "0x4cef0615614b212895f45aa1d4833b16666e18d3": [
+  [
+   35,
+   "BlazePhoenix"
+  ]
+ ],
+ "0x7262e7483ab6f0db7b8f90ec3a9de3b02ab36f6a": [
+  [
+   35,
+   "BlazePhoenix"
+  ]
+ ],
+ "0xe1ae5f49013920cf71de8ced4043e14c4d63416b": [
+  [
+   35,
+   "BlazePhoenix"
+  ]
+ ],
+ "0xfb18ef6f62a0278a273af4b7a46b454f9e482dc2": [
+  [
+   35,
+   "BlazePhoenix"
+  ]
+ ],
+ "0x3edbc86aaa6b46e65cd7afe9d737a97efddf3f8f": [
+  [
+   43,
+   "Equibase"
+  ]
+ ],
+ "0x4ba3e29e254f25e94e61c4c9d67b37027331534d": [
+  [
+   43,
+   "Equibase"
+  ]
+ ],
+ "0x8453000000000000000000000000000000000002": [
+  [
+   43,
+   "Equibase"
+  ]
+ ],
+ "0x8548124acef125c58b76fce24e2aa8477f1facb9": [
+  [
+   43,
+   "Equibase"
+  ]
+ ],
+ "0x7a33000372f3f028f074182ccb9d16cbeefbf920": [
+  [
+   50,
+   "Pre-Bell"
+  ]
+ ],
+ "0xf5fcb9cdafce67d50afef298f88e709d2b946ba6": [
+  [
+   50,
+   "Pre-Bell"
+  ]
+ ],
+ "0xf668e21993f0acd7ab00bb1cfbaed0df28a3c8ec": [
+  [
+   50,
+   "Pre-Bell"
+  ]
+ ],
+ "0xfaf869185383a24f8cb00e27bda6b63b9905dcb4": [
+  [
+   50,
+   "Pre-Bell"
+  ],
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0x062add5db5f564c8c6645f0136d0d71aa1e8ce67": [
+  [
+   52,
+   "SoFinance"
+  ]
+ ],
+ "0x09dedc334fc47ab543e5d70c7fd9d2b1aea175bd": [
+  [
+   52,
+   "SoFinance"
+  ],
+  [
+   52,
+   "SoFinance"
+  ]
+ ],
+ "0x117cc2133c37b721f49de2a7a74833232b3b4c0c": [
+  [
+   52,
+   "SoFinance"
+  ],
+  [
+   52,
+   "SoFinance"
+  ]
+ ],
+ "0x1b0e319c6a659f002271b69db8a7df2f911c153e": [
+  [
+   52,
+   "SoFinance"
+  ],
+  [
+   52,
+   "SoFinance"
+  ]
+ ],
+ "0x2e0847e8910a9732eb3fb1bb4b70a580adad4fe3": [
+  [
+   52,
+   "SoFinance"
+  ],
+  [
+   52,
+   "SoFinance"
+  ]
+ ],
+ "0x300fe8a40701ce81460503fb886f9ed81a3b5e14": [
+  [
+   52,
+   "SoFinance"
+  ],
+  [
+   52,
+   "SoFinance"
+  ]
+ ],
+ "0x322f0929c4625ed5bad873c95208d54e1c003b2d": [
+  [
+   52,
+   "SoFinance"
+  ]
+ ],
+ "0xbff53430e4b5eaf48a49fd0ad0e71669ed008635": [
+  [
+   57,
+   "ANYONE"
+  ]
+ ],
+ "0xeb10a6c9aa7e537aed766c08c35dae35b321b18c": [
+  [
+   57,
+   "ANYONE"
+  ]
+ ],
+ "0x036cbd53842c5426634e7929541ec2318f3dcf7e": [
+  [
+   58,
+   "ClipFund"
+  ],
+  [
+   75,
+   "StockPilot"
+  ],
+  [
+   92,
+   "Pre-trade Exit Check"
+  ],
+  [
+   93,
+   "QuantL"
+  ]
+ ],
+ "0x0a332a75b0b86e647c5dfd111396f9ba3cee713a": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0x18a776641516ecb570d6f9656661984254761cc8": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0x734156fbe9296c675b7f930b68f22da2c1812646": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0xea190a2661b2d12ba29a552287c5825db5e5a1c5": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0xf469a6092a8543169bcf7c75cd9a433b86bcbdb8": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0xf4e808d0159d13f9b6e75674c9247ae3c078d3d5": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0xf74644fef1437de66ce5f0baa220723cd62fbf78": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0xf9703636fc17584cfe75049cb389163387fd872f": [
+  [
+   58,
+   "ClipFund"
+  ]
+ ],
+ "0x13dbcb77b5240ccde373d7d3332036b9d36dfb54": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x3668fa97dd622951cbdd06a7a2fcb50bcbd3ee69": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x3c1cc2a85205b0ceaadce7af6b71b6bd9e23d142": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x45293d0a31c93d7765b022f453b3ccbad3c334ea": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x4faab0be4a71191ed82873b2a9d618929cfbec24": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x787843cfbb8260d980ca0adfc5fe99a839a6e4f3": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x8b081b691e07ea78782714ce098f4a66785487e8": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x98e75745d18ffe095565ebd088d077ff49baf004": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x99b5e88e6e61d599c9b88fe6998d6f83831767ed": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x9bc0bdc796666464d3ac3f399b9dd585e1a320cc": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0xac12e8e130497f5dd23842cbf59ad51ba8948172": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0xd60ef85a170b1c56d0ebdece809821a3100560cc": [
+  [
+   74,
+   "ShadeHook Stock Sessio"
+  ]
+ ],
+ "0x03baf96c4440729a80e7c76ca06958c73bf93911": [
+  [
+   75,
+   "StockPilot"
+  ]
+ ],
+ "0x1e0b5e448d89d5ad5f61aad1a90aa4270e5b2b4d": [
+  [
+   75,
+   "StockPilot"
+  ]
+ ],
+ "0x743a66b5bd75ce348c8208051cc50212dd18589a": [
+  [
+   75,
+   "StockPilot"
+  ]
+ ],
+ "0x8c4b6d52f516f39d54ac34d8053cba3a15b0c45e": [
+  [
+   75,
+   "StockPilot"
+  ]
+ ],
+ "0xc56d5f928d3e2dbc183b17797a2332bee6db5249": [
+  [
+   75,
+   "StockPilot"
+  ]
+ ],
+ "0xb7ba6e7280bf8fa4d978dc0fbdc01fc4be575f8f": [
+  [
+   75,
+   "StockPilot"
+  ]
+ ],
+ "0x19349075755640f7fe12ca7e1e738231f714c7b8": [
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0x36ef55375c1e6605802778d81a158fc9ca43079d": [
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0x4b00c0aafff85c7b3e1d113dfb21bd1253bcd5e1": [
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0xad5fe5b0d597c47545cc7edac2ea281b42d0b200": [
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0xc5b66109bb440bc6fc6dfa94acbc8c244be69ea1": [
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0xec83829de16d36eaa4d61a35d5351b6ab142f610": [
+  [
+   84,
+   "BotHire Auto-Invest"
+  ]
+ ],
+ "0x5ce0352bf2e6d98569d7b9cc5a968ae17757fee1": [
+  [
+   87,
+   "Cashy"
+  ]
+ ],
+ "0x4200000000000000000000000000000000000020": [
+  [
+   92,
+   "Pre-trade Exit Check"
+  ]
+ ],
+ "0x4200000000000000000000000000000000000021": [
+  [
+   92,
+   "Pre-trade Exit Check"
+  ]
+ ],
+ "0x49f53e41452c74589e85ca1677426ba426459e85": [
+  [
+   92,
+   "Pre-trade Exit Check"
+  ]
+ ],
+ "0xec9a05db11dadb7b317b0ed47f62c78162bbbe99": [
+  [
+   92,
+   "Pre-trade Exit Check"
+  ]
+ ],
+ "0xfd0bf71f60660e2f608ed56e1659c450eb113120": [
+  [
+   92,
+   "Pre-trade Exit Check"
+  ]
+ ],
+ "0x6400fdb37f8523bb2b924df8b9503b6920719b24": [
+  [
+   93,
+   "QuantL"
+  ]
+ ],
+ "0xc02ebf736da9220d0a562aecf5ec34778689050f": [
+  [
+   93,
+   "QuantL"
+  ]
+ ],
+ "0xf025ec0bb828dbfd896c22142a323dd8606f9a91": [
+  [
+   93,
+   "QuantL"
+  ]
+ ],
+ "0x2d5d9cbe662fe65e027daa24efe2614a7f96f395": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0x577b69a743da03a9c30d439b490fc33303a809ef": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0x78fa92d55edab4136f91b116d9dd1fb5fbff251b": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0xa47a2c0fa304c0b7cb50edd751ca6fc6bb6c210b": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0xa7665d8b4a88ccc4fb91990ee2c2e0c44ad7be4b": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0xcdb979acffc82b549881fe6a244e1ae94c41e332": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0xc0f148413b2652d3a41e13134da96fac78ee7caf": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0xd02a25c2ce6feff3a1da74044aafba32aed4fc35": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0xdf323262ede981c585fdd0f9676c4b2fc905b7d9": [
+  [
+   94,
+   "Relist"
+  ]
+ ],
+ "0x545b43f1027a5ce47cd3e51fed328fee1cec763f": [
+  [
+   110,
+   "Vita"
+  ]
+ ]
+}

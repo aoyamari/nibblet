@@ -1,0 +1,136 @@
+{
+ "market": {
+  "open": false,
+  "newYork": "2026-12-08 Tue 01:26",
+  "session": "09:30-16:00 ET"
+ },
+ "m": {
+  "block": "67604031",
+  "blockTime": "2026-12-08T06:26:21.000Z",
+  "feedDesc": "Coinbase NVDA",
+  "feed": 133.30303712,
+  "feedRaw": "13330303712",
+  "feedDecimals": 8,
+  "feedUpdatedAt": "2026-12-08T05:03:18.000Z",
+  "feedAgeMin": 83,
+  "tokenDecimals": 8,
+  "uiMultiplier": "1000537939576369481",
+  "newUIMultiplier": "1000537939576369481",
+  "effectiveAt": "0"
+ },
+ "aero": {
+  "ok": true,
+  "factoryApprovedByAerodromeRegistry": true,
+  "routerFactory": "0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef",
+  "poolFactory": "0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef",
+  "gauge": "0x30d1E5Af5CE39863E6F69a1F73ffb0e1AC9771A8",
+  "gaugeVoter": "0x16613524e02ad97eDfeF371bC883F2F5d6C480A5",
+  "token0": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "token1": "0xb20000000000000000000078ee7ce2fE4908108C",
+  "tickSpacing": 10
+ },
+ "pol": {
+  "scopes": {
+   "TRANSFER_SENDER_POLICY": {
+    "policyId": "5",
+    "policyExists": true,
+    "type": "BLOCKLIST",
+    "inverted": false
+   },
+   "TRANSFER_RECEIVER_POLICY": {
+    "policyId": "5",
+    "policyExists": true,
+    "type": "BLOCKLIST",
+    "inverted": false
+   },
+   "TRANSFER_EXECUTOR_POLICY": {
+    "policyId": "5",
+    "policyExists": true,
+    "type": "BLOCKLIST",
+    "inverted": false
+   },
+   "MINT_RECEIVER_POLICY": {
+    "policyId": "5",
+    "policyExists": true,
+    "type": "BLOCKLIST",
+    "inverted": false
+   }
+  },
+  "accounts": {
+   "p4Wallet": {
+    "address": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+    "TRANSFER_SENDER_POLICY": true,
+    "TRANSFER_RECEIVER_POLICY": true,
+    "TRANSFER_EXECUTOR_POLICY": true,
+    "MINT_RECEIVER_POLICY": true
+   },
+   "vaultPredicted": {
+    "address": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+    "TRANSFER_SENDER_POLICY": true,
+    "TRANSFER_RECEIVER_POLICY": true,
+    "TRANSFER_EXECUTOR_POLICY": true,
+    "MINT_RECEIVER_POLICY": true
+   },
+   "aerodromePool": {
+    "address": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
+    "TRANSFER_SENDER_POLICY": true,
+    "TRANSFER_RECEIVER_POLICY": true,
+    "TRANSFER_EXECUTOR_POLICY": true,
+    "MINT_RECEIVER_POLICY": true
+   },
+   "aerodromeRouter": {
+    "address": "0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F",
+    "TRANSFER_SENDER_POLICY": true,
+    "TRANSFER_RECEIVER_POLICY": true,
+    "TRANSFER_EXECUTOR_POLICY": true,
+    "MINT_RECEIVER_POLICY": true
+   }
+  }
+ },
+ "bal": {
+  "eth": "0",
+  "ethWei": "0",
+  "usdc": "0",
+  "usdcRaw": "0",
+  "nvdacRaw": "0",
+  "nvdac": "0",
+  "nvdacUI": "0",
+  "usdcAllowanceToRouter": "0"
+ },
+ "sim": {
+  "approveGas": "55437",
+  "swapGas": "206595",
+  "amountOut": "374365"
+ },
+ "q": {
+  "amountOutRaw": "374365",
+  "nvdacRaw": 0.00374365,
+  "nvdacUI": 0.0037456638574950756,
+  "pricePerRawToken": 133.55949407663644,
+  "pricePerShare": 133.48768576750413,
+  "feedPerRawToken": 133.30303712,
+  "deviationPct": 0.1924,
+  "feedOutRaw": "375085",
+  "minOutRaw": "367583"
+ },
+ "gas": {
+  "maxFeePerGasWei": "7000000",
+  "l2CostWei": "2384487000000",
+  "l1UpperBoundPerTxWei": "6171972718",
+  "totalWei": "2396830945436",
+  "totalEth": 0.000002396830945436
+ },
+ "nonce": 0,
+ "vaultPredicted": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+ "spot": {
+  "aerodromePool": 133.4861169472329,
+  "nonAerodromePool0xF668": 133.6112310521111
+ },
+ "blockers": [
+  "MARKET_CLOSED (2026-12-08 Tue 01:26 New York, session 09:30-16:00 ET)"
+ ],
+ "wallet": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+ "amountInUsdc": "0.5",
+ "simulatedWithFakeUsdcBalance": true,
+ "label": "TEST preflight for own-wallet swap, not traction"
+}

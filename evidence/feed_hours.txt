@@ -1,0 +1,30 @@
+== feed 0x04689a41629776563E6822F76f2e57D148d28513
+rounds 300 from 2026-11-27T18:35:16.000Z to 2026-12-07T17:34:55.000Z
+updates outside 14:30-21:00 UTC Mon-Fri: 162
+  off-hours update 2026-12-07T10:35:40.000Z Mon
+  off-hours update 2026-12-07T11:44:43.000Z Mon
+  off-hours update 2026-12-07T12:03:13.000Z Mon
+  off-hours update 2026-12-07T12:08:14.000Z Mon
+  off-hours update 2026-12-07T12:27:44.000Z Mon
+  off-hours update 2026-12-07T12:44:45.000Z Mon
+  off-hours update 2026-12-07T14:26:18.000Z Mon
+  off-hours update 2026-12-07T14:28:19.000Z Mon
+  gap 54.4h after 2026-11-27T18:35:16.000Z
+  gap 50.0h after 2026-12-04T23:01:48.000Z
+  gap 3.7h after 2026-12-01T23:03:22.000Z
+  gap 3.2h after 2026-12-02T04:00:02.000Z
+== feed 0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2
+rounds 300 from 2026-11-18T14:35:08.000Z to 2026-12-07T14:42:36.000Z
+updates outside 14:30-21:00 UTC Mon-Fri: 148
+  off-hours update 2026-12-07T01:34:09.000Z Mon
+  off-hours update 2026-12-07T02:20:11.000Z Mon
+  off-hours update 2026-12-07T05:51:18.000Z Mon
+  off-hours update 2026-12-07T07:13:21.000Z Mon
+  off-hours update 2026-12-07T09:02:54.000Z Mon
+  off-hours update 2026-12-07T09:24:55.000Z Mon
+  off-hours update 2026-12-07T10:02:26.000Z Mon
+  off-hours update 2026-12-07T11:45:00.000Z Mon
+  gap 55.0h after 2026-11-27T18:02:55.000Z
+  gap 51.3h after 2026-11-20T21:42:19.000Z
+  gap 49.9h after 2026-12-04T23:08:05.000Z
+  gap 25.3h after 2026-11-25T23:42:39.000Z

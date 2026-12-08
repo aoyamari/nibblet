@@ -1,0 +1,27 @@
+Eng review probes, 2026-12-08 (read-only; no transaction sent). Commands run from /root/stocksmaxxing.
+== tools (command -v + --version)
+forge: missing
+anvil: missing
+cast: missing
+docker: missing
+bun: 1.4.5
+node: v22.23.4
+== curl https://x402.org/facilitator/supported (networks listed)
+eip155:84532 exact v2 | eip155:84532 upto v2 | eip155:84532 batch-settlement v2 | solana devnet exact v2 | algorand exact v2 | aptos:2 exact v2 | stellar:testnet exact v2 | hedera:testnet exact v2 | xrpl:1 exact v2 | base-sepolia exact v1 | solana-devnet exact v1
+=> eip155:8453 (Base mainnet) NOT listed
+== lab/node_modules/@coinbase: No such file or directory (cdp-sdk not installed)
+== nav feeds (api.coinbase.com/v1/tokenized-stocks/nav-feeds) + Aerodrome CL pools vs USDC on approved factories
+NVDAc feed 0x04689a41629776563E6822F76f2e57D148d28513 | factory 0xf8f2 ts10 pool 0x853F5f usdc=18024 tok=1755.21
+AAPLc feed 0x787f13dEa48Db0897CbCDD985de77809D837F988 | factory 0xf8f2 ts10 pool 0xA3b1E3 usdc=45255 tok=28.94
+GOOGLc feed 0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2 | factory 0xf8f2 ts10 pool 0xB1987C usdc=12321 tok=245.87
+TSLAc feed 0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4 | factory 0xf8f2 ts10 pool 0x469337 usdc=18705 tok=27.04
+AVGOc feed NONE | factory 0xf8f2 ts10 pool 0xBd4Dec usdc=6 tok=2.72 (dust)
+== eth_simulateV1 on https://base-rpc.publicnode.com: deploy VaultProbe initcode, then call owner() on the CREATE address, with blockOverrides.time = now + 3 days
+deploy status 0x1 gas 186151 | owner() status 0x1 returns 0x...bEEF (the simulated deployer) | unknown selector status 0x0 | block time override applied
+== B20 token code (evidence/onchain_read1.txt line 2): NVDAc "code":"0xef" (1 byte; executed by Base's node, not ordinary EVM bytecode)
+== curl "https://api.etherscan.io/v2/api?chainid=8453&module=proxy&action=eth_blockNumber" (no key)
+{"status":"0","message":"NOTOK","result":"Free API access is not supported for this chain. Please upgrade your api plan for full chain coverage. https://etherscan.io/apis"}
+== curl https://sourcify.dev/server/health -> HTTP 200; /server/chains -> {"chainId":8453,"name":"Base Mainnet","supported":true}
+NVDAc feed rounds read 600 from 2026-11-23T14:45:56.000Z to 2026-12-08T06:34:51.000Z
+gaps with both updates inside 14:30-21:00 UTC Mon-Fri: 292 | max 137.6 min after 2026-11-30T17:49:18.000Z | p95 47.5 min
+feed age at 14:30 UTC open: 2026-11-24 age 2m | 2026-11-25 age 1m | 2026-11-26 age 852m | 2026-11-27 age 10m | 2026-11-30 age 82m | 2026-12-01 age 7m | 2026-12-02 age 2m | 2026-12-03 age 2m | 2026-12-04 age 3m | 2026-12-07 age 2m | 2026-12-08 age 475m
