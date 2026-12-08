@@ -1,0 +1,292 @@
+{
+ "at": "2026-12-08T11:30:26.385Z",
+ "rpc": "https://base-rpc.publicnode.com",
+ "passed": 43,
+ "failed": 0,
+ "info": {
+  "baseBlock": "67695221",
+  "liveQuote": {
+   "block": "67695221",
+   "amountOut": "374328",
+   "feedAnswer": "13308655403",
+   "feedExpected": "375695",
+   "deviationBps": -36
+  },
+  "calibratedAnswer": "13357269560",
+  "faultInjection": {
+   "requestsPerGoRun": 10,
+   "outcomes": [
+    "1:NO_GO/unavailable",
+    "2:NO_GO/unavailable",
+    "3:NO_GO/unavailable",
+    "4:NO_GO/unavailable",
+    "5:NO_GO/unavailable",
+    "6:NO_GO/unavailable",
+    "7:NO_GO/unavailable",
+    "8:NO_GO/unavailable",
+    "9:NO_GO/unavailable",
+    "10:NO_GO/unavailable"
+   ]
+  }
+ },
+ "results": [
+  {
+   "group": "A pure",
+   "case": "market: Tue 09:29 ET closed, 09:30 open, 15:59 open, 16:00 closed",
+   "pass": true,
+   "detail": "got [false,true,true,false]"
+  },
+  {
+   "group": "A pure",
+   "case": "market: Saturday closed, Christmas closed, 24 Dec closes 13:00 ET",
+   "pass": true,
+   "detail": "got [false,false,true,false]"
+  },
+  {
+   "group": "A pure",
+   "case": "feed: age == MAX_FEED_AGE ok, +1s stale (vault: block.timestamp - updatedAt > MAX_FEED_AGE)",
+   "pass": true,
+   "detail": "got [true,false]"
+  },
+  {
+   "group": "A pure",
+   "case": "feed: updatedAt == now ok, now+1 stale, answer 0 and -1 stale (audit #7)",
+   "pass": true,
+   "detail": "got [true,false,false,false]"
+  },
+  {
+   "group": "A pure",
+   "case": "expectedOut: $0.50 at $100/raw token (8+8 dec) = 500000 raw, the vault suite S5 basis (minOut 490000 = 98%)",
+   "pass": true,
+   "detail": "got \"500000\""
+  },
+  {
+   "group": "A pure",
+   "case": "deviation: 490000 ok, 489999 not, 510000 ok, 510001 not (vault buy bounds, inclusive)",
+   "pass": true,
+   "detail": "got [true,false,true,false]"
+  },
+  {
+   "group": "A pure",
+   "case": "lib vaultAbi (14 functions) matches the compiled Vault",
+   "pass": true,
+   "detail": "all present"
+  },
+  {
+   "group": "A pure",
+   "case": "loadAccount: right key for the configured address",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "A pure",
+   "case": "loadAccount: the returned account does not expose the key (inspect + JSON)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "A pure",
+   "case": "loadAccount: wrong address throws, message has no key material",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "A pure",
+   "case": "loadAccount: invalid key value throws, message has no key material",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "A pure",
+   "case": "loadAccount: missing variable throws, message has no key material",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "A pure",
+   "case": "loadAccount: missing file throws, message has no key material",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "B live",
+   "case": "routeCheck NVDAc: pool from the Aerodrome factory, router on it, registry-approved, gauge -> Voter",
+   "pass": true,
+   "detail": "no problems"
+  },
+  {
+   "group": "B live",
+   "case": "routeCheck NVDAc with the AAPLc pool -> not ok",
+   "pass": true,
+   "detail": "clFactory.getPool() 0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9 != pool; pool tokens are not USDC + token"
+  },
+  {
+   "group": "B live",
+   "case": "policyCheck NVDAc: B20, 3 transfer scopes exist, pool may send + execute, a fresh address may receive",
+   "pass": true,
+   "detail": "BLOCKLIST/BLOCKLIST/BLOCKLIST"
+  },
+  {
+   "group": "B live",
+   "case": "policyCheck USDC: not a B20 -> no transfer policy",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "B live",
+   "case": "quote $0.50 NVDAc through the real pool (USDC override proven in-block) within ±5% of the real feed (units sanity)",
+   "pass": true,
+   "detail": "out 374328 raw vs feed 375695 (-36 bps), gas 268780"
+  },
+  {
+   "group": "B live",
+   "case": "preflight with a non-vault address -> NO_GO + unavailable (getters revert)",
+   "pass": true,
+   "detail": "usdc on 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 reverted"
+  },
+  {
+   "group": "B live",
+   "case": "RPC down -> NO_GO + unavailable, never GO",
+   "pass": true,
+   "detail": "RPC: HTTP request failed."
+  },
+  {
+   "group": "B live",
+   "case": "RPC serving another chain -> NO_GO + unavailable",
+   "pass": true,
+   "detail": "RPC serves chain 8453, not 84532"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "fresh feed, market open, real route -> GO with no reasons",
+   "pass": true,
+   "detail": "GO []"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "limits come from the vault getters",
+   "pass": true,
+   "detail": "got {\"maxFeedAge\":\"14400\",\"deviationBps\":\"200\",\"minBuy\":\"500000\",\"capBps\":\"4000\"}"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "every check ran and passed",
+   "pass": true,
+   "detail": "got {\"market\":true,\"feed\":true,\"blackout\":true,\"route\":true,\"policy\":true,\"quote\":true}"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "vault.check of an unfunded vault = ExceedsBudget (reported, not a market reason)",
+   "pass": true,
+   "detail": "got \"ExceedsBudget\""
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "source: pinned base block, and the vault-clock timestamp of the read block (not before the prelude)",
+   "pass": true,
+   "detail": "block 67695221, time 1796729479 >= 1796729479"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "quote deviation vs the calibrated feed ~0",
+   "pass": true,
+   "detail": "0 bps"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "Saturday -> NO_GO, reasons exactly [MARKET_CLOSED]",
+   "pass": true,
+   "detail": "got [\"NO_GO\",[\"MARKET_CLOSED\"]]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "feed 5h old -> FEED_STALE only, and vault.check says StalePrice in the same block",
+   "pass": true,
+   "detail": "got [\"NO_GO\",[\"FEED_STALE\"],\"StalePrice\",false]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "feed updatedAt 1h in the future -> FEED_STALE only, and vault.check says StalePrice in the same block",
+   "pass": true,
+   "detail": "got [\"NO_GO\",[\"FEED_STALE\"],\"StalePrice\",false]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "feed answer 0 -> FEED_STALE only, and vault.check says StalePrice in the same block",
+   "pass": true,
+   "detail": "got [\"NO_GO\",[\"FEED_STALE\"],\"StalePrice\",false]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "feed -3% -> DEVIATION only (vault.check cannot see it: R8)",
+   "pass": true,
+   "detail": "got [\"NO_GO\",[\"DEVIATION\"],\"ExceedsBudget\"]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "feed +1.5% -> GO (inside ±2%)",
+   "pass": true,
+   "detail": "GO 150 bps"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "owner blackout -> BLACKOUT, vault.check Blackout",
+   "pass": true,
+   "detail": "got [\"NO_GO\",[\"BLACKOUT\"],\"Blackout\"]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "token not on the allowlist -> NOT_ALLOWED",
+   "pass": true,
+   "detail": "got [\"NO_GO\",[\"NOT_ALLOWED\"]]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "usdIn 0 or a symbol instead of an address -> BAD_INPUT",
+   "pass": true,
+   "detail": "got [[\"BAD_INPUT\"],[\"BAD_INPUT\"]]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "vault on a MockRouter route (not Aerodrome) -> NO_GO ROUTE, swap itself fine, MockToken has no B20 policy",
+   "pass": true,
+   "detail": "ROUTE | pool tokens are not USDC + token; pool tickSpacing unreadable != 10; clFactory is not the Aerodrome CL factory; clFactory not approved by the Aerodrome FactoryRegistry; pool gauge does not report the Aerodrome Voter"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "funded vault ($10 allocated) -> vault.check OK and GO",
+   "pass": true,
+   "detail": "got [\"OK\",\"GO\"]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "quote amountOut == tokens the vault buy() receives at the same block position",
+   "pass": true,
+   "detail": "got \"374328\""
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION (GO on the real vault above)",
+   "pass": true,
+   "detail": "got [[\"DEVIATION\"],\"100\"]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + vault StalePrice (fresh on the real vault)",
+   "pass": true,
+   "detail": "got [[\"FEED_STALE\"],\"StalePrice\",\"3600\"]"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "vaultParams cached: second read makes 0 RPC calls and returns the same frozen object",
+   "pass": true,
+   "detail": "0 calls"
+  },
+  {
+   "group": "C vault in simulation",
+   "case": "fault injection: the GO run makes 10 requests; failing any one of them -> NO_GO + unavailable",
+   "pass": true,
+   "detail": "1:NO_GO/unavailable 2:NO_GO/unavailable 3:NO_GO/unavailable 4:NO_GO/unavailable 5:NO_GO/unavailable 6:NO_GO/unavailable 7:NO_GO/unavailable 8:NO_GO/unavailable 9:NO_GO/unavailable 10:NO_GO/unavailable"
+  }
+ ]
+}

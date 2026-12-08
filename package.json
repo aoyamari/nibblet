@@ -4,6 +4,7 @@
   "description": "B-lite: x402 preflight + vault on Base",
   "scripts": {
     "test:sim": "node test/vault.sim.mjs",
+    "test:chain": "node test/chain.sim.mjs",
     "deploy:check": "node deploy.mjs check config/vault.base.json",
     "rehearse:sepolia": "node test/sepolia-mocks.mjs && node deploy.mjs check config/vault.base-sepolia.json",
     "test:mutants": "node test/mutants.mjs"
