@@ -1,10 +1,10 @@
 {
- "at": "2026-12-08T13:25:26.539Z",
- "rpc": "https://base-rpc.publicnode.com",
- "passed": 47,
+ "at": "2026-12-08T18:13:32.693Z",
+ "rpc": "default public Base RPC (URL not recorded)",
+ "passed": 77,
  "failed": 0,
  "info": {
-  "baseBlock": "67729683",
+  "baseBlock": "67815889",
   "fixtureBlock": "67700000",
   "times": {
    "open": "1796832000",
@@ -14,7 +14,7 @@
    "x402Version": 2,
    "error": "Payment required",
    "resource": {
-    "url": "http://127.0.0.1:33715/preflight?token=NVDAc&usd=0.5",
+    "url": "http://127.0.0.1:39323/preflight?token=NVDAc&usd=0.5",
     "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault's own buy() simulates successfully from its agent at the same block (budget, cap, minimum, deviation are the vault's).",
     "mimeType": "application/json"
    },
@@ -24,7 +24,7 @@
      "network": "eip155:8453",
      "amount": "10000",
      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-     "payTo": "0xb9FEa33b8402483Dc9EBAA3B247db825D309e271",
+     "payTo": "0x32c4590ADadBEc8418a0C60Dd96d8398Aa6239a3",
      "maxTimeoutSeconds": 120,
      "extra": {
       "name": "USD Coin",
@@ -92,7 +92,7 @@
            "usd": {
             "type": "string",
             "pattern": "^\\d{1,7}(\\.\\d{1,6})?$",
-            "description": "USDC amount to buy, at most 6 decimals"
+            "description": "USDC amount to buy, at least 0.5, at most 6 decimals"
            }
           },
           "required": [
@@ -130,24 +130,24 @@
    }
   },
   "facilitator": {
-   "verify": 13,
-   "settle": 5,
-   "settled": 5,
+   "verify": 28,
+   "settle": 18,
+   "settled": 13,
    "failedSettle": 0
   }
  },
  "results": [
   {
    "group": "A free",
-   "case": "no payment -> 402",
+   "case": "no payment -> 402 with Cache-Control no-store",
    "pass": true,
-   "detail": "402"
+   "detail": "402 no-store"
   },
   {
    "group": "A free",
-   "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01)",
+   "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01), maxTimeoutSeconds 120 (T7)",
    "pass": true,
-   "detail": "exact eip155:8453 payTo 0xb9FEa33b8402483Dc9EBAA3B247db825D309e271 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000"
+   "detail": "exact eip155:8453 payTo 0x32c4590ADadBEc8418a0C60Dd96d8398Aa6239a3 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 120"
   },
   {
    "group": "A free",
@@ -165,13 +165,13 @@
    "group": "A free",
    "case": "behind the loopback proxy (Caddy): the 402 resource URL takes the forwarded https scheme; direct stays http (T7)",
    "pass": true,
-   "detail": "https://127.0.0.1:33715/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:33715/preflight?token=NVDAc&usd=0.5"
+   "detail": "https://127.0.0.1:39323/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:39323/preflight?token=NVDAc&usd=0.5"
   },
   {
    "group": "A free",
-   "case": "/health is free and shows payTo + asset",
+   "case": "/health is free: payTo, asset, minUsd from the vault, market state (open + New York time), no-store (Hermes #12)",
    "pass": true,
-   "detail": ""
+   "detail": "minUsd 0.5 market {\"open\":true,\"why\":\"OPEN\",\"newYork\":\"2026-12-08 Tue 13:12\",\"note\":\"free hint from the server clock; the paid verdict uses the block time and is charged when the market is closed too (NO_GO MARKET_CLOSED)\"}"
   },
   {
    "group": "A free",
@@ -181,15 +181,45 @@
   },
   {
    "group": "A free",
+   "case": "usd under the vault minimum ($0.49 < $0.50) -> 400 BELOW_MINIMUM for free, before payment (Hermes #12)",
+   "pass": true,
+   "detail": "400 {\"error\":\"BELOW_MINIMUM\",\"minUsd\":\"0.5\"}"
+  },
+  {
+   "group": "A free",
    "case": "parseUsd: 0.5, 1000000, 6 decimals ok; 7 decimals, 0, negative, exponent rejected",
    "pass": true,
    "detail": ""
   },
   {
-   "group": "B paid",
-   "case": "valid payment -> 200 GO, settled once",
+   "group": "A free",
+   "case": "HEAD /preflight (even with a valid payment) and POST -> 405 Allow GET; nothing verified or settled (HEAD would pay for no body)",
    "pass": true,
-   "detail": "200 GO [] settled 1"
+   "detail": "405 405"
+  },
+  {
+   "group": "A free",
+   "case": "GET with a body (Content-Length or chunked) -> 413, nothing verified (Hermes #15)",
+   "pass": true,
+   "detail": "413 413 {\"error\":\"BODY_NOT_ALLOWED\"}"
+  },
+  {
+   "group": "A free",
+   "case": "a valid payment sent as v1 X-PAYMENT -> standard 402 \"Payment required\", never verified (v2 PAYMENT-SIGNATURE only; Hermes #10)",
+   "pass": true,
+   "detail": "402 Payment required"
+  },
+  {
+   "group": "A free",
+   "case": "request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7)",
+   "pass": true,
+   "detail": "[{\"at\":\"2026-12-08T18:12:34.737Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":400,\"ms\":0,\"token\":null,\"usd\":null,\"code\":\"BAD_INPUT\"},{\"at\":\"2026-12-08T18:12:34.741Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"other\",\"status\":404,\"ms\":3,\"token\":null,\"usd\":null}]"
+  },
+  {
+   "group": "B paid",
+   "case": "valid payment -> 200 GO, settled once, Cache-Control no-store (Hermes #14)",
+   "pass": true,
+   "detail": "200 GO [] settled 1 cache \"no-store, private\""
   },
   {
    "group": "B paid",
@@ -217,67 +247,79 @@
   },
   {
    "group": "B paid",
-   "case": "replay of the same payment -> 402 from the server guard, facilitator not even asked",
+   "case": "retry of the settled payment -> the same 200 body and PAYMENT-RESPONSE from the cache; no verify, no settle (Hermes #2)",
    "pass": true,
-   "detail": "402 payment already used: one authorization buys one answer"
+   "detail": "200 same body true same receipt true"
   },
   {
    "group": "B paid",
-   "case": "replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used)",
+   "case": "the same authorization for another request (usd 0.6) -> standard 402 (PAYMENT-REQUIRED, no-store) authorization_already_used, facilitator not asked (Hermes #4)",
+   "pass": true,
+   "detail": "402 authorization_already_used cache \"no-store\""
+  },
+  {
+   "group": "B paid",
+   "case": "replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used), not settled",
    "pass": true,
    "detail": "402 invalid_exact_evm_nonce_already_used"
   },
   {
    "group": "B paid",
-   "case": "same payment twice concurrently -> exactly one 200, one 402, one settlement",
+   "case": "same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After; verify === v+1, one settlement (T2, Hermes #4)",
    "pass": true,
-   "detail": "200 GO / 402 payment already used: one authorization buys one answer"
+   "detail": "200 GO / 409 PAYMENT_IN_FLIGHT verify +1"
   },
   {
    "group": "B paid",
-   "case": "amount changed after signing -> 402, nothing settled",
+   "case": "nonce too long, too short, upper case or not hex -> standard 402 invalid_nonce with accepts; never verified; no hold left (Hermes #1)",
    "pass": true,
-   "detail": "402 invalid_exact_evm_signature"
+   "detail": "66 hex digits: 402 invalid_nonce / 63 hex digits: 402 invalid_nonce / upper case: 402 invalid_nonce / not hex: 402 invalid_nonce"
   },
   {
    "group": "B paid",
-   "case": "recipient changed after signing -> 402, nothing settled",
+   "case": "amount changed after signing -> 402; settle never called, nothing settled or failed (T3)",
    "pass": true,
-   "detail": "402 invalid_exact_evm_signature"
+   "detail": "402 invalid_exact_evm_signature settle +0 failedSettle +0"
   },
   {
    "group": "B paid",
-   "case": "signature byte flipped -> 402, nothing settled",
+   "case": "recipient changed after signing -> 402; settle never called, nothing settled or failed (T3)",
    "pass": true,
-   "detail": "402 invalid_exact_evm_signature"
+   "detail": "402 invalid_exact_evm_signature settle +0 failedSettle +0"
   },
   {
    "group": "B paid",
-   "case": "correctly signed for 1 unit instead of 10000 -> 402, nothing settled",
+   "case": "signature byte flipped -> 402; settle never called, nothing settled or failed (T3)",
    "pass": true,
-   "detail": "402 invalid_exact_evm_payload_authorization_value_mismatch"
+   "detail": "402 invalid_exact_evm_signature settle +0 failedSettle +0"
   },
   {
    "group": "B paid",
-   "case": "correctly signed to another payTo -> 402, nothing settled",
+   "case": "correctly signed for 1 unit instead of 10000 -> 402; settle never called, nothing settled or failed (T3)",
    "pass": true,
-   "detail": "402 No matching payment requirements"
+   "detail": "402 invalid_exact_evm_payload_authorization_value_mismatch settle +0 failedSettle +0"
   },
   {
    "group": "B paid",
-   "case": "correctly signed, expires in 3 seconds -> 402, nothing settled",
+   "case": "correctly signed to another payTo -> 402; settle never called, nothing settled or failed (T3)",
    "pass": true,
-   "detail": "402 invalid_exact_evm_payload_authorization_valid_before"
+   "detail": "402 No matching payment requirements settle +0 failedSettle +0"
   },
   {
    "group": "B paid",
-   "case": "permit2 instead of eip3009 in accepted -> 402, nothing settled",
+   "case": "correctly signed, expires in 3 seconds -> 402; settle never called, nothing settled or failed (T3)",
    "pass": true,
-   "detail": "402 No matching payment requirements"
+   "detail": "402 invalid_exact_evm_payload_authorization_valid_before settle +0 failedSettle +0"
   },
   {
    "group": "B paid",
-   "case": "buyer without USDC -> 402, nothing settled",
+   "case": "permit2 instead of eip3009 in accepted -> 402; settle never called, nothing settled or failed (T3)",
+   "pass": true,
+   "detail": "402 No matching payment requirements settle +0 failedSettle +0"
+  },
+  {
+   "group": "B paid",
+   "case": "buyer without USDC -> 402, settle never called",
    "pass": true,
    "detail": "402 invalid_exact_evm_insufficient_balance"
   },
@@ -289,15 +331,15 @@
   },
   {
    "group": "B paid",
-   "case": "RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, settle never called (not charged)",
+   "case": "RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, no-store, settle never called (not charged)",
    "pass": true,
    "detail": "503 NO_GO DATA_UNAVAILABLE"
   },
   {
    "group": "B paid",
-   "case": "RPC URL with a key: 503 body has only the code; the log has the redacted detail (host kept, key gone) (Hermes #15, #16)",
+   "case": "RPC URL with a key: the 503 body has only the code; the JSON log has the detail with the whole URL cut, host too (Hermes #15, #16, server #6)",
    "pass": true,
-   "detail": "preflight unavailable DATA_UNAVAILABLE: RPC: HTTP request failed. URL: http://127.0.0.1:9 Request body: {\"method\":\"eth_c"
+   "detail": "RPC: HTTP request failed.??URL: [url]?Request body: {\"method\":\"eth_chainId\"}??Details: fetch failed?Version: viem@2.58.1"
   },
   {
    "group": "B paid",
@@ -325,99 +367,237 @@
   },
   {
    "group": "B paid",
+   "case": "exactly 5 settlements so far: A, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7)",
+   "pass": true,
+   "detail": "settled 5"
+  },
+  {
+   "group": "B paid",
    "case": "vault balance after all settlements = 5 x price",
    "pass": true,
    "detail": ""
   },
   {
    "group": "B paid",
-   "case": "request log: one line per request, no payment header content",
+   "case": "request log: one JSON line per request, no payment header content; no hold left behind",
    "pass": true,
-   "detail": "42 lines, e.g. 2026-12-08T13:25:13.790Z GET /preflight token=NVDAc usd=0.5 -> 200 GO 533ms"
+   "detail": "59 request lines, e.g. {\"at\":\"2026-12-08T18:12:35.262Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":200,\"ms\":511,\"token\":\"NVDAc\",\"usd\":\"0.5\",\"verdict\":\"GO\"}"
   },
   {
-   "group": "C process",
+   "group": "C faults",
+   "case": "handler throws -> 500 INTERNAL_ERROR, no-store, settle never called, hold released, log redacted (T8)",
+   "pass": true,
+   "detail": "500 {\"error\":\"INTERNAL_ERROR\"} log boom near [url]"
+  },
+  {
+   "group": "C faults",
+   "case": "buyer aborts mid-read -> hold released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5)",
+   "pass": true,
+   "detail": "held true AbortError released true client_closed true settle +0"
+  },
+  {
+   "group": "C faults",
+   "case": "the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing)",
+   "pass": true,
+   "detail": "200 GO"
+  },
+  {
+   "group": "C faults",
+   "case": "settle answer lost after settling -> chain says paid -> 200 + PAYMENT-RESPONSE with the real tx; settle_unknown logged (Hermes #9)",
+   "pass": true,
+   "detail": "200 tx 0x7f603edd28 log error/paid"
+  },
+  {
+   "group": "C faults",
+   "case": "retry with that authorization -> same body + receipt from the cache; verify and settle not called again (Hermes #2)",
+   "pass": true,
+   "detail": "200 verify +1 settle +1"
+  },
+  {
+   "group": "C faults",
+   "case": "settle times out after settling -> chain says paid -> 200 + receipt; settle_unknown cause timeout (Hermes #9)",
+   "pass": true,
+   "detail": "200 log timeout/paid"
+  },
+  {
+   "group": "C faults",
+   "case": "settle slower than our timeout, nothing on chain yet -> 502 SETTLEMENT_PENDING (\"retry the same payment\"), then it lands (settledLate)",
+   "pass": true,
+   "detail": "502 SETTLEMENT_PENDING: retry with the same payment, do not pay again landed true"
+  },
+  {
+   "group": "C faults",
+   "case": "retry after it landed -> 200 with the late receipt, from the cache: no new verify or settle (Hermes #2, #9)",
+   "pass": true,
+   "detail": "200 verify +1 settle +1"
+  },
+  {
+   "group": "C faults",
+   "case": "settle fails with nothing on chain -> 402 settle_failed (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13)",
+   "pass": true,
+   "detail": "402 undefined failedSettle 1"
+  },
+  {
+   "group": "C faults",
+   "case": "the same authorization after the failed settle -> 200, settled once (nonce still unused)",
+   "pass": true,
+   "detail": "200"
+  },
+  {
+   "group": "C faults",
+   "case": "settle answer lost + chain unreadable -> 502 SETTLEMENT_UNKNOWN; retry while unknown -> 503 + Retry-After; chain back -> 200 + receipt; settled once (Hermes #9)",
+   "pass": true,
+   "detail": "502 / 503 / 200 settled +1 logs unknown,unknown,paid"
+  },
+  {
+   "group": "C faults",
+   "case": "payer with 2 failed settles (from 2 IPs) -> 429 SETTLE_FAILURES + Retry-After from a third IP, not verified (Hermes #13)",
+   "pass": true,
+   "detail": "402 402 429 SETTLE_FAILURES"
+  },
+  {
+   "group": "C faults",
+   "case": "IP with 2 failed settles (2 payers) -> 429 SETTLE_FAILURES for its next paid request, not verified (Hermes #13)",
+   "pass": true,
+   "detail": "402 402 429"
+  },
+  {
+   "group": "C faults",
+   "case": "60 unpaid requests a minute per IP, the next -> 429 RATE_LIMITED + Retry-After (1..60 s); another IP unaffected (Hermes #3)",
+   "pass": true,
+   "detail": "60 x 200, then 429 Retry-After 60, other IP 200"
+  },
+  {
+   "group": "C faults",
+   "case": "10 requests with a payment a minute per IP, the next -> 429 RATE_LIMITED before the payment is looked at (Hermes #3)",
+   "pass": true,
+   "detail": "402,402,402,402,402,402,402,402,402,402 then 429"
+  },
+  {
+   "group": "C faults",
+   "case": "verifyInFlight 1: a second paid request while one is in flight -> 429 BUSY + Retry-After, not verified; the first -> 200 (Hermes #3)",
+   "pass": true,
+   "detail": "429 BUSY / 200"
+  },
+  {
+   "group": "C faults",
+   "case": "maxHeld 1: another payer while one authorization is held -> 429 HOLDS_FULL + Retry-After; the held one -> 200; none left after (Hermes #1)",
+   "pass": true,
+   "detail": "429 HOLDS_FULL / 200"
+  },
+  {
+   "group": "C faults",
+   "case": "holdUntil = min(validBefore, now + maxTimeoutSeconds + 30); a far or unreadable validBefore is capped (Hermes #1)",
+   "pass": true,
+   "detail": "150 40"
+  },
+  {
+   "group": "C faults",
+   "case": "serve(): requestTimeout 10000, headersTimeout 10000, keepAliveTimeout 5000, maxConnections 256 (Hermes #15)",
+   "pass": true,
+   "detail": "10000 10000 5000 256"
+  },
+  {
+   "group": "D process",
    "case": "port 4199 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-ZTq6nd/cfg-a03f2970ac473.json: port 4199 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-PExSa2/cfg-164d49fa4afe.json: port 4199 is reserved for another service (never 4199 or 20128)"
   },
   {
-   "group": "C process",
+   "group": "D process",
    "case": "port 20128 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-ZTq6nd/cfg-08f9cf13bc555.json: port 20128 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-PExSa2/cfg-5aac6efc2b2ff.json: port 20128 is reserved for another service (never 4199 or 20128)"
   },
   {
-   "group": "C process",
-   "case": "port already in use -> exit 1 before any chain read",
+   "group": "D process",
+   "case": "port already in use -> start exits 1 before any chain read; `check` says FAIL port (T1)",
    "pass": true,
-   "detail": "server not started: port 41269 on 127.0.0.1 is already in use"
+   "detail": "server not started: port 42801 on [url] is already in use | PASS config | /tmp/server-test-PExSa2/cfg-5d020ac7718e5.json: port 42801 (not 4199/20128), price 0.01 USDC, maxTimeoutSeconds 120"
   },
   {
-   "group": "C process",
+   "group": "D process",
    "case": "no deploy record -> refuses to start (payTo only from deployments/)",
    "pass": true,
-   "detail": "server not started: /tmp/server-test-ZTq6nd/missing.json nggak ada: vault belum dideploy di base"
+   "detail": "server not started: /tmp/server-test-PExSa2/missing.json nggak ada: vault belum dideploy di base"
   },
   {
-   "group": "C process",
-   "case": "`server.mjs check`: config, port, RPC, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
+   "group": "D process",
+   "case": "`server.mjs check`: config, port, RPC chainId, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
    "pass": true,
-   "detail": "PASS config; PASS port 41231 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
+   "detail": "PASS config; PASS port 42407 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
   },
   {
-   "group": "C process",
+   "group": "D process",
+   "case": "`check` with a config chainId the RPC does not serve -> FAIL RPC chainId, exit 1 (T1)",
+   "pass": true,
+   "detail": "FAIL RPC chainId | 8453 (config 84532)"
+  },
+  {
+   "group": "D process",
+   "case": "`check` with a facilitator that lists nothing -> FAIL facilitator, exit 1 (T1)",
+   "pass": true,
+   "detail": "FAIL facilitator (url) /supported lists x402 v2 exact on eip155:8453 | none"
+  },
+  {
+   "group": "D process",
+   "case": "maxTimeoutSeconds: \"120\", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8)",
+   "pass": true,
+   "detail": "\"120\":refused 0:refused 601:refused 1.5:refused 120:120 absent:120 | app refused true | FAIL config | config /tmp/server-test-PExSa2/cfg-4cc8ff4c34881.json: maxTimeoutSeconds \"120\" must be an integer from 1 to 600"
+  },
+  {
+   "group": "D process",
    "case": "CDP auth headers built in-process from the env file: JWT for POST .../x402/verify, signed with the key id",
    "pass": true,
    "detail": "cdp POST api.cdp.coinbase.com/platform/v2/x402/verify"
   },
   {
-   "group": "C process",
-   "case": "the facilitator client object does not expose the secret (inspect)",
+   "group": "D process",
+   "case": "on the wire to CDP: one GET .../x402/supported carrying only a Bearer JWT that verifies with the public key; the secret is nowhere in URL, headers or body (T4)",
    "pass": true,
-   "detail": ""
+   "detail": "1 request(s) to https://api.cdp.coinbase.com/platform/v2/x402/supported, signature valid, secret on wire false"
   },
   {
-   "group": "C process",
+   "group": "D process",
    "case": "CDP credentials from the environment (systemd EnvironmentFile) are used without touching the env file (T7)",
    "pass": true,
    "detail": "env-key-id"
   },
   {
-   "group": "C process",
+   "group": "D process",
    "case": "missing CDP secret -> refuses, message names the variable only",
    "pass": true,
-   "detail": "NOPE nggak ada di /tmp/server-test-ZTq6nd/.env.cdp-test"
+   "detail": "NOPE nggak ada di /tmp/server-test-PExSa2/.env.cdp-test"
   },
   {
-   "group": "C process",
-   "case": "no log line or process output contains the secret",
+   "group": "D process",
+   "case": "IPv4: a child importing server.mjs with no NODE_OPTIONS gets ipv4first + no IPv6 fallback (a bare child does not); npm scripts and the systemd unit pass NODE_OPTIONS (T5)",
    "pass": true,
-   "detail": ""
+   "detail": "child {\"order\":\"ipv4first\",\"auto\":false} bare {\"order\":\"verbatim\",\"auto\":true} scripts start server:check test:server unit ok installed same as the repo copy"
   },
   {
-   "group": "C process",
-   "case": "IPv4 forced for CDP: server.mjs sets ipv4first with no IPv6 fallback; start, server:check, test:server pass NODE_OPTIONS",
+   "group": "D process",
+   "case": "`check` with a keyed RPC URL: RPC FAIL shows [url], neither host nor key",
    "pass": true,
-   "detail": "order ipv4first, autoSelectFamily false, scripts start server:check test:server"
+   "detail": "FAIL RPC | HTTP request failed. URL: [url] Request body: {\"method\":\"eth_chainId\"} Details: fetch failed Version: viem@2."
   },
   {
-   "group": "C process",
-   "case": "`check` with a keyed RPC URL: RPC FAIL names the host only, never the key",
-   "pass": true,
-   "detail": "FAIL RPC | HTTP request failed. URL: http://127.0.0.1:9 Request body: {\"method\":\"eth_chainId\"} Details: fetch failed Ver"
-  },
-  {
-   "group": "C process",
-   "case": "start with a keyed RPC URL fails at the vault read; the message has no key",
+   "group": "D process",
+   "case": "start with a keyed RPC URL fails at the vault read; the message has neither host nor key",
    "pass": true,
    "detail": "Version: viem@2.58.10"
   },
   {
-   "group": "D leaks",
-   "case": "the fake RPC path key appears in no log line, response, process output or result (Hermes #15)",
+   "group": "D process",
+   "case": "no log line or process output contains the CDP secret",
    "pass": true,
-   "detail": "64 texts checked"
+   "detail": ""
+  },
+  {
+   "group": "E leaks",
+   "case": "no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key or the CDP secret",
+   "pass": true,
+   "detail": "336 texts checked"
   }
  ]
 }

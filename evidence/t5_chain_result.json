@@ -1,6 +1,6 @@
 {
- "at": "2026-12-08T13:24:33.558Z",
- "rpc": "https://base-rpc.publicnode.com",
+ "at": "2026-12-08T17:51:35.953Z",
+ "rpc": "default public Base RPC (URL not recorded)",
  "passed": 87,
  "failed": 0,
  "info": {
@@ -11,11 +11,11 @@
    "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "67729389",
-   "amountOut": "376625",
-   "feedAnswer": "13284642492",
-   "feedExpected": "376374",
-   "deviationBps": 6
+   "block": "67809489",
+   "amountOut": "381688",
+   "feedAnswer": "13087986760",
+   "feedExpected": "382029",
+   "deviationBps": -8
   },
   "times": {
    "open": "1796832000",
@@ -146,9 +146,9 @@
   },
   {
    "group": "A pure",
-   "case": "redact: path, query, user:pass and fragments cut to scheme://host:port (Hermes #15)",
+   "case": "redact: whole URLs incl. host, scheme-less host/path and IP:port, registered RPC hosts anywhere; file names kept (Hermes #15, server #6)",
    "pass": true,
-   "detail": "got [\"HTTP request failed.\\nURL: http://127.0.0.1:9\\nVersion: viem\",\"wss://rpc.example.org:8546\",\"no url here\"]"
+   "detail": "got [\"HTTP request failed.\\nURL: [url]\\nVersion: viem@2.21.0\",\"[url]\",\"no url here\",\"fetch [url] failed\",\"at [url]\",\"getaddrinfo ENOTFOUND [rpc-host], [rpc-host]\",\"server.mjs:301 lib/chain.mjs deployments/base.json 0.5 USDC\"]"
   },
   {
    "group": "A pure",
@@ -274,13 +274,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 67729389, head 67729392..67729392"
+   "detail": "pinned 67809489, head 67809492..67809492"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 376625 vs feed 376374 (6 bps)"
+   "detail": "out 381688 vs feed 382029 (-8 bps)"
   },
   {
    "group": "C live smoke",
@@ -316,7 +316,7 @@
    "group": "C live smoke",
    "case": "RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not",
    "pass": true,
-   "detail": "raw has key: true, result has key: false, internal \"RPC: HTTP request failed.\n\nURL: http://127.0.0.1:9...\""
+   "detail": "raw has key: true, result has key: false, internal \"RPC: HTTP request failed.\n\nURL: [url]\nRequest body...\""
   },
   {
    "group": "C live smoke",
@@ -566,7 +566,7 @@
   },
   {
    "group": "E leaks",
-   "case": "the fake RPC path key appears in no printed line and not in the evidence file (Hermes #15)",
+   "case": "neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6)",
    "pass": true,
    "detail": "86 lines checked"
   }

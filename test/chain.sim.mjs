@@ -25,6 +25,8 @@ import * as S from './sim-vault.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const RPC = process.env.RPC ?? 'https://base-rpc.publicnode.com';
+const RPC_LABEL = process.env.RPC ? 'RPC from the RPC env variable (URL not recorded)' : 'default public Base RPC (URL not recorded)'; // Hermes server #6
+const RPC_HOST = new URL(RPC).host;
 const FAKE_RPC = 'http://127.0.0.1:9/v2/FAKEKEY'; // Hermes #15: this key must never appear in any output
 const { USDC, NVDAC, FEED, POOL, ROUTER, FACTORY, AAPLC, AAPLC_POOL, FIXTURE_BLOCK: FIX } = S;
 const USD = 500_000n; // $0.50
@@ -53,10 +55,10 @@ const record = (group, name, pass, detail = '') => {
 };
 const eq = (group, name, got, want) => record(group, name, show(got) === show(want), `got ${show(got)}${show(got) === show(want) ? '' : `, want ${show(want)}`}`);
 function finish(code, note) {
-  const evidence = () => chain.toJson({ at: new Date().toISOString(), rpc: chain.redact(RPC), passed: results.filter((r) => r.pass).length, failed: results.filter((r) => !r.pass).length, note, info, results }, 1);
+  const evidence = () => chain.toJson({ at: new Date().toISOString(), rpc: RPC_LABEL, passed: results.filter((r) => r.pass).length, failed: results.filter((r) => !r.pass).length, note, info, results }, 1);
   // E: the leak check runs over the final evidence text and every printed line, then is recorded in it.
-  const leaked = [evidence(), ...printed].filter((t) => t.includes('FAKEKEY') || t.includes('/v2/FAKE'));
-  record('E leaks', 'the fake RPC path key appears in no printed line and not in the evidence file (Hermes #15)', leaked.length === 0, `${printed.length} lines checked`);
+  const leaked = [evidence(), ...printed].filter((t) => t.includes('FAKEKEY') || t.includes('/v2/FAKE') || /127\.0\.0\.1:9(?!\d)/.test(t) || t.includes(RPC_HOST));
+  record('E leaks', 'neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6)', leaked.length === 0, `${printed.length} lines checked`);
   if (leaked.length && code === 0) code = 1;
   writeFileSync(`${ROOT}evidence/t5_chain_result.json`, evidence());
   const failed = results.filter((r) => !r.pass).length;
@@ -129,9 +131,14 @@ function pure() {
   record(g, `lib vaultAbi (${chain.vaultAbi.length} entries incl. buy + Purchased) matches the compiled Vault`, missing.length === 0, missing.join(' ') || 'all present');
   eq(g, 'every custom error of the compiled Vault is mapped to a reason code', C.Vault.abi.filter((f) => f.type === 'error').map((f) => f.name).sort(), [...chain.VAULT_ERRORS].sort());
 
-  eq(g, 'redact: path, query, user:pass and fragments cut to scheme://host:port (Hermes #15)', [
-    chain.redact(`HTTP request failed.\nURL: ${FAKE_RPC}\nVersion: viem`), chain.redact('wss://u:p@rpc.example.org:8546/ws?key=abc#x'), chain.redact('no url here'),
-  ], ['HTTP request failed.\nURL: http://127.0.0.1:9\nVersion: viem', 'wss://rpc.example.org:8546', 'no url here']);
+  chain.client('https://k3y.example-rpc.org/', 8453); // registers its host: some providers put the key there
+  try { chain.client('k4y.example-rpc.net/v2', 8453); } catch { /* only the host registration matters */ }
+  eq(g, 'redact: whole URLs incl. host, scheme-less host/path and IP:port, registered RPC hosts anywhere; file names kept (Hermes #15, server #6)', [
+    chain.redact(`HTTP request failed.\nURL: ${FAKE_RPC}\nVersion: viem@2.21.0`), chain.redact('wss://u:p@rpc.example.org:8546/ws?key=abc#x'), chain.redact('no url here'),
+    chain.redact('fetch base-rpc.example.org/v2/abc failed'), chain.redact('at 127.0.0.1:9/v2/FAKEKEY'),
+    chain.redact('getaddrinfo ENOTFOUND k3y.example-rpc.org, K4Y.EXAMPLE-RPC.NET'), chain.redact('server.mjs:301 lib/chain.mjs deployments/base.json 0.5 USDC'),
+  ], ['HTTP request failed.\nURL: [url]\nVersion: viem@2.21.0', '[url]', 'no url here', 'fetch [url] failed', 'at [url]',
+    'getaddrinfo ENOTFOUND [rpc-host], [rpc-host]', 'server.mjs:301 lib/chain.mjs deployments/base.json 0.5 USDC']);
 
   // loadAccount with a throwaway key. Leak = any 8-character window of the key's hex in the output (Hermes #22).
   const dir = mkdtempSync(join(tmpdir(), 'chain-key-'));
@@ -274,7 +281,7 @@ async function liveSmoke() {
   const fk = await chain.preflight(chain.context(fakePub), { vault: USDC, token: NVDAC, usdIn: USD });
   const out = `${chain.toJson(fk)}\n${fk.internal}\n${inspect(fk)}`;
   record(g, 'RPC with a key in its path: viem\'s own error has it; the preflight result (JSON, inspect, internal detail) does not',
-    raw.includes('FAKEKEY') && fk.unavailable === true && codes(fk).join() === 'DATA_UNAVAILABLE' && !out.includes('FAKEKEY') && fk.internal.includes('http://127.0.0.1:9'),
+    raw.includes('FAKEKEY') && fk.unavailable === true && codes(fk).join() === 'DATA_UNAVAILABLE' && !out.includes('FAKEKEY') && !/127\.0\.0\.1:9(?!\d)/.test(out) && fk.internal.includes('[url]'),
     `raw has key: ${raw.includes('FAKEKEY')}, result has key: ${out.includes('FAKEKEY')}, internal "${fk.internal.slice(0, 50)}..."`);
   record(g, 'public reasons carry only a stable code, never the raw message (Hermes #16)', fk.reasons.every((r) => Object.keys(r).join() === 'code') && !('detail' in (fk.reasons[0] ?? {})));
 }

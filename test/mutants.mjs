@@ -11,6 +11,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync }
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { redact } from '../lib/chain.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const TARGETS = {
@@ -69,15 +70,30 @@ const MUTANTS = [
   ['chain', 'no-dst', 'New York fixed at UTC-5, no DST (undoes Hermes #4)', [["timeZone: 'America/New_York'", "timeZone: 'Etc/GMT+5'"]]],
   ['chain', 'no-lag', 'a stale block is used (undoes Hermes #5)', [['    if (lag > MAX_BLOCK_LAG) throw', '    if (false) throw']]],
   ['chain', 'no-caller', 'any caller is simulated (undoes Hermes #10)', [['const callerOk = same(who, params.agent) || same(who, params.owner);', 'const callerOk = true;']]],
-  ['chain', 'no-redact', 'URLs kept whole, key included (undoes Hermes #15)', [['      return `${x.protocol}//${x.host}`;', '      return u;']]],
+  ['chain', 'no-redact', 'redact returns the text unchanged, URL and key included (undoes Hermes #15)', [["  let s = String(text ?? '').replace(URL_RE, '[url]');", "  let s = String(text ?? '');\n  return s;"]]],
+  ['chain', 'redact-host-kept', 'URLs cut to scheme://host:port again, host kept (undoes Hermes server #6)',
+    [["  let s = String(text ?? '').replace(URL_RE, '[url]');", "  let s = String(text ?? '').replace(URL_RE, (u) => { try { const x = new URL(u); return `${x.protocol}//${x.host}`; } catch { return '[url]'; } });"]]],
 
   ['server', '503-to-200', 'a failed chain read answers 200 (and gets settled)', [["res.status(503).type('json')", "res.status(200).type('json')"]]],
-  ['server', 'no-guard', 'replay guard removed', [["  app.get('/preflight', holdPayment);\n", '']]],
-  ['server', 'guard-leak', 'hold released after a settled answer too', [["res.on('finish', () => { if (res.statusCode >= 400) held.delete(key); });", "res.on('finish', () => { held.delete(key); });"]]],
   ['server', 'no-eip3009', 'assetTransferMethod not pinned', [[", assetTransferMethod: 'eip3009' } },", ' } },']]],
   ['server', 'no-validate', 'bad input reaches the payment middleware', [['    if (!token || usdIn === null) {', '    if (false) {']]],
   ['server', 'payto-usdc', 'payTo is not the vault', [['    payTo: vault,\n', '    payTo: usdc,\n']]],
   ['server', 'check-no-redact', '`check` prints library errors with the RPC URL whole (undoes Hermes #15)', [['${detail ? ` | ${chain.redact(detail)', '${detail ? ` | ${(detail)']]],
+  ['server', 'no-inflight-409', 'a second request with a held authorization goes on to verify (undoes Hermes #1/#4, T2)', [["    if (held.has(key)) return refuse(res, 409, 'PAYMENT_IN_FLIGHT', 5);\n", '']]],
+  ['server', 'nonce-any', 'any nonce string is accepted (undoes Hermes #1)', [["if (typeof a.nonce !== 'string' || !NONCE_RE.test(a.nonce)) return", "if (typeof a.nonce !== 'string') return"]]],
+  ['server', 'hold-no-close', 'the hold is not released when the response closes (undoes Hermes #1)', [["    res.on('close', () => { if (held.get(key) === entry) held.delete(key); });\n", '']]],
+  ['server', 'hold-no-cap', 'no cap on held authorizations (undoes Hermes #1)', [["    if (held.size >= limits.maxHeld) return refuse(res, 429, 'HOLDS_FULL', 5);\n", '']]],
+  ['server', 'hold-ttl-validbefore', 'a hold lasts until validBefore, however far (undoes Hermes #1)', [['return Number.isFinite(vb) ? Math.min(vb, cap) : cap;', 'return Number.isFinite(vb) ? vb : cap;']]],
+  ['server', 'no-cache', 'no answer cache: a retry with the same authorization goes to the facilitator again (undoes Hermes #2)', [['    const d = done.get(key);\n    if (d && d.expires', '    const d = undefined;\n    if (d && d.expires']]],
+  ['server', 'settle-on-abort', 'the answer is sent (and settled) after the buyer left (undoes Hermes #5)', [['    if (res.destroyed || req.socket?.destroyed) {', '    if (false) {']]],
+  ['server', 'no-probe', 'a settle error is never checked against the chain (undoes Hermes #9)', [["      if (probe.status === 'paid') {\n        stats.settleRecovered += 1;", "      if (false) {\n        stats.settleRecovered += 1;"]]],
+  ['server', 'no-ratelimit', 'no per-IP request limit (undoes Hermes #3)', [["    if (w[field] >= (paid ? limits.paidPerMin : limits.unpaidPerMin)) return refuse(res, 429, 'RATE_LIMITED', (w.start + 60_000 - t) / 1000);\n", '']]],
+  ['server', 'no-inflight-cap', 'no cap on paid requests in flight (undoes Hermes #3)', [["      if (inFlight >= limits.verifyInFlight) return refuse(res, 429, 'BUSY', 2);\n", '']]],
+  ['server', 'no-settle-throttle', 'failed settles never throttle a payer (undoes Hermes #13)', [["    if (throttled(`payer:${payer}`)) return refuse(res, 429, 'SETTLE_FAILURES', limits.failedSettleWindowSec);\n", '']]],
+  ['server', 'timeout-any', 'maxTimeoutSeconds not validated (undoes Hermes #8)', [['  if (!Number.isInteger(v) || v < 1 || v > 600) throw', '  if (false) throw']]],
+  ['server', 'no-minbuy', 'an amount under the vault minimum is sold (undoes Hermes #12)', [['    if (usdIn < minBuy) {', '    if (false) {']]],
+  ['server', 'log-raw-query', 'the request log takes the raw query instead of the parsed token (undoes Hermes #7)', [['token: input?.token?.symbol ?? null,', 'token: req.query.token ?? null,']]],
+  ['server', 'head-sold', 'HEAD /preflight goes on to payment (undoes Hermes T8)', [["    if (req.method !== 'GET') {", "    if (req.method !== 'GET' && req.method !== 'HEAD') {"]]],
 ];
 
 const args = process.argv.slice(2);
@@ -106,7 +122,7 @@ if (args.includes('--dry')) {
 function runOne({ target, name, what, code }) {
   const T = TARGETS[target];
   const dir = mkdtempSync(join(tmpdir(), `mutant-${target}-${name}-`));
-  for (const p of ['contracts', 'lib', 'test', 'config', 'package.json', 'server.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
+  for (const p of ['contracts', 'lib', 'test', 'config', 'deploy', 'package.json', 'server.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
   cpSync(`${ROOT}evidence`, join(dir, 'evidence'), { recursive: true, filter: (s) => !s.includes('base-std') });
   symlinkSync(`${ROOT}node_modules`, join(dir, 'node_modules'));
   writeFileSync(join(dir, T.file), code);
@@ -146,8 +162,10 @@ const allCaught = caught === results.length;
 const lines = [`Mutation check, ${new Date().toISOString()}. Simulation only (eth_simulateV1 on Base mainnet state).`,
   'Each mutant = one source file with one deliberate bug, run through its unchanged suite:',
   ...Object.entries(TARGETS).map(([t, x]) => `  ${t}: ${x.file} -> ${x.suite} (caught = exit 1 with a [${x.tag}] failure, no harness failure)`), ''];
+// A mutant that breaks redaction prints the suites' fake keys and test URLs; the evidence keeps neither (server #6).
+const scrub = (t) => redact(t).replace(/FAKEKEY|PROBEKEY|SECRETPATH|k3y-secret|probe-secret/g, '[test-key]');
 for (const r of results) {
-  lines.push(`== ${r.target}/${r.name}: ${r.verdict} (exit ${r.status}, ${r.tally}) | ${r.what}`, ...r.fails.map((f) => f.slice(0, 300)), ...(r.tail ? [r.tail] : []), '');
+  lines.push(`== ${r.target}/${r.name}: ${r.verdict} (exit ${r.status}, ${r.tally}) | ${r.what}`, ...r.fails.map((f) => scrub(f.slice(0, 300))), ...(r.tail ? [scrub(r.tail)] : []), '');
 }
 const summary = `${allCaught ? `all ${results.length} mutants caught` : `NOT all mutants caught (${caught}/${results.length})`}`;
 lines.push(`Result: ${summary}.`);

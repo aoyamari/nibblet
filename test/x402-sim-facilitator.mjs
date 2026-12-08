@@ -15,13 +15,18 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 /**
  * pub: viem client on Base mainnet; block: base block number; baseBlocks: eth_simulateV1 blocks every call runs
- * after (funding, vault deploy). Returns { url, stats, history, simulate(calls), close() }.
+ * after (funding, vault deploy). Returns { url, stats, history, receipts, faults, simulate(calls), close() }.
+ *
+ * faults.settle (test only, for the server's settle error handling): null = normal | 'fail' = answer 500, settle
+ * nothing | 'error-after' = settle, then answer 500 (the answer is lost) | 'hang-after' = settle, then never answer |
+ * 'delay-before' = wait faults.delayMs, then settle and answer normally.
  */
 export async function startSimFacilitator({ pub, block, baseBlocks, network = 'eip155:8453' }) {
   const relayer = privateKeyToAccount(generatePrivateKey()).address;
   const history = []; // one block per settled transferWithAuthorization
   const receipts = new Map();
   const stats = { verify: 0, settle: 0, settled: 0, failedSettle: 0 };
+  const faults = { settle: null, delayMs: 0 };
 
   async function simulate(calls) {
     const out = await pub.request({
@@ -87,11 +92,24 @@ export async function startSimFacilitator({ pub, block, baseBlocks, network = 'e
   };
   app.get('/supported', (req, res) => res.json(facilitator.getSupported()));
   app.post('/verify', handle((b) => { stats.verify += 1; return facilitator.verify(b.paymentPayload, b.paymentRequirements); }));
-  app.post('/settle', handle((b) => { stats.settle += 1; return facilitator.settle(b.paymentPayload, b.paymentRequirements); }));
+  app.post('/settle', async (req, res) => {
+    stats.settle += 1;
+    const mode = faults.settle;
+    try {
+      if (mode === 'fail') return res.status(500).json({ error: 'sim fault: settle failed, nothing sent' });
+      if (mode === 'delay-before') await new Promise((r) => setTimeout(r, faults.delayMs));
+      const out = await facilitator.settle(req.body.paymentPayload, req.body.paymentRequirements);
+      if (mode === 'error-after') return res.status(500).json({ error: 'sim fault: settled, then the answer was lost' });
+      if (mode === 'hang-after') return undefined; // never answers; close() cuts the connection
+      return res.json(out);
+    } catch (e) {
+      return res.status(500).json({ error: e.message });
+    }
+  });
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    stats, history, receipts, simulate, relayer,
-    close: () => new Promise((resolve) => server.close(resolve)),
+    stats, history, receipts, simulate, relayer, faults,
+    close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }),
   };
 }

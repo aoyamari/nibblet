@@ -19,6 +19,7 @@ import { compileWithMocks } from '../lib/build.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const RPC = process.env.RPC ?? 'https://base-rpc.publicnode.com';
+const RPC_LABEL = process.env.RPC ? 'RPC from the RPC env variable (URL not recorded)' : 'default public Base RPC (URL not recorded)'; // Hermes server #6
 
 // Base mainnet, pinned.
 const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
@@ -69,7 +70,7 @@ const record = (scenario, name, pass, detail, kind = 'VAULT') => {
 };
 function finish(code, note) {
   const failed = results.filter((r) => !r.pass);
-  const summary = { at: new Date().toISOString(), rpc: RPC, baseBlock: ctx.baseBlock?.toString(), solc: C.solc, vaultInitcodeHash: C.initcodeHash, passed: results.length - failed.length, failed: failed.length, note, ctx: ctx.info, results };
+  const summary = { at: new Date().toISOString(), rpc: RPC_LABEL, baseBlock: ctx.baseBlock?.toString(), solc: C.solc, vaultInitcodeHash: C.initcodeHash, passed: results.length - failed.length, failed: failed.length, note, ctx: ctx.info, results };
   writeFileSync(`${ROOT}evidence/t3_sim_result.json`, fmt(summary));
   console.log(`\n${results.length - failed.length}/${results.length} pass${note ? ` | ${note}` : ''} | written to evidence/t3_sim_result.json`);
   process.exit(code);
