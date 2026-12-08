@@ -1,0 +1,18 @@
+
+# stocksmaxxing T7: x402 preflight (server.mjs on 127.0.0.1:8402, unit stocksmaxxing-preflight.service).
+# Only /preflight and /health reach the app; the x402 PAYMENT-* headers pass through untouched.
+preflight.147-135-78-16.sslip.io {
+	header {
+		Strict-Transport-Security "max-age=86400"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		-Server
+	}
+	@app path /preflight /health
+	handle @app {
+		reverse_proxy 127.0.0.1:8402
+	}
+	handle {
+		respond 404
+	}
+}

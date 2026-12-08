@@ -1,0 +1,11 @@
+{
+  "network": "base-sepolia",
+  "chainId": 84532,
+  "rpc": "https://base-sepolia-rpc.publicnode.com",
+  "deployment": "deployments/base-sepolia.json",
+  "host": "127.0.0.1",
+  "port": 8402,
+  "priceUsd": "0.01",
+  "maxTimeoutSeconds": 120,
+  "facilitator": { "kind": "cdp", "envFile": ".env", "keyIdVar": "CDP_API_KEY_ID", "secretVar": "CDP_API_KEY_SECRET" }
+}

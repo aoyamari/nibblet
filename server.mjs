@@ -21,8 +21,8 @@
 // request ends without settlement (status >= 400), the hold is released so the same authorization can be retried.
 // The facilitator and USDC reject a settled nonce on their own; this guard also covers the window before settlement.
 //
-// Keys: the CDP API key id and secret are read from the env file inside this process (lib/chain.mjs readSecret) and
-// go only into the facilitator's auth headers. Nothing here prints or logs them; the request log has no headers.
+// Keys: the CDP API key id and secret come from the environment (systemd EnvironmentFile) or else the env file
+// (lib/chain.mjs readSecret), inside this process, and go only into the facilitator's auth headers. Nothing here prints or logs them; the request log has no headers.
 // Ports 4199 and 20128 belong to other services on this machine and are refused.
 //
 // IPv4 only: the CDP key's IP allowlist holds this VPS's IPv4 address alone. Node 22 resolves "verbatim" and reached
@@ -143,6 +143,9 @@ export function createApp({
   const app = express();
   app.disable('x-powered-by');
   app.set('query parser', 'simple');
+  // Behind Caddy on loopback: take the scheme from X-Forwarded-Proto, so the 402's resource URL (and the Bazaar
+  // listing built from it) says https. Only loopback is trusted; the server itself binds 127.0.0.1.
+  app.set('trust proxy', 'loopback');
   app.use((req, res, next) => {
     const t0 = Date.now();
     res.on('finish', () => {
@@ -217,11 +220,21 @@ export function vaultFromDeployment(cfg) {
   return getAddress(rec.address);
 }
 
+/**
+ * A CDP credential: from the process environment when set (the systemd unit loads a root-only EnvironmentFile, so the
+ * unprivileged service user never reads the project's env files), else from the config's env file.
+ */
+function credential(f, name) {
+  const v = process.env[name];
+  if (typeof v === 'string' && v.trim()) return v.includes('-----BEGIN') ? v.trim().replaceAll('\\n', '\n') : v.trim();
+  return chain.readSecret({ envFile: f.envFile, name });
+}
+
 export function facilitatorFrom(f) {
   if (f.kind === 'cdp') {
     // Read here, handed to the CDP helper only; it signs short-lived JWTs per request.
-    const id = chain.readSecret({ envFile: f.envFile, name: f.keyIdVar });
-    const secret = chain.readSecret({ envFile: f.envFile, name: f.secretVar });
+    const id = credential(f, f.keyIdVar);
+    const secret = credential(f, f.secretVar);
     return new HTTPFacilitatorClient(createFacilitatorConfig(id, secret));
   }
   if (f.kind === 'url') return new HTTPFacilitatorClient({ url: f.url });

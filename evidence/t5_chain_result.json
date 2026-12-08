@@ -1,5 +1,5 @@
 {
- "at": "2026-12-08T12:56:26.454Z",
+ "at": "2026-12-08T13:24:33.558Z",
  "rpc": "https://base-rpc.publicnode.com",
  "passed": 87,
  "failed": 0,
@@ -11,11 +11,11 @@
    "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "67720952",
-   "amountOut": "376334",
+   "block": "67729389",
+   "amountOut": "376625",
    "feedAnswer": "13284642492",
    "feedExpected": "376374",
-   "deviationBps": -1
+   "deviationBps": 6
   },
   "times": {
    "open": "1796832000",
@@ -274,13 +274,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 67720952, head 67720955..67720955"
+   "detail": "pinned 67729389, head 67729392..67729392"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 376334 vs feed 376374 (-1 bps)"
+   "detail": "out 376625 vs feed 376374 (6 bps)"
   },
   {
    "group": "C live smoke",

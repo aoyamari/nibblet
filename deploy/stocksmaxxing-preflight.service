@@ -1,0 +1,50 @@
+# T7: server.mjs (x402 GET /preflight) behind Caddy. Installed as /etc/systemd/system/stocksmaxxing-preflight.service.
+#
+# Runs as a throwaway unprivileged user (DynamicUser). /root is 0700, so the project is bind-mounted read-only at
+# /srv/stocksmaxxing; files there that are root-only (.env, .env.p4) stay unreadable to the service. The two CDP
+# credentials come from a root-only EnvironmentFile that holds nothing else (no wallet key). IPv4 is forced because
+# the CDP key's IP allowlist has the VPS IPv4 only (server.mjs does the same in code).
+#
+# Network: config/server.base-sepolia.json until the mainnet vault exists (deployments/base.json); then switch the
+# config argument to config/server.base.json and restart this unit. Caddy needs no change for that.
+
+[Unit]
+Description=Stocks Maxxing x402 preflight (server.mjs)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+DynamicUser=yes
+BindReadOnlyPaths=/root/stocksmaxxing:/srv/stocksmaxxing
+WorkingDirectory=/srv/stocksmaxxing
+EnvironmentFile=/etc/stocksmaxxing/server.env
+Environment=NODE_OPTIONS=--dns-result-order=ipv4first
+ExecStart=/usr/bin/node /srv/stocksmaxxing/server.mjs config/server.base-sepolia.json
+Restart=always
+RestartSec=3
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M
+
+[Install]
+WantedBy=multi-user.target

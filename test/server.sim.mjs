@@ -179,6 +179,11 @@ async function freePaths() {
   record(g, '402 carries Bazaar discovery metadata (query params token, usd)',
     !!req.extensions?.bazaar?.info?.input?.queryParams?.token && !!req.extensions?.bazaar?.schema, Object.keys(req.extensions ?? {}).join(','));
 
+  const proxied = await fetch(base + PATH, { headers: { 'X-Forwarded-Proto': 'https' } }); // fetch keeps its own Host
+  const resUrl = decodePaymentRequiredHeader(proxied.headers.get('payment-required')).resource?.url ?? '';
+  record(g, 'behind the loopback proxy (Caddy): the 402 resource URL takes the forwarded https scheme; direct stays http (T7)',
+    resUrl.startsWith(`${base.replace('http://', 'https://')}/preflight?`) && (req.resource?.url ?? '').startsWith(`${base}/preflight?`), `${resUrl} | direct ${req.resource?.url}`);
+
   const h = await (await fetch(`${base}/health`)).json();
   record(g, '/health is free and shows payTo + asset', getAddress(h.payTo) === vault && getAddress(h.asset) === USDC && h.assetTransferMethod === 'eip3009');
 
@@ -353,6 +358,15 @@ async function processPaths() {
   record(g, 'CDP auth headers built in-process from the env file: JWT for POST .../x402/verify, signed with the key id',
     claims.sub === 'test-key-id' && claims.iss === 'cdp' && (claims.uris ?? []).includes('POST api.cdp.coinbase.com/platform/v2/x402/verify'), `${claims.iss} ${claims.uris}`);
   record(g, 'the facilitator client object does not expose the secret (inspect)', !inspect(client, { depth: 12, showHidden: true }).includes(secret));
+  // T7: the systemd unit hands the credentials over as environment variables; the env file is then not read at all.
+  process.env.T7_CDP_ID = 'env-key-id';
+  process.env.T7_CDP_SECRET = secret;
+  const envClient = facilitatorFrom({ kind: 'cdp', envFile: join(dir, 'does-not-exist'), keyIdVar: 'T7_CDP_ID', secretVar: 'T7_CDP_SECRET' });
+  const envJwt = (await envClient.createAuthHeaders('verify')).headers?.Authorization?.replace(/^Bearer /, '') ?? '';
+  const envClaims = JSON.parse(Buffer.from(envJwt.split('.')[1] ?? '', 'base64url').toString() || '{}');
+  delete process.env.T7_CDP_ID;
+  delete process.env.T7_CDP_SECRET;
+  record(g, 'CDP credentials from the environment (systemd EnvironmentFile) are used without touching the env file (T7)', envClaims.sub === 'env-key-id' && envClaims.iss === 'cdp', `${envClaims.sub}`);
   let msg = '';
   try { facilitatorFrom({ kind: 'cdp', envFile, keyIdVar: 'CDP_API_KEY_ID', secretVar: 'NOPE' }); } catch (e) { msg = e.message; }
   record(g, 'missing CDP secret -> refuses, message names the variable only', /NOPE nggak ada/.test(msg) && !msg.includes(secret), msg);

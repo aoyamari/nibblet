@@ -14,17 +14,17 @@
 **Priority:** P1
 **Depends on:** Pasar AS buka 21:30 WIB, 8 Des 2026
 
-### Unit systemd `server.mjs` wajib paksa IPv4 (T7)
+### Pindahin service preflight ke mainnet setelah vault mainnet di-deploy
 
-**What:** Waktu bikin unit systemd buat `server.mjs` (T7), tambahin `Environment=NODE_OPTIONS=--dns-result-order=ipv4first`. Setelah unit jalan, `npm run server:check` harus tetap PASS di baris `facilitator (cdp) /supported`.
+**What:** Setelah `deploy.mjs deploy config/vault.base.json --send --mainnet` (izin builder, setelah gerbang Rabu) nulis `deployments/base.json`: ganti argumen config di `deploy/stocksmaxxing-preflight.service` dari `config/server.base-sepolia.json` ke `config/server.base.json`, salin ke `/etc/systemd/system/`, `systemctl daemon-reload`, `systemctl restart stocksmaxxing-preflight`. Habis itu cek `https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.5` → 402 dengan `payTo` = vault mainnet, asset USDC native `0x8335…2913`, `eip155:8453`, `eip3009`. Caddy nggak perlu diubah.
 
-**Why:** Key CDP di-allowlist cuma buat IPv4 VPS ini. Node 22 defaultnya konek ke `api.cdp.coinbase.com` lewat IPv6, dan CDP jawab 401 (dibuktiin 8 Des: IPv6 → 401, IPv4 → 200). `server.mjs` sendiri udah maksa IPv4 (`dns.setDefaultResultOrder('ipv4first')` + tanpa fallback IPv6), dan script npm `start`, `server:check`, `test:server` juga ngirim `NODE_OPTIONS`. Unit systemd nggak lewat npm, jadi harus set sendiri biar sama.
+**Why:** T7 (8 Des malam) jalan di Base Sepolia karena vault mainnet belum ada, dan `payTo` cuma boleh dari record deploy. Vault Sepolia yang dipakai: `0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52` (redeploy 8 Des, bytecode setelah audit; yang lama `0xC277…` dicatat di `deployments/base-sepolia.pre-audit.json`).
 
-**Context:** Error 401 dari CDP (8 Des 18:50 WIB) udah selesai 8 Des malam, commit "force IPv4 for CDP": `server:check` sekarang PASS `/supported` (v2 exact, upto, batch-settlement di eip155:8453). Key nggak diubah. `test/server.sim.mjs` ngecek setelan IPv4 dan ketiga script npm.
+**Context:** Begitu jalan di mainnet, siapa pun yang nemu URL-nya bisa bayar $0,01 dan CDP bakal settle beneran ke vault. Itu memang jalur R2, tapi gerbang R2 (pembayaran pertama yang dilabelin) tetap keputusan builder. Unit pakai `DynamicUser`, `EnvironmentFile=/etc/stocksmaxxing/server.env` (isinya cuma 2 key CDP, root 600), `NODE_OPTIONS=--dns-result-order=ipv4first`. Caddy di VPS ini `admin off`, jadi tiap perubahan Caddyfile harus restart Caddy (nggak bisa reload).
 
 **Effort:** S
 **Priority:** P1
-**Depends on:** T7
+**Depends on:** deploy vault mainnet
 
 ## Infrastructure
 
