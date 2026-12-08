@@ -1,10 +1,10 @@
 {
- "at": "2026-12-08T12:35:54.810Z",
+ "at": "2026-12-08T12:56:46.146Z",
  "rpc": "https://base-rpc.publicnode.com",
- "passed": 44,
+ "passed": 45,
  "failed": 0,
  "info": {
-  "baseBlock": "67714823",
+  "baseBlock": "67721085",
   "fixtureBlock": "67700000",
   "times": {
    "open": "1796832000",
@@ -14,7 +14,7 @@
    "x402Version": 2,
    "error": "Payment required",
    "resource": {
-    "url": "http://127.0.0.1:39177/preflight?token=NVDAc&usd=0.5",
+    "url": "http://127.0.0.1:33315/preflight?token=NVDAc&usd=0.5",
     "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault's own buy() simulates successfully from its agent at the same block (budget, cap, minimum, deviation are the vault's).",
     "mimeType": "application/json"
    },
@@ -24,7 +24,7 @@
      "network": "eip155:8453",
      "amount": "10000",
      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-     "payTo": "0x5d6f60CA7C83e7E5490CCF66e8FAe3dFD23AD563",
+     "payTo": "0xf37FEbA6D1d7485d70040599F95B71a00c72ad81",
      "maxTimeoutSeconds": 120,
      "extra": {
       "name": "USD Coin",
@@ -147,7 +147,7 @@
    "group": "A free",
    "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01)",
    "pass": true,
-   "detail": "exact eip155:8453 payTo 0x5d6f60CA7C83e7E5490CCF66e8FAe3dFD23AD563 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000"
+   "detail": "exact eip155:8453 payTo 0xf37FEbA6D1d7485d70040599F95B71a00c72ad81 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000"
   },
   {
    "group": "A free",
@@ -327,37 +327,37 @@
    "group": "B paid",
    "case": "request log: one line per request, no payment header content",
    "pass": true,
-   "detail": "41 lines, e.g. 2026-12-08T12:35:41.933Z GET /preflight token=NVDAc usd=0.5 -> 200 GO 530ms"
+   "detail": "41 lines, e.g. 2026-12-08T12:56:34.254Z GET /preflight token=NVDAc usd=0.5 -> 200 GO 549ms"
   },
   {
    "group": "C process",
    "case": "port 4199 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-gVj6xp/cfg-f2d0f303b09ef.json: port 4199 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-yZ1kqZ/cfg-cb5e25fbebb3a.json: port 4199 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "C process",
    "case": "port 20128 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-gVj6xp/cfg-dfc008f7d8aee.json: port 20128 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-yZ1kqZ/cfg-f04660f10e0d4.json: port 20128 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "C process",
    "case": "port already in use -> exit 1 before any chain read",
    "pass": true,
-   "detail": "server not started: port 44013 on 127.0.0.1 is already in use"
+   "detail": "server not started: port 44565 on 127.0.0.1 is already in use"
   },
   {
    "group": "C process",
    "case": "no deploy record -> refuses to start (payTo only from deployments/)",
    "pass": true,
-   "detail": "server not started: /tmp/server-test-gVj6xp/missing.json nggak ada: vault belum dideploy di base"
+   "detail": "server not started: /tmp/server-test-yZ1kqZ/missing.json nggak ada: vault belum dideploy di base"
   },
   {
    "group": "C process",
    "case": "`server.mjs check`: config, port, RPC, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
    "pass": true,
-   "detail": "PASS config; PASS port 45817 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
+   "detail": "PASS config; PASS port 40357 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
   },
   {
    "group": "C process",
@@ -375,13 +375,19 @@
    "group": "C process",
    "case": "missing CDP secret -> refuses, message names the variable only",
    "pass": true,
-   "detail": "NOPE nggak ada di /tmp/server-test-gVj6xp/.env.cdp-test"
+   "detail": "NOPE nggak ada di /tmp/server-test-yZ1kqZ/.env.cdp-test"
   },
   {
    "group": "C process",
    "case": "no log line or process output contains the secret",
    "pass": true,
    "detail": ""
+  },
+  {
+   "group": "C process",
+   "case": "IPv4 forced for CDP: server.mjs sets ipv4first with no IPv6 fallback; start, server:check, test:server pass NODE_OPTIONS",
+   "pass": true,
+   "detail": "order ipv4first, autoSelectFamily false, scripts start server:check test:server"
   },
   {
    "group": "C process",

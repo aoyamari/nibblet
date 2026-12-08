@@ -24,7 +24,13 @@
 // Keys: the CDP API key id and secret are read from the env file inside this process (lib/chain.mjs readSecret) and
 // go only into the facilitator's auth headers. Nothing here prints or logs them; the request log has no headers.
 // Ports 4199 and 20128 belong to other services on this machine and are refused.
+//
+// IPv4 only: the CDP key's IP allowlist holds this VPS's IPv4 address alone. Node 22 resolves "verbatim" and reached
+// api.cdp.coinbase.com over IPv6, which CDP answered with 401. Every lookup in this process prefers IPv4, and the
+// 250 ms happy-eyeballs fallback to IPv6 is off, since an IPv6 connection would only be refused. The npm scripts
+// also pass NODE_OPTIONS=--dns-result-order=ipv4first (and so must the systemd unit, T7).
 import { readFileSync, existsSync } from 'node:fs';
+import dns from 'node:dns';
 import net from 'node:net';
 import express from 'express';
 import { paymentMiddleware, x402ResourceServer } from '@x402/express';
@@ -35,6 +41,9 @@ import { declareDiscoveryExtension } from '@x402/extensions/bazaar';
 import { createFacilitatorConfig } from '@coinbase/x402';
 import { getAddress, isAddress, parseAbi } from 'viem';
 import * as chain from './lib/chain.mjs';
+
+dns.setDefaultResultOrder('ipv4first');
+net.setDefaultAutoSelectFamily(false);
 
 const ROOT = new URL('.', import.meta.url).pathname;
 export const NATIVE_USDC = { 8453: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', 84532: '0x036CbD53842c5426634e7929541eC2318f3dCF7e' };

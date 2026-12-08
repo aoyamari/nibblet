@@ -5,12 +5,12 @@
   "scripts": {
     "test:sim": "node test/vault.sim.mjs",
     "test:chain": "node test/chain.sim.mjs",
-    "test:server": "node test/server.sim.mjs",
+    "test:server": "NODE_OPTIONS=--dns-result-order=ipv4first node test/server.sim.mjs",
     "deploy:check": "node deploy.mjs check config/vault.base.json",
-    "server:check": "node server.mjs check config/server.base.json",
+    "server:check": "NODE_OPTIONS=--dns-result-order=ipv4first node server.mjs check config/server.base.json",
     "rehearse:sepolia": "node test/sepolia-mocks.mjs && node deploy.mjs check config/vault.base-sepolia.json",
     "test:mutants": "node test/mutants.mjs",
-    "start": "node server.mjs config/server.base.json"
+    "start": "NODE_OPTIONS=--dns-result-order=ipv4first node server.mjs config/server.base.json"
   },
   "dependencies": {
     "@coinbase/x402": "2.1.0",

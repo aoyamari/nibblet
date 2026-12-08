@@ -14,17 +14,17 @@
 **Priority:** P1
 **Depends on:** Pasar AS buka 21:30 WIB, 8 Des 2026
 
-### Key CDP ditolak facilitator (401) sebelum gerbang R2
+### Unit systemd `server.mjs` wajib paksa IPv4 (T7)
 
-**What:** `npm run server:check` (8 Des 18:50 WIB) dapet `Facilitator getSupported failed (401): Unauthorized` dari `https://api.cdp.coinbase.com/platform/v2/x402/supported`. Cek di portal CDP: key `CDP_API_KEY_ID` masih aktif, jenisnya Secret API Key, izin/scope-nya nyakup x402, dan kalau ada IP allowlist, IP VPS ini masuk. Setelah dibenerin, `npm run server:check` harus PASS di baris `facilitator (cdp) /supported` dan nyantumin `v2 exact` buat eip155:8453.
+**What:** Waktu bikin unit systemd buat `server.mjs` (T7), tambahin `Environment=NODE_OPTIONS=--dns-result-order=ipv4first`. Setelah unit jalan, `npm run server:check` harus tetap PASS di baris `facilitator (cdp) /supported`.
 
-**Why:** Tanpa auth CDP yang jalan, `server.mjs` nolak start (dia cek `/supported` waktu start), dan gerbang $0,01 mainnet (R2) nggak bisa jalan.
+**Why:** Key CDP di-allowlist cuma buat IPv4 VPS ini. Node 22 defaultnya konek ke `api.cdp.coinbase.com` lewat IPv6, dan CDP jawab 401 (dibuktiin 8 Des: IPv6 → 401, IPv4 → 200). `server.mjs` sendiri udah maksa IPv4 (`dns.setDefaultResultOrder('ipv4first')` + tanpa fallback IPv6), dan script npm `start`, `server:check`, `test:server` juga ngirim `NODE_OPTIONS`. Unit systemd nggak lewat npm, jadi harus set sendiri biar sama.
 
-**Context:** Yang udah dicek dan bukan penyebab: bentuk key-nya bener (ID bentuk UUID, secret Ed25519 base64 64 byte, tanpa kutip), jam VPS sama dengan header `date` CDP, header auth dibikin `@coinbase/x402` 2.1.0 (`createFacilitatorConfig`) dan bentuk JWT-nya lolos tes offline (`test/server.sim.mjs`). Nilai key nggak pernah dicetak.
+**Context:** Error 401 dari CDP (8 Des 18:50 WIB) udah selesai 8 Des malam, commit "force IPv4 for CDP": `server:check` sekarang PASS `/supported` (v2 exact, upto, batch-settlement di eip155:8453). Key nggak diubah. `test/server.sim.mjs` ngecek setelan IPv4 dan ketiga script npm.
 
 **Effort:** S
 **Priority:** P1
-**Depends on:** akses portal CDP (builder)
+**Depends on:** T7
 
 ## Infrastructure
 

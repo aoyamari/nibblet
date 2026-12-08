@@ -7,11 +7,12 @@
 //   node test/server.sim.mjs            (RPC=<url> to change the endpoint)
 //
 // Exit codes: 0 all pass | 1 a server assertion failed | 2 harness failure.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
 import net from 'node:net';
+import dns from 'node:dns';
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import {
@@ -356,6 +357,13 @@ async function processPaths() {
   try { facilitatorFrom({ kind: 'cdp', envFile, keyIdVar: 'CDP_API_KEY_ID', secretVar: 'NOPE' }); } catch (e) { msg = e.message; }
   record(g, 'missing CDP secret -> refuses, message names the variable only', /NOPE nggak ada/.test(msg) && !msg.includes(secret), msg);
   record(g, 'no log line or process output contains the secret', ![...logs, rb.out, rd.out, rc.out].some((l) => l.includes(secret)));
+
+  // CDP allowlists this VPS by IPv4 only: importing server.mjs must force IPv4, and the npm scripts must pass it too.
+  const scripts = JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).scripts;
+  const v4 = ['start', 'server:check', 'test:server'].filter((k) => scripts[k]?.startsWith('NODE_OPTIONS=--dns-result-order=ipv4first node '));
+  record(g, 'IPv4 forced for CDP: server.mjs sets ipv4first with no IPv6 fallback; start, server:check, test:server pass NODE_OPTIONS',
+    dns.getDefaultResultOrder() === 'ipv4first' && net.getDefaultAutoSelectFamily() === false && v4.length === 3,
+    `order ${dns.getDefaultResultOrder()}, autoSelectFamily ${net.getDefaultAutoSelectFamily()}, scripts ${v4.join(' ')}`);
 
   // Hermes #15: an RPC URL with a key in its path, through `check` and through a start that fails at the chain read.
   const rk = await run(['check', cfg({ port: free, rpc: FAKE_RPC })]);
