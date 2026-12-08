@@ -1,4 +1,4 @@
-T3 mutation check, 2026-12-08T11:28:20.125Z. Simulation only (eth_simulateV1 on Base mainnet state).
+T3 mutation check, 2026-12-08T11:49:23.995Z. Simulation only (eth_simulateV1 on Base mainnet state).
 Each mutant = contracts/Vault.sol with one deliberate bug, run through the unchanged test/vault.sim.mjs.
 
 == order: CAUGHT (exit 1, 174/178 pass) | StalePrice checked after BelowMinimum again (old R6 order; undoes Hermes #2)

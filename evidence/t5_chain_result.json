@@ -1,18 +1,18 @@
 {
- "at": "2026-12-08T11:30:26.385Z",
+ "at": "2026-12-08T11:49:14.659Z",
  "rpc": "https://base-rpc.publicnode.com",
  "passed": 43,
  "failed": 0,
  "info": {
-  "baseBlock": "67695221",
+  "baseBlock": "67700863",
   "liveQuote": {
-   "block": "67695221",
-   "amountOut": "374328",
-   "feedAnswer": "13308655403",
-   "feedExpected": "375695",
-   "deviationBps": -36
+   "block": "67700863",
+   "amountOut": "373783",
+   "feedAnswer": "13375691445",
+   "feedExpected": "373812",
+   "deviationBps": 0
   },
-  "calibratedAnswer": "13357269560",
+  "calibratedAnswer": "13376745330",
   "faultInjection": {
    "requestsPerGoRun": 10,
    "outcomes": [
@@ -136,7 +136,7 @@
    "group": "B live",
    "case": "quote $0.50 NVDAc through the real pool (USDC override proven in-block) within ±5% of the real feed (units sanity)",
    "pass": true,
-   "detail": "out 374328 raw vs feed 375695 (-36 bps), gas 268780"
+   "detail": "out 373783 raw vs feed 373812 (0 bps), gas 206563"
   },
   {
    "group": "B live",
@@ -184,7 +184,7 @@
    "group": "C vault in simulation",
    "case": "source: pinned base block, and the vault-clock timestamp of the read block (not before the prelude)",
    "pass": true,
-   "detail": "block 67695221, time 1796729479 >= 1796729479"
+   "detail": "block 67700863, time 1796730608 >= 1796730608"
   },
   {
    "group": "C vault in simulation",
@@ -262,7 +262,7 @@
    "group": "C vault in simulation",
    "case": "quote amountOut == tokens the vault buy() receives at the same block position",
    "pass": true,
-   "detail": "got \"374328\""
+   "detail": "got \"373783\""
   },
   {
    "group": "C vault in simulation",

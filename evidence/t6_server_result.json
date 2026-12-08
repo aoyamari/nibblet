@@ -1,0 +1,360 @@
+{
+ "at": "2026-12-08T11:48:53.080Z",
+ "rpc": "https://base-rpc.publicnode.com",
+ "passed": 38,
+ "failed": 0,
+ "info": {
+  "baseBlock": "67700735",
+  "paymentRequired": {
+   "x402Version": 2,
+   "error": "Payment required",
+   "resource": {
+    "url": "http://127.0.0.1:39933/preflight?token=NVDAc&usd=0.5",
+    "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO or NO_GO from US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a simulated swap against the feed (vault limits).",
+    "mimeType": "application/json"
+   },
+   "accepts": [
+    {
+     "scheme": "exact",
+     "network": "eip155:8453",
+     "amount": "10000",
+     "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+     "payTo": "0x02b20C72714577fEa087bd56E1f0b2F5Cb5f61AF",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "name": "USD Coin",
+      "version": "2",
+      "assetTransferMethod": "eip3009"
+     }
+    }
+   ],
+   "extensions": {
+    "bazaar": {
+     "info": {
+      "input": {
+       "type": "http",
+       "queryParams": {
+        "token": "NVDAc",
+        "usd": "0.5"
+       },
+       "method": "GET"
+      },
+      "output": {
+       "type": "json",
+       "example": {
+        "verdict": "NO_GO",
+        "reasons": [
+         {
+          "code": "MARKET_CLOSED",
+          "detail": "2026-12-12 Sat 10:00 New York, session 09:30-16:00 ET"
+         }
+        ],
+        "flags": []
+       }
+      }
+     },
+     "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+       "input": {
+        "type": "object",
+        "properties": {
+         "type": {
+          "type": "string",
+          "const": "http"
+         },
+         "method": {
+          "type": "string",
+          "enum": [
+           "GET"
+          ]
+         },
+         "queryParams": {
+          "type": "object",
+          "properties": {
+           "token": {
+            "type": "string",
+            "enum": [
+             "NVDAc"
+            ],
+            "description": "token symbol on the vault allowlist"
+           },
+           "usd": {
+            "type": "string",
+            "pattern": "^\\d{1,7}(\\.\\d{1,6})?$",
+            "description": "USDC amount to buy, at most 6 decimals"
+           }
+          },
+          "required": [
+           "token",
+           "usd"
+          ]
+         }
+        },
+        "required": [
+         "type",
+         "method"
+        ],
+        "additionalProperties": false
+       },
+       "output": {
+        "type": "object",
+        "properties": {
+         "type": {
+          "type": "string"
+         },
+         "example": {
+          "type": "object"
+         }
+        },
+        "required": [
+         "type"
+        ]
+       }
+      },
+      "required": [
+       "input"
+      ]
+     }
+    }
+   }
+  },
+  "facilitator": {
+   "verify": 13,
+   "settle": 5,
+   "settled": 5,
+   "failedSettle": 0
+  }
+ },
+ "results": [
+  {
+   "group": "A free",
+   "case": "no payment -> 402",
+   "pass": true,
+   "detail": "402"
+  },
+  {
+   "group": "A free",
+   "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01)",
+   "pass": true,
+   "detail": "exact eip155:8453 payTo 0x02b20C72714577fEa087bd56E1f0b2F5Cb5f61AF asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000"
+  },
+  {
+   "group": "A free",
+   "case": "402 pins assetTransferMethod eip3009 and the on-chain USDC EIP-712 domain",
+   "pass": true,
+   "detail": "{\"name\":\"USD Coin\",\"version\":\"2\",\"assetTransferMethod\":\"eip3009\"}"
+  },
+  {
+   "group": "A free",
+   "case": "402 carries Bazaar discovery metadata (query params token, usd)",
+   "pass": true,
+   "detail": "bazaar"
+  },
+  {
+   "group": "A free",
+   "case": "/health is free and shows payTo + asset",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "A free",
+   "case": "bad input -> 400 before any payment is asked (never 402, facilitator untouched)",
+   "pass": true,
+   "detail": "token=NVDAc&usd=abc:400 token=FOO&usd=0.5:400 token=NVDAc&usd=0:400 token=NVDAc&usd=0.0000001:400 token=NVDAc:400 usd=0.5:400 token=0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9&usd=0.5:400"
+  },
+  {
+   "group": "A free",
+   "case": "parseUsd: 0.5, 1000000, 6 decimals ok; 7 decimals, 0, negative, exponent rejected",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "B paid",
+   "case": "valid payment -> 200 GO, settled once",
+   "pass": true,
+   "detail": "200 GO [] settled 1"
+  },
+  {
+   "group": "B paid",
+   "case": "response echoes the request and the vault limits; source block pinned",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "B paid",
+   "case": "settlement emits AuthorizationUsed(buyer, nonce) + Transfer(buyer -> vault, 10000) from native USDC (flag 6)",
+   "pass": true,
+   "detail": "AuthorizationUsed,Transfer"
+  },
+  {
+   "group": "B paid",
+   "case": "after settlement: authorizationState(buyer, nonce) = true, vault holds the price",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "B paid",
+   "case": "replay of the same payment -> 402 from the server guard, facilitator not even asked",
+   "pass": true,
+   "detail": "402 payment already used: one authorization buys one answer"
+  },
+  {
+   "group": "B paid",
+   "case": "replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used)",
+   "pass": true,
+   "detail": "402 invalid_exact_evm_nonce_already_used"
+  },
+  {
+   "group": "B paid",
+   "case": "same payment twice concurrently -> exactly one 200, one 402, one settlement",
+   "pass": true,
+   "detail": "200 GO / 402 payment already used: one authorization buys one answer"
+  },
+  {
+   "group": "B paid",
+   "case": "amount changed after signing -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 invalid_exact_evm_signature"
+  },
+  {
+   "group": "B paid",
+   "case": "recipient changed after signing -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 invalid_exact_evm_signature"
+  },
+  {
+   "group": "B paid",
+   "case": "signature byte flipped -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 invalid_exact_evm_signature"
+  },
+  {
+   "group": "B paid",
+   "case": "correctly signed for 1 unit instead of 10000 -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 invalid_exact_evm_payload_authorization_value_mismatch"
+  },
+  {
+   "group": "B paid",
+   "case": "correctly signed to another payTo -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 No matching payment requirements"
+  },
+  {
+   "group": "B paid",
+   "case": "correctly signed, expires in 3 seconds -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 invalid_exact_evm_payload_authorization_valid_before"
+  },
+  {
+   "group": "B paid",
+   "case": "permit2 instead of eip3009 in accepted -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 No matching payment requirements"
+  },
+  {
+   "group": "B paid",
+   "case": "buyer without USDC -> 402, nothing settled",
+   "pass": true,
+   "detail": "402 invalid_exact_evm_insufficient_balance"
+  },
+  {
+   "group": "B paid",
+   "case": "garbage payment header -> 402",
+   "pass": true,
+   "detail": "402 Payment required"
+  },
+  {
+   "group": "B paid",
+   "case": "RPC down after a valid payment -> 503 NO_GO unavailable, settle never called (not charged)",
+   "pass": true,
+   "detail": "503 NO_GO RPC: HTTP request failed."
+  },
+  {
+   "group": "B paid",
+   "case": "same payment retried after the RPC is back -> 200, settled once",
+   "pass": true,
+   "detail": "200 GO"
+  },
+  {
+   "group": "B paid",
+   "case": "market closed -> 200 NO_GO MARKET_CLOSED, settled (the verdict is what is sold)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "B paid",
+   "case": "@x402/fetch client pays and gets 200 GO",
+   "pass": true,
+   "detail": "200 GO"
+  },
+  {
+   "group": "B paid",
+   "case": "vault balance after all settlements = 5 x price",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "B paid",
+   "case": "request log: one line per request, no payment header content",
+   "pass": true,
+   "detail": "40 lines, e.g. 2026-12-08T11:48:44.108Z GET /preflight token=NVDAc usd=0.5 -> 200 GO 368ms"
+  },
+  {
+   "group": "C process",
+   "case": "port 4199 refused before anything starts",
+   "pass": true,
+   "detail": "server not started: config /tmp/server-test-SSkPXe/cfg-2bbd9f8cc3dad.json: port 4199 is reserved for another service (never 4199 or 20128)"
+  },
+  {
+   "group": "C process",
+   "case": "port 20128 refused before anything starts",
+   "pass": true,
+   "detail": "server not started: config /tmp/server-test-SSkPXe/cfg-e2f01ce56df9d.json: port 20128 is reserved for another service (never 4199 or 20128)"
+  },
+  {
+   "group": "C process",
+   "case": "port already in use -> exit 1 before any chain read",
+   "pass": true,
+   "detail": "server not started: port 35875 on 127.0.0.1 is already in use"
+  },
+  {
+   "group": "C process",
+   "case": "no deploy record -> refuses to start (payTo only from deployments/)",
+   "pass": true,
+   "detail": "server not started: /tmp/server-test-SSkPXe/missing.json nggak ada: vault belum dideploy di base"
+  },
+  {
+   "group": "C process",
+   "case": "`server.mjs check`: config, port, RPC, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
+   "pass": true,
+   "detail": "PASS config; PASS port 33283 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
+  },
+  {
+   "group": "C process",
+   "case": "CDP auth headers built in-process from the env file: JWT for POST .../x402/verify, signed with the key id",
+   "pass": true,
+   "detail": "cdp POST api.cdp.coinbase.com/platform/v2/x402/verify"
+  },
+  {
+   "group": "C process",
+   "case": "the facilitator client object does not expose the secret (inspect)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "C process",
+   "case": "missing CDP secret -> refuses, message names the variable only",
+   "pass": true,
+   "detail": "NOPE nggak ada di /tmp/server-test-SSkPXe/.env.cdp-test"
+  },
+  {
+   "group": "C process",
+   "case": "no log line or process output contains the secret",
+   "pass": true,
+   "detail": ""
+  }
+ ]
+}

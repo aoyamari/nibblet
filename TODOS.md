@@ -14,6 +14,18 @@
 **Priority:** P1
 **Depends on:** Pasar AS buka 21:30 WIB, 8 Des 2026
 
+### Key CDP ditolak facilitator (401) sebelum gerbang R2
+
+**What:** `npm run server:check` (8 Des 18:50 WIB) dapet `Facilitator getSupported failed (401): Unauthorized` dari `https://api.cdp.coinbase.com/platform/v2/x402/supported`. Cek di portal CDP: key `CDP_API_KEY_ID` masih aktif, jenisnya Secret API Key, izin/scope-nya nyakup x402, dan kalau ada IP allowlist, IP VPS ini masuk. Setelah dibenerin, `npm run server:check` harus PASS di baris `facilitator (cdp) /supported` dan nyantumin `v2 exact` buat eip155:8453.
+
+**Why:** Tanpa auth CDP yang jalan, `server.mjs` nolak start (dia cek `/supported` waktu start), dan gerbang $0,01 mainnet (R2) nggak bisa jalan.
+
+**Context:** Yang udah dicek dan bukan penyebab: bentuk key-nya bener (ID bentuk UUID, secret Ed25519 base64 64 byte, tanpa kutip), jam VPS sama dengan header `date` CDP, header auth dibikin `@coinbase/x402` 2.1.0 (`createFacilitatorConfig`) dan bentuk JWT-nya lolos tes offline (`test/server.sim.mjs`). Nilai key nggak pernah dicetak.
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** akses portal CDP (builder)
+
 ## Infrastructure
 
 ### Bersihin key dan wallet setelah penjurian
