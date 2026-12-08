@@ -1,2 +1,4 @@
 {"at":"2026-12-08T06:26:32.615Z","send":false,"aborted":"simulation failed: approve=success swap=failure The contract function \"exactInputSingle\" reverted with the following reason:\nSTF"}
 {"at":"2026-12-08T06:26:45.808Z","send":false,"aborted":"wallet not funded: USDC 0 (need 0.5), ETH 0"}
+{"at":"2026-12-08T17:21:38.568Z","send":false,"block":"67800616","deviationPct":0.458,"feedAgeMin":52.2,"blockers":[]}
+{"at":"2026-12-08T17:21:53.126Z","send":true,"block":"67800689","deviationPct":0.458,"feedAgeMin":52.4,"blockers":[]}

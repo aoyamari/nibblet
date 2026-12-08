@@ -1,0 +1,53 @@
+{
+ "status": "SWAPPED",
+ "label": "TEST swap from own wallet, not traction",
+ "network": "eip155:8453",
+ "wallet": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+ "approveTx": "0x4381dec910f3ec8848ae6df6240ca040a9add7a74e9ea27593d10bc034633e37",
+ "swapTx": "0x214ccc36339495d4a4cb67245faa2fa4217c016086a55a2bea70919be9d6b1a6",
+ "block": "67800696",
+ "gasUsed": "211393",
+ "effectiveGasPrice": "6000000",
+ "aerodrome": {
+  "pool": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
+  "router": "0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F",
+  "factory": "0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef"
+ },
+ "amountInUsdc": "0.5",
+ "minOutRaw": "378233",
+ "quotedOutRaw": "384194",
+ "received": {
+  "nvdacRaw": 0.00384194,
+  "nvdacUI": 0.003844006731576037,
+  "pricePerRawToken": 130.14258421526625
+ },
+ "feedAtExecution": {
+  "answerPerRawToken": 129.54920217,
+  "updatedAt": "2026-12-08T16:29:28.000Z",
+  "ageMin": 52.5,
+  "uiMultiplier": "1.000537939576369481"
+ },
+ "deviationPct": 0.458,
+ "quoteDeviationPct": 0.458,
+ "balancesBefore": {
+  "eth": "0.0005",
+  "ethWei": "500000000000000",
+  "usdc": "1",
+  "usdcRaw": "1000000",
+  "nvdacRaw": "0",
+  "nvdac": "0",
+  "nvdacUI": "0",
+  "usdcAllowanceToRouter": "0"
+ },
+ "balancesAfter": {
+  "eth": "0.000498393275063674",
+  "ethWei": "498393275063674",
+  "usdc": "0.5",
+  "usdcRaw": "500000",
+  "nvdacRaw": "384194",
+  "nvdac": "0.00384194",
+  "nvdacUI": "0.003844",
+  "usdcAllowanceToRouter": "0"
+ },
+ "explorer": "https://basescan.org/tx/0x214ccc36339495d4a4cb67245faa2fa4217c016086a55a2bea70919be9d6b1a6"
+}
