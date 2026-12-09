@@ -1,0 +1,154 @@
+{
+  "label": "builder seed, not revenue",
+  "note": "USDC the builder sent to the vault with a plain transfer to fund the first on-chain buy. It is not revenue: x402 revenue is the payments listed, today only the $0.01 gate self-payment (test, not traction). MIN_BUY 500000 is a constant (contracts/Vault.sol:138) and the 40% cap (:137, :336) needs an invest budget of at least $1.25 for a first $0.50 buy, which is why a seed exists. The vault has no withdraw path: the 30% reserve and every share bought stay locked for good, and the 10% opex (at most $0.20 a day) goes to the opexWallet.",
+  "at": "2026-12-09T12:49:15.102Z",
+  "network": "eip155:8453",
+  "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "scanned": {
+    "from": "68131665",
+    "to": "68150891"
+  },
+  "decidedSeed": "2100000",
+  "seedFrom": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+  "seed": {
+    "total": "2100000",
+    "totalUsd": "2.100000",
+    "transfers": [
+      {
+        "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+        "block": "68150685",
+        "logIndex": 111,
+        "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+        "amount": "2100000",
+        "kind": "plain",
+        "nonce": null,
+        "status": "success",
+        "role": "owner/deployer",
+        "explorer": "https://basescan.org/tx/0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a"
+      }
+    ]
+  },
+  "revenue": {
+    "label": "x402 payments (EIP-3009), the gate self-payment included: test, not traction",
+    "total": "10000",
+    "totalUsd": "0.010000",
+    "gateTx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+    "gateLabel": "test, not traction",
+    "transfers": [
+      {
+        "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+        "block": "68139446",
+        "logIndex": 36,
+        "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+        "amount": "10000",
+        "kind": "payment",
+        "nonce": "0xb7a340793ac298883ab6888122e1cb1136857d425a8778a4e1f1c356bdfd2b4b",
+        "status": "success",
+        "role": "owner/deployer",
+        "explorer": "https://basescan.org/tx/0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e"
+      }
+    ]
+  },
+  "otherPlainTransfers": [],
+  "vaultNow": {
+    "block": "68150891",
+    "usdc": "2110000",
+    "recordedBalance": "0",
+    "allocationCount": "0",
+    "reservedUSDC": "0",
+    "investTotal": "0",
+    "spentTotal": "0",
+    "opexDay": "0",
+    "opexUsedToday": "0"
+  },
+  "balances": {
+    "publicnode": "2110000",
+    "base.org": "2110000",
+    "usdcIn": "2110000",
+    "usdcOut": "0"
+  },
+  "allocateNow": {
+    "inflow": "2110000",
+    "reserve": "633000",
+    "opex": "200000",
+    "invest": "1277000",
+    "investTotalAfter": "1277000",
+    "firstBuyFits": true,
+    "investNeeded": "1250000"
+  },
+  "staysInVaultAfterAllocate": "1910000",
+  "providers": [
+    "publicnode",
+    "base.org"
+  ],
+  "allPass": true,
+  "checks": [
+    {
+      "provider": "publicnode",
+      "name": "RPC serves Base mainnet",
+      "pass": true,
+      "detail": "chain 8453"
+    },
+    {
+      "provider": "base.org",
+      "name": "RPC serves Base mainnet",
+      "pass": true,
+      "detail": "chain 8453"
+    },
+    {
+      "provider": "both",
+      "name": "base.org reads every transfer publicnode found from its own receipt, same sender, amount and class (blocks 68131665..68150891)",
+      "pass": true,
+      "detail": "2 in, 0 out"
+    },
+    {
+      "provider": "publicnode",
+      "name": "nothing missed: vault USDC at the pinned block == all USDC in - all USDC out since deploy",
+      "pass": true,
+      "detail": "balance 2.110000, in 2.110000, out 0.000000"
+    },
+    {
+      "provider": "base.org",
+      "name": "nothing missed: vault USDC at the pinned block == all USDC in - all USDC out since deploy",
+      "pass": true,
+      "detail": "balance 2.110000, in 2.110000, out 0.000000"
+    },
+    {
+      "provider": "publicnode",
+      "name": "the gate payment is there once: an x402 payment of 10000 from the gate payer",
+      "pass": true,
+      "detail": "payment 10000 from 0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE"
+    },
+    {
+      "provider": "publicnode",
+      "name": "every transfer to the vault landed (receipt status success)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "provider": "publicnode",
+      "name": "seed: plain transfers from 0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE add up to the decided 2.100000 USDC",
+      "pass": true,
+      "detail": "1 transfer(s), 2.100000 USDC"
+    },
+    {
+      "provider": "publicnode",
+      "name": "vault constants match the ones this script computes with (30/10, $0.20 a day, cap 40%, min $0.50)",
+      "pass": true,
+      "detail": "3000 1000 200000 4000 500000"
+    },
+    {
+      "provider": "publicnode",
+      "name": "nothing allocated yet: the vault USDC is exactly the transfers listed (gate + seed + any other)",
+      "pass": true,
+      "detail": "vault 2.110000 vs transfers 2.110000, recordedBalance 0"
+    },
+    {
+      "provider": "publicnode",
+      "name": "a first $0.50 buy fits once the unallocated USDC is allocated (invest budget >= 1.250000 for the 40% cap)",
+      "pass": true,
+      "detail": "allocate now: inflow 2.110000 -> reserve 0.633000, opex 0.200000, invest 1.277000; investTotal 1.277000"
+    }
+  ]
+}

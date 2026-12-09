@@ -1,0 +1,75 @@
+{
+  "label": "builder seed, not revenue",
+  "note": "One plain USDC transfer() from the vault owner to the mainnet vault, to fund the first on-chain buy. It is not revenue: x402 revenue is the $0.01 gate self-payment (test, not traction). Kept in the vault for good except the 10% opex; see README \"Mainnet money\".",
+  "at": "2026-12-09T12:48:35.667Z",
+  "network": "eip155:8453",
+  "token": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+  "to": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+  "amount": "2100000",
+  "amountUsd": "2.1",
+  "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+  "block": "68150685",
+  "explorer": "https://basescan.org/tx/0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+  "nonce": 3,
+  "gasUsed": "45059",
+  "effectiveGasPrice": "30669401",
+  "l1Fee": "3429222945",
+  "feeWei": "1385361762604",
+  "next": "node lab/seed_check.mjs --from 0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+  "providers": [
+    "publicnode",
+    "base.org"
+  ],
+  "allPass": true,
+  "checks": [
+    {
+      "provider": "publicnode",
+      "name": "receipt status success",
+      "pass": true,
+      "detail": "block 68150685"
+    },
+    {
+      "provider": "publicnode",
+      "name": "tx from the owner to the USDC contract, calldata transfer(vault, 2100000), no ETH value",
+      "pass": true,
+      "detail": "selector 0xa9059cbb"
+    },
+    {
+      "provider": "publicnode",
+      "name": "exactly one USDC Transfer, owner -> vault 2100000",
+      "pass": true,
+      "detail": "1 USDC Transfer(s)"
+    },
+    {
+      "provider": "publicnode",
+      "name": "no AuthorizationUsed: a plain transfer, not EIP-3009 (agent.mjs counts it as unattributed inflow, not a payment)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "provider": "base.org",
+      "name": "receipt status success",
+      "pass": true,
+      "detail": "block 68150685"
+    },
+    {
+      "provider": "base.org",
+      "name": "tx from the owner to the USDC contract, calldata transfer(vault, 2100000), no ETH value",
+      "pass": true,
+      "detail": "selector 0xa9059cbb"
+    },
+    {
+      "provider": "base.org",
+      "name": "exactly one USDC Transfer, owner -> vault 2100000",
+      "pass": true,
+      "detail": "1 USDC Transfer(s)"
+    },
+    {
+      "provider": "base.org",
+      "name": "no AuthorizationUsed: a plain transfer, not EIP-3009 (agent.mjs counts it as unattributed inflow, not a payment)",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}
