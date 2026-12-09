@@ -12,8 +12,8 @@
 # answers (answers.json, mode 600, atomic writes) so a restart does not lose an answer someone paid for. LimitNOFILE
 # sits above server.mjs's maxConnections (1024) plus its outbound sockets.
 #
-# Network: config/server.base-sepolia.json until the mainnet vault exists (deployments/base.json); then switch the
-# config argument to config/server.base.json and restart this unit. Caddy needs no change for that.
+# Network: Base mainnet (config/server.base.json, payTo = deployments/base.json, vault 0x66e05A88...5626B deployed
+# 2026-12-09). Until then it served Base Sepolia (config/server.base-sepolia.json). Caddy needed no change.
 
 [Unit]
 Description=Stocks Maxxing x402 preflight (server.mjs)
@@ -28,7 +28,7 @@ BindReadOnlyPaths=/root/stocksmaxxing:/srv/stocksmaxxing
 WorkingDirectory=/srv/stocksmaxxing
 EnvironmentFile=/etc/stocksmaxxing/server.env
 Environment=NODE_OPTIONS=--dns-result-order=ipv4first
-ExecStart=/usr/bin/node /srv/stocksmaxxing/server.mjs config/server.base-sepolia.json
+ExecStart=/usr/bin/node /srv/stocksmaxxing/server.mjs config/server.base.json
 Restart=always
 RestartSec=3
 StateDirectory=stocksmaxxing

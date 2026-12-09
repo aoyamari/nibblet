@@ -1,0 +1,284 @@
+{
+  "network": "base",
+  "chainId": 8453,
+  "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+  "deployTx": "0xcea3780d3a28104f42cf9c4e1ed31e37240f0ce2b5b2fe184ad61026c9bb06b3",
+  "block": "68131665",
+  "deployer": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+  "deployerNonce": 2,
+  "gasUsed": "2097145",
+  "effectiveGasPrice": "6799254",
+  "l1Fee": "75129785765",
+  "feeWei": "14334151315595",
+  "initcodeHash": "0xbd2ed74a554a499d82ca9a9ea1ab7f520de8a11cca702605c714d2d7cb5294fd",
+  "solc": "0.8.28+commit.7893614a",
+  "sourcify": "exact_match",
+  "sourcifyRepo": "https://repo.sourcify.dev/8453/0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+  "roles": {
+    "owner": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+    "opexWallet": "0x9599063056DF994490b919afC26b396879c8C38d",
+    "agent": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd"
+  },
+  "tokens": [
+    {
+      "symbol": "NVDAc",
+      "token": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "feed": "0x04689a41629776563E6822F76f2e57D148d28513",
+      "pool": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9"
+    },
+    {
+      "symbol": "AAPLc",
+      "token": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+      "pool": "0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0"
+    },
+    {
+      "symbol": "GOOGLc",
+      "token": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "feed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+      "pool": "0xB1987CAD1682841b4b641d50E520777eC5Ab5542"
+    },
+    {
+      "symbol": "TSLAc",
+      "token": "0xb2000000000000000000001e800a7f5189430cD0",
+      "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+      "pool": "0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB"
+    }
+  ],
+  "preDeployCheck": "deploy.mjs check: SIAP DEPLOY, 0 FAIL, 4 WARN (AAPLc and TSLAc feeds stale with the market closed; buy simulations StalePrice), accepted by the builder",
+  "verifyScript": "deploy.mjs verify: VERIFIED, 0 FAIL",
+  "providers": [
+    "publicnode",
+    "base.org"
+  ],
+  "allPass": true,
+  "checks": [
+    {
+      "provider": "publicnode",
+      "what": "bytecode present at the vault",
+      "pass": true,
+      "value": {
+        "bytes": 7129,
+        "codeHash": "0x47616617dd63c9fa2e0b46a5a8d808dda0f9fe57f1a5c35f627e0721b5622846"
+      }
+    },
+    {
+      "provider": "publicnode",
+      "what": "owner = deployer",
+      "pass": true,
+      "value": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE"
+    },
+    {
+      "provider": "publicnode",
+      "what": "opexWallet = 0x9599…C38d (not the retired 0x1E96…6FEc)",
+      "pass": true,
+      "value": "0x9599063056DF994490b919afC26b396879c8C38d"
+    },
+    {
+      "provider": "publicnode",
+      "what": "agent = 0x66e2…0AEd",
+      "pass": true,
+      "value": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd"
+    },
+    {
+      "provider": "publicnode",
+      "what": "split 30/10/60 (RESERVE_BPS 3000, OPEX_BPS 1000, invest = the rest 6000)",
+      "pass": true,
+      "value": {
+        "reserve": "3000",
+        "opex": "1000",
+        "invest": "6000"
+      }
+    },
+    {
+      "provider": "publicnode",
+      "what": "opex cap $0.20 per day (OPEX_PER_DAY 200000, USDC 6 dec)",
+      "pass": true,
+      "value": "200000"
+    },
+    {
+      "provider": "publicnode",
+      "what": "cap 40% per token, minimum buy $0.50",
+      "pass": true,
+      "value": {
+        "cap": "4000",
+        "minBuy": "500000"
+      }
+    },
+    {
+      "provider": "publicnode",
+      "what": "allowlist is exactly NVDAc, TSLAc, AAPLc, GOOGLc (tokens() length 4, symbols on chain)",
+      "pass": true,
+      "value": [
+        [
+          "0xb20000000000000000000078ee7ce2fE4908108C",
+          "NVDAc"
+        ],
+        [
+          "0xb200000000000000000000C2e324d24d7eEcd1fb",
+          "AAPLc"
+        ],
+        [
+          "0xb2000000000000000000002D0BA3164cc74f58B7",
+          "GOOGLc"
+        ],
+        [
+          "0xb2000000000000000000001e800a7f5189430cD0",
+          "TSLAc"
+        ]
+      ]
+    },
+    {
+      "provider": "publicnode",
+      "what": "deploy tx: success, from deployer, contract = vault, nonce 2, no value",
+      "pass": true,
+      "value": {
+        "status": "success",
+        "block": "68131665",
+        "nonce": 2,
+        "gasUsed": "2097145"
+      }
+    },
+    {
+      "provider": "publicnode",
+      "what": "deployer sent nothing else (nonce now 3)",
+      "pass": true,
+      "value": 3
+    },
+    {
+      "provider": "base.org",
+      "what": "bytecode present at the vault",
+      "pass": true,
+      "value": {
+        "bytes": 7129,
+        "codeHash": "0x47616617dd63c9fa2e0b46a5a8d808dda0f9fe57f1a5c35f627e0721b5622846"
+      }
+    },
+    {
+      "provider": "base.org",
+      "what": "owner = deployer",
+      "pass": true,
+      "value": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE"
+    },
+    {
+      "provider": "base.org",
+      "what": "opexWallet = 0x9599…C38d (not the retired 0x1E96…6FEc)",
+      "pass": true,
+      "value": "0x9599063056DF994490b919afC26b396879c8C38d"
+    },
+    {
+      "provider": "base.org",
+      "what": "agent = 0x66e2…0AEd",
+      "pass": true,
+      "value": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd"
+    },
+    {
+      "provider": "base.org",
+      "what": "split 30/10/60 (RESERVE_BPS 3000, OPEX_BPS 1000, invest = the rest 6000)",
+      "pass": true,
+      "value": {
+        "reserve": "3000",
+        "opex": "1000",
+        "invest": "6000"
+      }
+    },
+    {
+      "provider": "base.org",
+      "what": "opex cap $0.20 per day (OPEX_PER_DAY 200000, USDC 6 dec)",
+      "pass": true,
+      "value": "200000"
+    },
+    {
+      "provider": "base.org",
+      "what": "cap 40% per token, minimum buy $0.50",
+      "pass": true,
+      "value": {
+        "cap": "4000",
+        "minBuy": "500000"
+      }
+    },
+    {
+      "provider": "base.org",
+      "what": "allowlist is exactly NVDAc, TSLAc, AAPLc, GOOGLc (tokens() length 4, symbols on chain)",
+      "pass": true,
+      "value": [
+        [
+          "0xb20000000000000000000078ee7ce2fE4908108C",
+          "NVDAc"
+        ],
+        [
+          "0xb200000000000000000000C2e324d24d7eEcd1fb",
+          "AAPLc"
+        ],
+        [
+          "0xb2000000000000000000002D0BA3164cc74f58B7",
+          "GOOGLc"
+        ],
+        [
+          "0xb2000000000000000000001e800a7f5189430cD0",
+          "TSLAc"
+        ]
+      ]
+    },
+    {
+      "provider": "base.org",
+      "what": "deploy tx: success, from deployer, contract = vault, nonce 2, no value",
+      "pass": true,
+      "value": {
+        "status": "success",
+        "block": "68131665",
+        "nonce": 2,
+        "gasUsed": "2097145"
+      }
+    },
+    {
+      "provider": "base.org",
+      "what": "deployer sent nothing else (nonce now 3)",
+      "pass": true,
+      "value": 3
+    },
+    {
+      "provider": "both",
+      "what": "both providers see the same code hash and receipt block",
+      "pass": true,
+      "value": {
+        "codeHash": "0x47616617dd63c9fa2e0b46a5a8d808dda0f9fe57f1a5c35f627e0721b5622846",
+        "block": "68131665"
+      }
+    }
+  ],
+  "at": "2026-12-09T11:46:29.314Z",
+  "service": {
+    "unit": "stocksmaxxing-preflight.service -> server.mjs config/server.base.json (daemon-reload + restart, Caddy and ports 4199/20128 unchanged)",
+    "startLine": "eip155:8453 | payTo vault 0x66e05A882AB4C08E404c59E56399b74EE9A5626B | price 0.01 USDC (eip3009) | agent 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd (= vault.agent(), key loaded) | answers 0 kept",
+    "health": {
+      "status": 200,
+      "network": "eip155:8453",
+      "payTo": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+    },
+    "unpaidPreflight": {
+      "request": "GET /preflight?token=NVDAc&usd=0.50",
+      "status": 402,
+      "x402Version": 2,
+      "scheme": "exact",
+      "network": "eip155:8453",
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "payTo": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+      "amount": "10000",
+      "extra": {
+        "name": "USD Coin",
+        "version": "2",
+        "assetTransferMethod": "eip3009"
+      }
+    },
+    "checks": {
+      "network8453": true,
+      "nativeUsdc": true,
+      "payToNewVault": true,
+      "amount1Cent": true
+    },
+    "paid": false,
+    "at": "2026-12-09T11:53:23.015Z"
+  }
+}
