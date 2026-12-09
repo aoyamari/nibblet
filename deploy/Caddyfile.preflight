@@ -8,7 +8,7 @@ preflight.147-135-78-16.sslip.io {
 		Referrer-Policy no-referrer
 		-Server
 	}
-	@app path /preflight /health
+	@app path /preflight /health /verify.json
 	handle @app {
 		reverse_proxy 127.0.0.1:8402
 	}
