@@ -289,6 +289,8 @@ An unreadable lock counts as held. Dry-run takes no lock: it never signs.
 - `crossRpc`: a second https RPC from another provider than the server's. Required.
 - `closeMarginSec`: 900 by default; 300 at least.
 - `dropAfterSec`: 600 by default; 300 at least.
+- `maxTxPerDay`: 6 by default, 1 to 50 (see below).
+- `minAgentEth`: `"0.0002"` by default.
 
 **One cycle.**
 
@@ -342,7 +344,45 @@ reverts, a reverted receipt, or no receipt. Also: the two RPCs disagree, or the 
 - its evidence and its output line say `dry-run, belum on-chain`.
 
 **Output.** One evidence file per cycle (`evidence/agent/`, mode 600, written atomically like the journal) holds
-addresses, hashes, verdicts and amounts only. The
+addresses, hashes, verdicts and amounts only. A run that ends at a guard (below) writes none. The
 key comes from the config's `agent` block (the environment, else `/etc/stocksmaxxing/server.env`), must be
 `vault.agent()`, and is never printed.
+
+### Autonomous runs (timer)
+
+`deploy/stocksmaxxing-agent.timer` starts `deploy/stocksmaxxing-agent.service` every 15 minutes, around the clock. Each
+start is one cycle of `agent.mjs config/agent.base.json --send --mainnet`; `agent.mjs` decides whether to act. Both
+units live in the repo only; the builder installs them.
+
+The unit runs as root in `/root/stocksmaxxing`, not as a DynamicUser like the preflight. The journal, the lock and
+the evidence of manual `--send` runs are root-owned (mode 600) there, and the timer must use the same files: one lock
+and one journal, so a manual run and a timer run never both sign. Only `state/` and `evidence/agent/` are writable.
+The CDP credentials from the shared env file are unset for the agent.
+
+Guards, in the order a run meets them:
+
+| Guard | Where | Outcome |
+|---|---|---|
+| Kill switch: `/etc/stocksmaxxing/agent.disabled` exists, or cannot be checked | before the lock and any chain read | skip `KILL_SWITCH`, exit 0 |
+| NYSE closed on the wall clock (weekend, holiday, before 09:30 or after the close ET) | before the lock and any chain read | skip `MARKET_CLOSED`, exit 0 |
+| Lock held by another instance (a manual run, a slow timer run) | before any chain read | refused `LOCK_HELD`, exit 2 |
+| `maxTxPerDay` transactions already sent this UTC day (journal: open and settled, landed, reverted or dropped) | after the journal is resolved, no chain read | skip `DAILY_TX_CAP`, exit 0 |
+| Agent ETH under `minAgentEth` | before the vault is read | stop `AGENT_ETH_UNDER_FLOOR`, exit 1 (top up by hand) |
+| No inflow, and budget left under the vault minimum ($0.50) | after the vault state (both RPCs) | skip `NO_INFLOW_BUDGET_UNDER_MINIMUM`, exit 0 |
+| Kill switch, then the daily cap, again | right before each transaction (allocate, every buy) | that step and the rest of the cycle skipped, exit 0 |
+
+The fixed path of the kill switch is not a config key, so no config can move it. Dry-run passes the same guards,
+and its planned calls count toward the cap, but it writes no run log.
+
+**Run log.** Every send run prints one line (`journalctl -u stocksmaxxing-agent`) and appends one JSON line to
+`state/agent-8453-runs.jsonl` (mode 600, not in git): `at`, `mode`, `code`, `decision`, `why`, `block`, `tx`. The
+`decision` is `skip`, `sent`, `no-tx`, `stopped` or `refused`.
+
+**A stop is not the end.** With `--every`, a cycle that stops ends the loop. Under the timer, the next run 15 minutes
+later tries again, and the unit shows `failed` meanwhile. Reverts cost gas on each retry; the daily cap bounds that at
+6 transactions a day. A stop that needs a human (corrupt journal, a nonce used elsewhere) repeats on every run without
+sending anything.
+
+At the first mainnet dry-run with these guards (9 Dec 2026, block 68227774), the run skipped
+`NO_INFLOW_BUDGET_UNDER_MINIMUM`: no inflow, and $0.277 budget left after the first two buys.
 

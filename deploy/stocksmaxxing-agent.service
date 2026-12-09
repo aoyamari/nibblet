@@ -1,0 +1,54 @@
+# T11: the vault agent, one cycle per start, started by stocksmaxxing-agent.timer (every 15 minutes). Installed by the
+# builder as /etc/systemd/system/stocksmaxxing-agent.service; nothing here enables it.
+#
+# Each run is agent.mjs config/agent.base.json --send --mainnet, and agent.mjs decides whether to act (see its header):
+# kill switch /etc/stocksmaxxing/agent.disabled, NYSE hours on the wall clock, the lock, the daily cap (6 tx per UTC day,
+# from the journal), the agent ETH floor (0.0002), nothing to do (no inflow and budget left under the vault minimum).
+# Every run prints one line (journalctl -u stocksmaxxing-agent) and appends one JSON line to state/agent-8453-runs.jsonl.
+#
+# User root, not DynamicUser like the preflight: the journal (state/agent-8453.json), the lock and the evidence of the
+# manual --send runs are root-owned, mode 600, under /root/stocksmaxxing, and the timer must use exactly those (one lock,
+# one journal: a manual run and a timer run can never both sign). Only state/ and evidence/agent/ are writable; the rest
+# of the filesystem is read-only. The EnvironmentFile is root-only and read by systemd; agent.mjs takes AGENT_PRIVATE_KEY
+# from it and deletes it from its environment. The CDP credentials in the same file are unset (the agent does not use
+# them). IPv4 first, like the preflight service.
+#
+# Exit 0 = cycle done or skipped at a guard; 1 = stopped fail-closed (the unit shows failed; the next run 15 minutes
+# later tries again, bounded by the daily cap); 2 = refused (lock held, wrong key).
+
+[Unit]
+Description=Stocks Maxxing vault agent, one cycle (agent.mjs --send --mainnet)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/root/stocksmaxxing
+EnvironmentFile=/etc/stocksmaxxing/server.env
+UnsetEnvironment=CDP_API_KEY_ID CDP_API_KEY_SECRET
+Environment=NODE_OPTIONS=--dns-result-order=ipv4first
+ExecStart=/usr/bin/node /root/stocksmaxxing/agent.mjs config/agent.base.json --send --mainnet
+TimeoutStartSec=15min
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/stocksmaxxing/state /root/stocksmaxxing/evidence/agent
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=512M

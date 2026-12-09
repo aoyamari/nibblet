@@ -1,0 +1,9 @@
+T11 mainnet dry-run with the timer guards (npm run agent:dry-run, no --send), 2026-12-09T17:05:29Z (12:05 ET, NYSE open).
+Read only: an idle run writes no evidence file and dry-run writes no run log; the journal state/agent-8453.json kept its
+mtime (15:12:30 UTC, the builder's --send run) and size, 0 pending, 3 done (all three sent this UTC day: cap room 3 of 6).
+
+dry-run, belum on-chain | base vault 0x66e05A882AB4C08E404c59E56399b74EE9A5626B agent 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd | skip NO_INFLOW_BUDGET_UNDER_MINIMUM (no inflow, budget left $0.277 < vault minimum $0.5, block 68227774)
+exit 0
+
+Guards passed before that skip: kill switch absent, market open (wall clock), lock not taken (dry-run), daily cap 3 < 6,
+agent ETH at or above 0.0002, vault state equal on both RPCs.

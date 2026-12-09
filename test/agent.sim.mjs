@@ -9,8 +9,9 @@
 // and closing | D preflight NO_GO per token | E allocate, key and journal fail-closed | F send faults (nonce gap, gas
 // cap, ETH, rejected, pending, lost answer, revert, foreign nonce, foreign journal, fee and nonce change before
 // signing, another hash, a landed event with other refs) | G RPC failures | I lock (in process, and two agent
-// processes on one lock) | J second RPC disagrees | H CLI and live Sepolia (read only) | L leaks over everything
-// printed and written.
+// processes on one lock) | J second RPC disagrees | K guards of the autonomous runs (T11 timer: gate, kill switch,
+// daily cap, ETH floor, nothing to do, run log, unit files) | H CLI and live Sepolia (read only) | L leaks over
+// everything printed and written.
 //   node test/agent.sim.mjs --lock-child <json>   one agent process for group I (started by this suite)
 //
 // Exit codes: 0 all pass | 1 an agent.mjs assertion failed | 2 harness failure (RPC, a prelude that did not run).
@@ -20,7 +21,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   decodeEventLog, encodeAbiParameters, encodeDeployData, encodeFunctionData, getAbiItem, getContractAddress, getAddress, keccak256, parseAbi,
-  parseEventLogs, parseGwei, parseSignature, parseTransaction, recoverTransactionAddress, toEventSelector, toHex,
+  parseEther, parseEventLogs, parseGwei, parseSignature, parseTransaction, recoverTransactionAddress, toEventSelector, toHex,
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { compileWithMocks } from '../lib/build.mjs';
@@ -28,6 +29,7 @@ import * as chain from '../lib/chain.mjs';
 import * as S from './sim-vault.mjs';
 import {
   runCycle, runAgent, acquireLock, modeFrom, loadAgentConfig, errorName, liveIo, vaultAgentAbi, MAINNET, CLOSE_MARGIN_DEFAULT, DRY_RUN_LABEL,
+  gate, killSwitchOn, txsToday, summaryOf, KILL_SWITCH,
 } from '../agent.mjs';
 import { vaultFromDeployment } from '../server.mjs';
 
@@ -321,7 +323,8 @@ function simCfg(over = {}) {
   cfgSeq += 1;
   return {
     path: '(test)', server: { network: 'base', chainId: MAINNET }, agent: null, maxBuy: USD, maxFeeWei: parseGwei('0.05'),
-    crossRpc: '(test: the simulated second RPC)', closeMargin: BigInt(CLOSE_MARGIN_DEFAULT), receiptTimeoutSec: 1, dropAfterSec: 600, logChunk: 10_000n, evidenceDir: EV_DIR, journal: join(TMP, `journal-${cfgSeq}.json`), ...over,
+    crossRpc: '(test: the simulated second RPC)', closeMargin: BigInt(CLOSE_MARGIN_DEFAULT), receiptTimeoutSec: 1, dropAfterSec: 600, logChunk: 10_000n, evidenceDir: EV_DIR, journal: join(TMP, `journal-${cfgSeq}.json`),
+    maxTxPerDay: 6, minAgentEthWei: parseEther('0.0002'), killSwitch: join(TMP, `agent.disabled-${cfgSeq}`), runLog: join(TMP, `runs-${cfgSeq}.jsonl`), ...over,
   };
 }
 const SEND = { send: true, every: 0 };
@@ -373,6 +376,15 @@ function pure() {
   const m = loadAgentConfig(MAINNET_CFG);
   eq(g, 'mainnet agent config: chain 8453, agent = the T10 agent from the server config, key from the root-only env file', [m.server.chainId, m.agent.address, m.agent.envFile, m.agent.keyVar],
     [8453, '0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd', '/etc/stocksmaxxing/server.env', 'AGENT_PRIVATE_KEY']);
+  eq(g, 'mainnet agent config (T11): 6 tx per UTC day, ETH floor 0.0002, kill switch /etc/stocksmaxxing/agent.disabled, run log state/agent-8453-runs.jsonl', [m.maxTxPerDay, m.minAgentEthWei, m.killSwitch, m.runLog],
+    [6, 200_000_000_000_000n, '/etc/stocksmaxxing/agent.disabled', 'state/agent-8453-runs.jsonl']);
+  eq(g, 'config (T11): maxTxPerDay 0 or 51 and minAgentEth 0 or not a number refused; a killSwitch in a config is ignored (the path is fixed)', [
+    throws(() => loadAgentConfig(cfgFile({ agent: K, maxTxPerDay: 0 })), /maxTxPerDay must be an integer 1\.\.50/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, maxTxPerDay: 51 })), /maxTxPerDay must be an integer 1\.\.50/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, minAgentEth: '0' })), /minAgentEth must be above 0/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, minAgentEth: 'lots' })), /minAgentEth must be a decimal/),
+    loadAgentConfig(cfgFile({ agent: K, killSwitch: join(TMP, 'elsewhere') })).killSwitch,
+  ], [true, true, true, true, KILL_SWITCH]);
   eq(g, 'mainnet and Sepolia agent configs: crossRpc on another provider than the server RPC, close margin 900 s', [MAINNET_CFG, SEPOLIA_CFG].map((f) => { const c = loadAgentConfig(f); return [providerOf(c.crossRpc) !== providerOf(c.server.rpc), c.closeMargin]; }),
     [[true, 900n], [true, 900n]]);
 }
@@ -398,8 +410,8 @@ async function mainFlow() {
   eq(g, 'dry-run: every planned buy had verdict GO with market and executable GO, no reasons', dry.ev.buys.slice(0, 2).map((b) => [b.verdict?.verdict, b.verdict?.marketVerdict, b.verdict?.executableVerdict, b.verdict?.reasons]),
     [['GO', 'GO', 'GO', []], ['GO', 'GO', 'GO', []]]);
   eq(g, 'dry-run: nothing signed or broadcast, chain unchanged, no journal file', [sc.sim.stats.sendRaw, sc.sim.history.length, existsSync(cfg.journal), dry.ev.sent], [0, 0, false, []]);
-  eq(g, 'dry-run: the evidence file is the cycle record', readFileSync(dry.ev.file, 'utf8').trim() === chain.toJson(dry.ev, 2), true);
-  eq(g, 'dry-run evidence (Hermes #2, #4): labelled "dry-run, belum on-chain" as its first field, file mode 600', [Object.keys(JSON.parse(readFileSync(dry.ev.file, 'utf8')))[0], dry.ev.label, modeOf(dry.ev.file)],
+  eq(g, 'dry-run: the evidence file is the cycle record', (readOr(dry.ev.file) ?? '').trim() === chain.toJson(dry.ev, 2), true);
+  eq(g, 'dry-run evidence (Hermes #2, #4): labelled "dry-run, belum on-chain" as its first field, file mode 600', [Object.keys(JSON.parse(readOr(dry.ev.file) ?? '{}'))[0] ?? null, dry.ev.label, modeOf(dry.ev.file)],
     ['label', DRY_RUN_LABEL, 0o600]);
   eq(g, 'dry-run (Hermes #4): block hash and vault state, the allocate simulation, the state for the buys and each planned buy agree on the second RPC', dry.ev.cross.map((x) => [x.step, x.ok]),
     [['state', true], ['allocate', true], ['buys', true], [`buy ${t1}`, true], [`buy ${t2}`, true]]);
@@ -420,15 +432,15 @@ async function mainFlow() {
   eq(g, 'send: tx gas = simulated gas x 1.25 (buy gas from preflight, under the 600k cap)', j.done.every((e) => BigInt(e.gas) > 0n && BigInt(e.gas) <= chain.GAS.limit * 5n) && s1.ev.buys.slice(0, 2).every((b) => b.verdict?.gas != null && BigInt(b.verdict.gas) <= chain.GAS.limit), true);
 
   const s2 = await cycle(sc, cfg, SEND);
-  eq(g, 'next cycle, nothing new: no allocate, every buy skipped on budget ($0.34 left), nothing sent', [s2.code, s2.ev.allocate, decisions(s2.ev).map((d) => d[3]), sc.sim.stats.sendRaw],
-    [0, null, ['BUDGET_LEFT_UNDER_MINIMUM', 'BUDGET_LEFT_UNDER_MINIMUM', 'BUDGET_LEFT_UNDER_MINIMUM'], 3]);
+  eq(g, 'next cycle, nothing new (T11 guard): no inflow and $0.34 left < $0.50 -> skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing sent, no evidence file', [s2.code, s2.ev.allocate, s2.ev.idle?.why, s2.ev.idle?.budgetLeft, s2.ev.buys.length, s2.ev.file ?? null, sc.sim.stats.sendRaw],
+    [0, null, 'NO_INFLOW_BUDGET_UNDER_MINIMUM', 340_000n, 0, null, 3]);
 
   // $0.50 more (x402): opex already at the daily cap -> invest + 0.35 = $1.69, cap 40% = $0.676 per token.
   await sc.sim.pay([{ acct: payerA, value: USD }]);
   const s3 = await cycle(sc, cfg, SEND);
   eq(g, 'second payment: allocate with 1 ref; tokens 1-2 skipped on the 40% cap ($0.176 room), token 3 bought', [s3.code, s3.ev.allocate?.refs.length, s3.ev.allocate?.landed?.inflow, s3.ev.allocate?.landed?.investTo, decisions(s3.ev)],
     [0, 1, USD, 1_690_000n, [[t1, 170_000n, 'skip', 'CAP_ROOM_UNDER_MINIMUM'], [t2, 170_000n, 'skip', 'CAP_ROOM_UNDER_MINIMUM'], [t3, USD, 'sent', null]]]);
-  eq(g, 'cap room = investTotal x 40% - spent, and every buy kept spent within it', [s3.ev.buys[0].capRoom, (await sc.sim.events('Purchased')).length, await sc.sim.read('spentTotal')], [176_000n, 3, 1_500_000n]);
+  eq(g, 'cap room = investTotal x 40% - spent, and every buy kept spent within it', [s3.ev.buys[0]?.capRoom ?? null, (await sc.sim.events('Purchased')).length, await sc.sim.read('spentTotal')], [176_000n, 3, 1_500_000n]);
   eq(g, 'one Allocated per inflow, refs claimed once each', [(await sc.sim.events('Allocated')).map((e) => e.args.refs.length)], [[2, 1]]);
   info.mainFlow = { vault: sc.vault, txs: sc.sim.stats.sendRaw };
 }
@@ -547,7 +559,7 @@ async function sendFaults() {
 
   const bal = f.balance;
   f.balance = 1_000n;
-  r = await cycle(sc, cfg, SEND);
+  r = await cycle(sc, { ...cfg, minAgentEthWei: 1n }, SEND); // floor at 1 wei: the per-transaction check alone
   eq(g, 'agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed', [r.code, r.ev.stopped?.why, stats.sendRaw], [1, 'AGENT_ETH_LOW', 0]);
   f.balance = bal;
 
@@ -650,13 +662,13 @@ async function rpcFailures() {
   const sc = await scenario({ pays });
   sc.sim.f.ctxThrows = true;
   const r = await cycle(sc, simCfg(), SEND);
-  const text = readFileSync(r.ev.file, 'utf8');
+  const text = readOr(r.ev.file) ?? '';
   eq(g, 'RPC down at the start -> stop UNAVAILABLE (exit 1); evidence carries [url], never the RPC URL', [r.code, r.ev.stopped?.why, text.includes('FAKEKEY') || text.includes('127.0.0.1:9'), text.includes('[url]')], [1, 'UNAVAILABLE', false, true]);
   sc.sim.f.ctxThrows = false;
 
   sc.sim.f.ctxDownFrom = sc.sim.stats.ctx + 3; // cycle ctx, buys ctx, then the first preflight reads through a dead RPC
   const p = await cycle(sc, simCfg(), DRY);
-  const ptext = readFileSync(p.ev.file, 'utf8');
+  const ptext = readOr(p.ev.file) ?? '';
   eq(g, 'preflight unavailable for token 1 -> the cycle stops (no skip to the next token)', [p.code, p.ev.stopped?.why, p.ev.stopped?.step, p.ev.buys.length, p.ev.buys[0]?.verdict?.unavailable, ptext.includes('FAKEKEY')], [1, 'UNAVAILABLE', 'buy', 1, true, false]);
 }
 
@@ -786,8 +798,125 @@ async function lockChild(arg) {
   await waitFor(() => existsSync(arg.go), 600_000, 'go');
   const lines = [];
   const t0 = Date.now();
-  const code = await runAgent({ cfg: simCfg({ journal: arg.journal, evidenceDir: arg.evDir }), mode: SEND, io: sc.sim.io, account: sc.agentAcct, vault: sc.vault, lockPath: arg.lock, log: (x) => lines.push(x) });
+  const code = await runAgent({ cfg: simCfg({ journal: arg.journal, evidenceDir: arg.evDir }), mode: SEND, io: sc.sim.io, account: sc.agentAcct, vault: sc.vault, lockPath: arg.lock, log: (x) => lines.push(x), now: () => new Date(Number(T.open) * 1000) });
   console.log(`LOCK-CHILD ${chain.toJson({ code, signed: sc.sim.stats.signed, sendRaw: sc.sim.stats.sendRaw, ms: Date.now() - t0, refused: lines.some((x) => /another agent instance holds/.test(x)) })}`);
+}
+
+// ------------------------------------------------------------------ K guards of the autonomous runs (T11 timer)
+
+/** io with every top-level call recorded, to show that a guard reads nothing from the chain. */
+function counting(io) {
+  const calls = [];
+  const wrapped = new Proxy(io, { get(t, k) { const v = t[k]; return typeof v === 'function' ? (...a) => { calls.push(String(k)); return v.apply(t, a); } : v; } });
+  return { io: wrapped, calls };
+}
+
+async function guards() {
+  const g = 'K guards';
+  const at = (t) => () => new Date(Number(t) * 1000);
+  const OPEN = at(T.open);
+  const pays = () => [{ acct: privateKeyToAccount(generatePrivateKey()), value: 10_000_000n }]; // invest $6.80, cap $2.72
+  const steps = (ev) => decisions(ev).map((d) => [d[2], d[3]]);
+
+  // Pure: the day count, the kill switch, the gate.
+  const mid = Number(T.open) - (Number(T.open) % 86_400);
+  const j = { pending: [{ sentAt: mid + 10 }], done: [{ sentAt: mid - 1 }, { sentAt: mid }, { sentAt: mid + 3600 }] };
+  eq(g, 'txsToday: open and settled entries sent since 00:00 UTC count, 23:59:59 the day before does not; the next UTC day starts at 0', [txsToday(j, mid + 7200), txsToday(j, mid + 86_400)], [3, 0]);
+  const ks = join(TMP, 'k-switch');
+  const asFile = join(TMP, 'k-file');
+  writeFileSync(asFile, '');
+  const off = killSwitchOn(ks);
+  writeFileSync(ks, '');
+  eq(g, 'kill switch: off when the file is missing, on when it exists, on when it cannot be checked (a file as its parent: ENOTDIR)', [off, killSwitchOn(ks), killSwitchOn(join(asFile, 'agent.disabled'))], [false, true, true]);
+  rmSync(ks);
+  const cfg0 = simCfg();
+  const xmas = BigInt(Date.UTC(2026, 11, 25, 16) / 1000); // Fri 25 Dec 2026, 11:00 ET: NYSE holiday
+  eq(g, 'gate (wall clock, NYSE calendar of lib/chain.mjs): trading hours -> go on; Saturday, Christmas 2026, 16:00 ET -> MARKET_CLOSED; kill switch unreadable -> KILL_SWITCH even when open', [
+    gate(cfg0, OPEN()), gate(cfg0, at(T.saturday)())?.detail.split(',')[0], gate(cfg0, at(xmas)())?.detail.split(',')[0], gate(cfg0, at(T.open + 5n * 3600n)())?.why,
+    gate(simCfg({ killSwitch: join(asFile, 'agent.disabled') }), OPEN())?.why,
+  ], [null, 'WEEKEND', 'HOLIDAY', 'MARKET_CLOSED', 'KILL_SWITCH']);
+
+  // runAgent: the gate ends a run before the lock and any chain read; every send run leaves one run log line.
+  const sc = await scenario({ pays: pays() });
+  const c = counting(sc.sim.io);
+  const kcfg = simCfg();
+  const lockPath = join(TMP, 'k.lock');
+  const lines = [];
+  const runA = (cfg, mode, now) => runAgent({ cfg, mode, io: c.io, account: sc.agentAcct, vault: sc.vault, lockPath, log: (x) => lines.push(x), now });
+  const runs = () => (existsSync(kcfg.runLog) ? readFileSync(kcfg.runLog, 'utf8').trim().split('\n').map((x) => JSON.parse(x)) : []);
+  const evCount = () => (existsSync(EV_DIR) ? readdirSync(EV_DIR).length : 0);
+  const ev0 = evCount();
+  let code = await runA(kcfg, SEND, at(T.saturday));
+  eq(g, 'send run on a Saturday: exit 0, no chain call, nothing signed, no evidence file; one run log line (mode 600) skip MARKET_CLOSED, printed too', [code, c.calls, sc.sim.stats.signed, evCount() - ev0, runs().map((x) => [x.decision, x.why, x.code]), modeOf(kcfg.runLog), /^send \| .* \| skip MARKET_CLOSED: WEEKEND/.test(lines.at(-1))],
+    [0, [], 0, 0, [['skip', 'MARKET_CLOSED', 0]], 0o600, true]);
+  writeFileSync(kcfg.killSwitch, '');
+  code = await runA(kcfg, SEND, OPEN);
+  eq(g, 'kill switch file there, market open: exit 0, no chain call, nothing signed; run log line skip KILL_SWITCH', [code, c.calls, sc.sim.stats.signed, runs().at(-1)?.why], [0, [], 0, 'KILL_SWITCH']);
+  code = await runA(kcfg, DRY, OPEN);
+  eq(g, 'dry-run with the kill switch on: the same gate (exit 0, no chain call), and dry-run adds no run log line', [code, c.calls, runs().length, lines.at(-1).startsWith(`${DRY_RUN_LABEL} | `)], [0, [], 2, true]);
+  rmSync(kcfg.killSwitch);
+  const hold = acquireLock(lockPath);
+  code = await runA(kcfg, SEND, OPEN);
+  hold.release();
+  eq(g, 'lock held by another instance: exit 2, nothing read; run log line refused LOCK_HELD', [code, c.calls, runs().at(-1)?.decision, runs().at(-1)?.why], [2, [], 'refused', 'LOCK_HELD']);
+  code = await runA(kcfg, SEND, OPEN);
+  const last = runs().at(-1);
+  eq(g, 'send run, market open: the cycle runs under the lock; run log line "sent" with the 4 hashes (allocate + 3 buys), lock released', [code, last?.decision, last?.tx?.length, last?.tx?.every((h) => /^0x[0-9a-f]{64}$/.test(h)), sc.sim.stats.sendRaw, existsSync(lockPath), runs().length],
+    [0, 'sent', 4, true, 4, false, 4]);
+
+  // Nothing to do.
+  const empty = await scenario({});
+  const e = counting(empty.sim.io);
+  let r = await runCycle({ cfg: simCfg(), mode: SEND, io: e.io, account: empty.agentAcct, vault: empty.vault, now: OPEN });
+  eq(g, 'nothing to do (no inflow, budget $0 < $0.50): exit 0, skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing signed, no evidence file', [r.code, r.ev.idle?.why, r.ev.buys.length, empty.sim.stats.signed, r.ev.file ?? null, summaryOf(r.ev).decision],
+    [0, 'NO_INFLOW_BUDGET_UNDER_MINIMUM', 0, 0, null, 'skip']);
+
+  // Daily cap.
+  const cs = await scenario({ pays: pays() });
+  const ccfg = simCfg({ maxTxPerDay: 1 });
+  r = await cycle(cs, ccfg, SEND, { now: OPEN });
+  eq(g, 'daily cap 1: the allocate is sent, the first buy is skipped DAILY_TX_CAP and the cycle ends there (exit 0)', [r.code, r.ev.allocate?.decision, steps(r.ev), cs.sim.stats.sendRaw], [0, 'sent', [['skip', 'DAILY_TX_CAP']], 1]);
+  const cc = counting(cs.sim.io);
+  r = await runCycle({ cfg: ccfg, mode: SEND, io: cc.io, account: cs.agentAcct, vault: cs.vault, now: OPEN });
+  eq(g, 'same UTC day, cap reached: exit 0, skip DAILY_TX_CAP from the journal alone (no chain call), no evidence file', [r.code, r.ev.idle?.why, r.ev.idle?.sentToday, cc.calls, r.ev.file ?? null], [0, 'DAILY_TX_CAP', 1, [], null]);
+  r = await cycle(cs, simCfg({ journal: ccfg.journal, maxTxPerDay: 3 }), SEND, { now: OPEN });
+  eq(g, 'cap 3 on that journal: no inflow but $6.80 budget left (not idle) -> 2 buys sent, the third skipped DAILY_TX_CAP', [r.code, r.ev.idle ?? null, r.ev.allocate, steps(r.ev), cs.sim.stats.sendRaw],
+    [0, null, null, [['sent', null], ['sent', null], ['skip', 'DAILY_TX_CAP']], 3]);
+  const ds = await scenario({ pays: pays() });
+  r = await cycle(ds, simCfg({ maxTxPerDay: 2 }), DRY, { now: OPEN });
+  eq(g, 'dry-run, cap 2: planned calls count toward the cap -> allocate and buy 1 planned, buy 2 skipped DAILY_TX_CAP', [r.code, r.ev.allocate?.decision, steps(r.ev)], [0, 'planned', [['planned', null], ['skip', 'DAILY_TX_CAP']]]);
+
+  // ETH floor.
+  const es = await scenario({ pays: pays() });
+  const fcfg = simCfg();
+  es.sim.f.balance = fcfg.minAgentEthWei - 1n;
+  r = await cycle(es, fcfg, SEND, { now: OPEN });
+  eq(g, 'agent ETH 1 wei under the 0.0002 floor: stop AGENT_ETH_UNDER_FLOOR (exit 1) before the vault is read, nothing signed', [r.code, r.ev.stopped?.why, r.ev.state, es.sim.stats.signed, summaryOf(r.ev).decision], [1, 'AGENT_ETH_UNDER_FLOOR', null, 0, 'stopped']);
+  es.sim.f.balance = fcfg.minAgentEthWei;
+  r = await cycle(es, fcfg, DRY, { now: OPEN });
+  eq(g, 'agent ETH exactly at the floor: the cycle goes on (allocate planned)', [r.code, r.ev.stopped, r.ev.allocate?.decision], [0, null, 'planned']);
+
+  // Kill switch checked again right before each transaction.
+  const as = await scenario({ pays: pays() });
+  const acfg = simCfg();
+  writeFileSync(acfg.killSwitch, '');
+  r = await cycle(as, acfg, SEND, { now: OPEN });
+  eq(g, 'kill switch on when the allocate is ready to sign: allocate skipped KILL_SWITCH, nothing signed, exit 0', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, as.sim.stats.signed], [0, 'skip', 'KILL_SWITCH', 0]);
+  const ms = await scenario({ pays: pays() });
+  const mcfg = simCfg();
+  ms.sim.f.onBroadcast = () => writeFileSync(mcfg.killSwitch, '');
+  r = await cycle(ms, mcfg, SEND, { now: OPEN });
+  eq(g, 'kill switch turned on while the allocate is in flight: the allocate lands, the first buy is skipped KILL_SWITCH, the cycle ends (exit 0)', [r.code, r.ev.allocate?.decision, steps(r.ev), ms.sim.stats.sendRaw], [0, 'sent', [['skip', 'KILL_SWITCH']], 1]);
+
+  // The unit files in deploy/ (installed by the builder).
+  const unit = readFileSync(`${ROOT}deploy/stocksmaxxing-agent.service`, 'utf8').split('\n');
+  const timer = readFileSync(`${ROOT}deploy/stocksmaxxing-agent.timer`, 'utf8').split('\n');
+  eq(g, 'units: oneshot as root in the project (the journal and lock of manual runs), one --send --mainnet cycle, root-only env file with the CDP keys unset, IPv4 first, only state/ and evidence/agent/ writable; timer every 15 min, Persistent=false', [
+    ...['Type=oneshot', 'User=root', 'WorkingDirectory=/root/stocksmaxxing', 'ExecStart=/usr/bin/node /root/stocksmaxxing/agent.mjs config/agent.base.json --send --mainnet',
+      'EnvironmentFile=/etc/stocksmaxxing/server.env', 'UnsetEnvironment=CDP_API_KEY_ID CDP_API_KEY_SECRET', 'Environment=NODE_OPTIONS=--dns-result-order=ipv4first',
+      'ProtectSystem=strict', 'ReadWritePaths=/root/stocksmaxxing/state /root/stocksmaxxing/evidence/agent'].map((l) => unit.includes(l)),
+    ...['OnCalendar=*-*-* *:00/15:00', 'Persistent=false', 'Unit=stocksmaxxing-agent.service'].map((l) => timer.includes(l)),
+  ], Array(12).fill(true));
 }
 
 // ------------------------------------------------------------------ H CLI and live Sepolia (read only)
@@ -862,10 +991,10 @@ async function cliAndSepolia() {
 // ------------------------------------------------------------------ L leaks
 
 function leaks() {
-  const files = readdirSync(TMP, { recursive: true }).map((p) => join(TMP, p)).filter((p) => /\.json$/.test(p));
+  const files = readdirSync(TMP, { recursive: true }).map((p) => join(TMP, p)).filter((p) => /\.jsonl?$/.test(p));
   const texts = [...printed, ...files.map((p) => readFileSync(p, 'utf8'))].map((t) => t.toLowerCase());
   const found = secrets.filter(([, hex]) => hex && texts.some((t) => t.includes(hex)));
-  record('L leaks', `no private key (${secrets.length}: throwaway agent keys, the real agent key, the testnet key) in ${printed.length} printed lines or ${files.length} evidence/journal files`, found.length === 0, found.map(([l]) => l).join(', '));
+  record('L leaks', `no private key (${secrets.length}: throwaway agent keys, the real agent key, the testnet key) in ${printed.length} printed lines or ${files.length} evidence/journal/run log files`, found.length === 0, found.map(([l]) => l).join(', '));
   const hosts = texts.filter((t) => t.includes('fakekey') || t.includes('127.0.0.1:9') || [RPC_HOST, SEPOLIA_HOST, ...CROSS_HOSTS].some((h) => t.includes(h.toLowerCase())));
   record('L leaks', 'no RPC URL (fake, primary or second RPC) in any output or file', hosts.length === 0, `${hosts.length} hits`);
 }
@@ -929,6 +1058,7 @@ try {
   await rpcFailures();
   await crossChecks();
   await lockTests();
+  await guards();
   await cliAndSepolia();
   leaks();
 } catch (e) {

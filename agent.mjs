@@ -33,13 +33,27 @@
 // evidence (one JSON file per cycle, mode 600) and the journal (mode 600) carry addresses, hashes and numbers only.
 // Errors go through lib/chain.mjs redact (RPC URLs cut to [url]).
 //
+// Autonomous runs (deploy/stocksmaxxing-agent.timer: one --send --mainnet run every 15 minutes). The guards, in order:
+//   gate, before the lock and any chain read: the kill switch file KILL_SWITCH (there, or not checkable -> exit 0),
+//     then NYSE hours on the wall clock (lib/chain.mjs marketStatus: weekend, holiday, before open, after close -> exit 0);
+//   the lock (send mode, above);
+//   in the cycle, after the journal is resolved: the daily cap (maxTxPerDay, default 6: transactions in the journal sent
+//     this UTC day, open or settled; reached -> exit 0 with no chain read), the agent's ETH floor (minAgentEth, default
+//     0.0002 -> stop, exit 1, a human tops it up), then nothing to do (no inflow and an investment budget left under the
+//     vault minimum -> exit 0);
+//   right before each transaction (the allocate, every buy): the kill switch and the daily cap again (-> that step and
+//     the rest of the cycle are skipped, exit 0). Dry-run applies every guard, its planned calls counting toward the cap.
+// Every run prints one line. In send mode it also appends one JSON line (time, decision, reason, block, tx hashes) to
+// the run log state/agent-<chainId>-runs.jsonl (mode 600). A run that ends at a guard (gate, cap, nothing to do)
+// writes no evidence file: at 96 runs a day the run log is the record.
+//
 // Exit: 0 cycle done (possibly nothing to do) | 1 stopped, fail-closed | 2 refused before any chain write (also: lock held)
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, linkSync, unlinkSync } from 'node:fs';
+import { readFileSync, writeFileSync, appendFileSync, existsSync, mkdirSync, renameSync, linkSync, unlinkSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import {
   encodeFunctionData, getAddress, isAddress, keccak256, parseAbi, parseEventLogs, parseGwei, serializeTransaction, toFunctionSelector,
-  formatGwei, getAbiItem, toHex,
+  formatEther, formatGwei, getAbiItem, parseEther, toHex,
 } from 'viem';
 import * as chain from './lib/chain.mjs';
 import { agentFrom, agentMatchesVault, loadConfig, vaultFromDeployment, parseUsd, formatUsd } from './server.mjs';
@@ -54,6 +68,10 @@ export const CLOSE_MARGIN_DEFAULT = 900; // seconds: no buy when the market is c
 export const CLOSE_MARGIN_MIN = 300; // closeMarginSec may not go below 5 minutes
 export const DROP_AFTER_MIN = 300; // dropAfterSec may not go below 5 minutes
 export const DRY_RUN_LABEL = 'dry-run, belum on-chain';
+export const KILL_SWITCH = '/etc/stocksmaxxing/agent.disabled'; // fixed, not in the config: no config can move it away
+export const MAX_TX_PER_DAY_DEFAULT = 6;
+export const MIN_AGENT_ETH_DEFAULT = '0.0002';
+const DAY_SEC = 86_400;
 const HASH_RE = /^0x[0-9a-f]{64}$/;
 let evidenceSeq = 0;
 const GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000000F'; // OP Stack predeploy (Base, Base Sepolia)
@@ -109,7 +127,8 @@ function writePrivate(file, text) {
 
 /**
  * An agent config: { server: <server config path>, crossRpc, agent?: { keyVar, address, envFile? }, maxBuyUsd,
- * maxFeeGwei, closeMarginSec, receiptTimeoutSec, dropAfterSec, evidenceDir, journal, logChunk }. The server config
+ * maxFeeGwei, closeMarginSec, receiptTimeoutSec, dropAfterSec, evidenceDir, journal, logChunk, maxTxPerDay (1..50,
+ * default 6), minAgentEth (default "0.0002") }. The kill switch path and the run log are not configurable. The server config
  * gives network, RPC and the deploy record (the vault); its agent block is used unless this config has its own.
  * crossRpc is a second https RPC from another provider than the server's.
  */
@@ -134,8 +153,13 @@ export function loadAgentConfig(path) {
   try { crossOk = typeof a.crossRpc === 'string' && new URL(a.crossRpc).protocol === 'https:'; } catch { /* not a URL */ }
   if (!crossOk) bad('crossRpc must be a second https RPC (another provider than the server RPC)');
   if (providerOf(a.crossRpc) === providerOf(server.rpc)) bad('crossRpc is on the same provider as the server RPC; it must be another one');
+  let minAgentEthWei;
+  try { minAgentEthWei = parseEther(String(a.minAgentEth ?? MIN_AGENT_ETH_DEFAULT)); } catch { bad('minAgentEth must be a decimal ETH amount'); }
+  if (!(minAgentEthWei > 0n) || minAgentEthWei > parseEther('0.1')) bad('minAgentEth must be above 0 and at most 0.1');
   return {
     path, server, agent, maxBuy, maxFeeWei, crossRpc: a.crossRpc,
+    maxTxPerDay: int('maxTxPerDay', MAX_TX_PER_DAY_DEFAULT, 1, 50), minAgentEthWei,
+    killSwitch: KILL_SWITCH, runLog: `state/agent-${server.chainId}-runs.jsonl`,
     closeMargin: BigInt(int('closeMarginSec', CLOSE_MARGIN_DEFAULT, CLOSE_MARGIN_MIN, 3_600)),
     receiptTimeoutSec: int('receiptTimeoutSec', 120, 1, 900),
     dropAfterSec: int('dropAfterSec', 600, DROP_AFTER_MIN, 86_400),
@@ -277,6 +301,34 @@ function saveJournal(j) {
   writePrivate(j.file, `${chain.toJson(j.data, 2)}\n`);
 }
 
+// ------------------------------------------------------------------ guards of the autonomous runs
+
+/** Transactions this agent signed in the UTC day of nowSec, from the journal: open and settled (landed, reverted, dropped). */
+export function txsToday(data, nowSec) {
+  const day = nowSec - (nowSec % DAY_SEC);
+  return [...data.pending, ...data.done].filter((e) => Number(e.sentAt) >= day).length;
+}
+
+/** The kill switch is on when its file exists, or when that cannot be told (no permission, a file as a parent): fail-closed. */
+export function killSwitchOn(path) {
+  try {
+    statSync(path);
+    return true;
+  } catch (e) {
+    return e.code !== 'ENOENT';
+  }
+}
+
+/**
+ * Before the lock and any chain read: the kill switch, then NYSE hours on the wall clock (marketStatus, the calendar
+ * lib/chain.mjs preflight uses). Returns null to go on, or { why, detail }: the run ends 0.
+ */
+export function gate(cfg, at) {
+  if (killSwitchOn(cfg.killSwitch)) return { why: 'KILL_SWITCH', detail: `${cfg.killSwitch} exists (or cannot be checked)` };
+  const m = chain.marketStatus(BigInt(Math.floor(at.getTime() / 1000)));
+  return m.open ? null : { why: 'MARKET_CLOSED', detail: `${m.why}, New York ${m.newYork}` };
+}
+
 // ------------------------------------------------------------------ reads
 
 async function vaultState(ctx, params) {
@@ -347,7 +399,7 @@ async function waitReceipt(io, hash, timeoutSec) {
  * Sign and send one call from the agent; returns { ok, why?, hash?, receipt?, ... }. Never resends: an unclear
  * outcome is left pending in the journal for the next cycle to resolve.
  */
-async function sendTx(io, cfg, account, journal, { kind, to, data, gas, meta }) {
+async function sendTx(io, cfg, account, journal, { kind, to, data, gas, meta }, nowSec) {
   const from = account.address;
   const [latest, pending] = await Promise.all([io.nonce(from, 'latest'), io.nonce(from, 'pending')]);
   if (pending !== latest) return { ok: false, why: 'NONCE_GAP', latest, pending };
@@ -371,7 +423,7 @@ async function sendTx(io, cfg, account, journal, { kind, to, data, gas, meta }) 
   if (latestNow !== latest || pendingNow !== latest) return { ok: false, why: 'NONCE_CHANGED', latest, latestNow, pendingNow };
   const signed = await account.signTransaction(tx);
   const hash = keccak256(signed);
-  const entry = { hash, nonce: Number(latest), kind, to, ...meta, gas, maxFeePerGas: fees.maxFeePerGas, sentAt: Math.floor(Date.now() / 1000) };
+  const entry = { hash, nonce: Number(latest), kind, to, ...meta, gas, maxFeePerGas: fees.maxFeePerGas, sentAt: nowSec() };
   journal.data.pending.push(entry);
   saveJournal(journal); // before the broadcast: a crash or a lost answer still leaves the hash to look up
   try {
@@ -406,7 +458,7 @@ function settleEntry(journal, entry, receipt, status = receipt?.status) {
 }
 
 /** Every pending entry gets an answer from the chain, or the cycle stops. */
-async function resolveJournal(io, cfg, account, journal) {
+async function resolveJournal(io, cfg, account, journal, nowSec) {
   const out = [];
   for (const e of [...journal.data.pending]) {
     const hashes = [e.hash, ...(e.otherHash ? [e.otherHash] : [])]; // the signed hash and the one the node answered
@@ -424,7 +476,7 @@ async function resolveJournal(io, cfg, account, journal) {
     for (const h of hashes) if (await io.tx(h)) return { stop: 'TX_PENDING', hash: h, out };
     const latest = await io.nonce(account.address, 'latest');
     if (latest > BigInt(e.nonce)) return { stop: 'NONCE_USED_ELSEWHERE', hash: e.hash, nonce: e.nonce, out };
-    if (Math.floor(Date.now() / 1000) - e.sentAt < cfg.dropAfterSec) return { stop: 'TX_UNKNOWN_RECENT', hash: e.hash, out };
+    if (nowSec() - e.sentAt < cfg.dropAfterSec) return { stop: 'TX_UNKNOWN_RECENT', hash: e.hash, out };
     settleEntry(journal, e, null, 'dropped'); // not mined, not in the mempool, its nonce still free
     out.push({ hash: e.hash, kind: e.kind, status: 'dropped' });
   }
@@ -472,7 +524,7 @@ const verdictOf = (v) => ({
 
 /**
  * One cycle. io: liveIo() or the tests' chain. Returns { code, ev }: code 0 done, 1 stopped, 2 refused.
- * Writes the evidence file (cfg.evidenceDir) and, in send mode, the journal (cfg.journal).
+ * Writes the evidence file (cfg.evidenceDir; none when it ended at a guard, ev.idle) and, in send mode, the journal.
  */
 export async function runCycle({ cfg, mode, io, account, vault, now = () => new Date() }) {
   const ev = {
@@ -481,6 +533,7 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
     vault, agent: account.address, journal: [], state: null, cross: [], allocate: null, buys: [], stopped: null, sent: [],
   };
   const stop = (why, extra = {}) => { ev.stopped = { why, ...extra }; return 1; };
+  const nowSec = () => Math.floor(now().getTime() / 1000); // one clock per cycle: lag, journal sentAt, daily cap
   let code = 0;
   try {
     code = await cycle();
@@ -488,6 +541,9 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
     code = stop(e instanceof chain.ChainError ? e.code : 'UNAVAILABLE', { detail: chain.redact(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 300) });
   }
   ev.code = code;
+  // A cycle that ended at a guard with nothing resolved leaves no evidence file (the timer runs 96 times a day): the
+  // run line and the run log say why.
+  if (ev.idle && !ev.journal.length) return { code, ev };
   const dir = cfg.evidenceDir.startsWith('/') ? cfg.evidenceDir : `${ROOT}${cfg.evidenceDir}`;
   evidenceSeq += 1;
   ev.file = join(dir, `agent-${cfg.server.chainId}-${ev.at.replace(/[:.]/g, '-')}-${process.pid}-${evidenceSeq}-${ev.mode}.json`);
@@ -503,11 +559,20 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         ev.journal = journal.data.pending.map((e) => ({ hash: e.hash, otherHash: e.otherHash ?? null, kind: e.kind, nonce: e.nonce, status: 'pending' }));
         return stop('JOURNAL_PENDING', { pending: journal.data.pending.length, detail: 'dry-run does not resolve the journal; the next send cycle does' });
       }
-      const r = await resolveJournal(io, cfg, account, journal);
+      const r = await resolveJournal(io, cfg, account, journal, nowSec);
       ev.journal = r.out;
       if (r.stop) return stop(r.stop, { hash: r.hash, nonce: r.nonce });
     }
+    // Daily cap, from the journal alone (no chain read): every transaction signed this UTC day counts.
+    const sentToday = txsToday(journal.data, nowSec());
+    if (sentToday >= cfg.maxTxPerDay) {
+      ev.idle = { why: 'DAILY_TX_CAP', sentToday, max: cfg.maxTxPerDay };
+      return 0;
+    }
     if (!io.cross) return stop('NO_CROSS_RPC');
+    // ETH floor: below it the agent stops (exit 1) until a human tops it up, whatever there is to do.
+    const eth = await io.balance(account.address);
+    if (eth < cfg.minAgentEthWei) return stop('AGENT_ETH_UNDER_FLOOR', { haveEth: formatEther(eth), floorEth: formatEther(cfg.minAgentEthWei) });
 
     let ctx = await io.ctx();
     const params = await chain.vaultParams(ctx, vault);
@@ -531,10 +596,20 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
     const plan = []; // dry-run: the calls it would have sent, so each later step is judged after them
     const planBlocks = () => (plan.length ? [{ calls: plan }] : undefined);
     let minBlock = 0n;
+    // Right before each transaction (dry-run: each planned call, its plan counting toward the cap): the kill switch
+    // again, then the daily cap. Either ends the cycle there, exit 0.
+    const held = () => (killSwitchOn(cfg.killSwitch) ? 'KILL_SWITCH'
+      : txsToday(journal.data, nowSec()) + (mode.send ? 0 : plan.length) >= cfg.maxTxPerDay ? 'DAILY_TX_CAP' : null);
 
     // ---------------- allocate
     if (st.balance < st.recorded) return stop('BALANCE_BELOW_RECORDED', { balance: st.balance, recorded: st.recorded });
     const inflow = st.balance - st.recorded;
+    // Nothing to do: no new USDC and an investment budget left under the vault minimum -> no transaction at all.
+    const budget = st.investTotal - st.spentTotal;
+    if (inflow === 0n && budget < params.limits.minBuy) {
+      ev.idle = { why: 'NO_INFLOW_BUDGET_UNDER_MINIMUM', budgetLeft: budget, minBuy: params.limits.minBuy };
+      return 0;
+    }
     if (inflow > 0n) {
       const found = await paymentRefs(io, ctx, params, ctx.tip ?? ctx.block, cfg.logChunk);
       const sum = found.refs.reduce((a, r) => a + r.amount, 0n);
@@ -559,11 +634,16 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
       const gas = (BigInt(c.gasUsed) * 125n) / 100n;
       Object.assign(ev.allocate, { simulated: { ok: true, gasUsed: BigInt(c.gasUsed), investTo: al.args.investTo }, gas });
       if (gas > ALLOCATE_GAS_CAP) return stop('ALLOCATE_GAS_HIGH', { gas, cap: ALLOCATE_GAS_CAP });
+      const heldBy = held();
+      if (heldBy) {
+        Object.assign(ev.allocate, { decision: 'skip', why: heldBy });
+        return 0;
+      }
       if (!mode.send) {
         plan.push({ from: account.address, to: params.address, data });
         ev.allocate.decision = 'planned';
       } else {
-        const res = await sendTx(io, cfg, account, journal, { kind: 'allocate', to: params.address, data, gas, meta: { refs: refs.length, inflow } });
+        const res = await sendTx(io, cfg, account, journal, { kind: 'allocate', to: params.address, data, gas, meta: { refs: refs.length, inflow } }, nowSec);
         ev.allocate.tx = res;
         if (res.hash) ev.sent.push(res.hash);
         if (!res.ok) return stop(res.why, { step: 'allocate', hash: res.hash ?? null, reason: res.reason ?? null });
@@ -619,12 +699,17 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         return stop('RPC_MISMATCH', { step: 'buy', token: r.token, block: vctx.block, primary: v.checks.buy.received, cross: b2 ? (b2.code ?? b2.received) : 'block hash differs' });
       }
       ev.cross.push({ step: `buy ${r.token}`, block: vctx.block, ok: true });
+      const heldBy = held();
+      if (heldBy) {
+        Object.assign(step, { decision: 'skip', why: heldBy });
+        return 0;
+      }
       const data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'buy', args: [r.token, usdIn] });
       if (!mode.send) {
         plan.push({ from: account.address, to: params.address, data });
         step.decision = 'planned';
       } else {
-        const res = await sendTx(io, cfg, account, journal, { kind: 'buy', to: params.address, data, gas: v.checks.buy.gasWithBuffer, meta: { token: r.token, usdIn } });
+        const res = await sendTx(io, cfg, account, journal, { kind: 'buy', to: params.address, data, gas: v.checks.buy.gasWithBuffer, meta: { token: r.token, usdIn } }, nowSec);
         step.tx = res;
         if (res.hash) ev.sent.push(res.hash);
         if (!res.ok) return stop(res.why, { step: 'buy', token: r.token, hash: res.hash ?? null, reason: res.reason ?? null });
@@ -734,29 +819,60 @@ export function acquireLock(path, meta = {}) {
   }
 }
 
+/** One JSON line per run in send mode (the timer's runs), appended to cfg.runLog (mode 600). Dry-run writes none. */
+function runLine(cfg, mode, entry) {
+  if (!mode.send) return;
+  const file = cfg.runLog.startsWith('/') ? cfg.runLog : `${ROOT}${cfg.runLog}`;
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  appendFileSync(file, `${chain.toJson(entry)}\n`, { mode: 0o600 });
+}
+
+/** The run log entry of a cycle: decision skip | sent | planned | no-tx | stopped, and why. */
+export function summaryOf(ev) {
+  const skips = [ev.allocate?.why, ...ev.buys.map((b) => b.why)].filter(Boolean);
+  const planned = ev.allocate?.decision === 'planned' || ev.buys.some((b) => b.decision === 'planned');
+  const decision = ev.stopped ? 'stopped' : ev.idle ? 'skip' : ev.sent.length ? 'sent' : planned ? 'planned' : 'no-tx';
+  const why = ev.stopped?.why ?? ev.idle?.why ?? (skips.length ? [...new Set(skips)].join(' ') : null);
+  return { at: ev.at, mode: ev.mode, code: ev.code, decision, why, block: ev.state?.block ?? null, tx: ev.sent };
+}
+
 /**
- * The agent: cycles (one, or every mode.every seconds until one does not end 0), in send mode under the agent's
- * lock. A second send instance gets exit 2 at once, before reading the chain. Returns the exit code.
+ * The agent: runs (one, or every mode.every seconds until a cycle does not end 0). Each run passes the gate first (kill
+ * switch, market hours: nothing read, exit 0); then, in send mode, the agent's lock (a second send instance gets exit 2
+ * at once, before reading the chain). Prints one line per run and, in send mode, appends it to the run log.
+ * Returns the exit code.
  */
-export async function runAgent({ cfg, mode, io, account, vault, lockPath = lockPathFor(cfg.server.chainId, account.address), log = console.log, now }) {
+export async function runAgent({ cfg, mode, io, account, vault, lockPath = lockPathFor(cfg.server.chainId, account.address), log = console.log, now = () => new Date() }) {
+  const head = `${mode.send ? 'send' : DRY_RUN_LABEL} | ${cfg.server.network} vault ${vault} agent ${account.address}`;
+  const label = mode.send ? 'send' : 'dry-run';
   let lock = null;
-  if (mode.send) {
-    lock = acquireLock(lockPath, { agent: account.address, chainId: cfg.server.chainId });
-    if (!lock.release) {
-      const h = lock.held;
-      log(`agent refused: another agent instance holds ${lockPath} (${h ? `pid ${h.pid}, since ${h.at}` : 'lock file unreadable'}${existsSync(`${lockPath}.break`) ? `; ${lockPath}.break exists` : ''}). Nothing read or sent. A lock whose process no longer runs is removed at the next start; remove it by hand only when no agent runs.`);
-      return 2;
-    }
-  }
   try {
     for (;;) {
-      const { code, ev } = await runCycle({ cfg, mode, io, account, vault, ...(now ? { now } : {}) });
-      log(line(ev));
-      if (code !== 0 || !mode.every) return code;
+      const at = now();
+      const g = gate(cfg, at);
+      if (g) {
+        log(`${head} | skip ${g.why}: ${g.detail}`);
+        runLine(cfg, mode, { at: at.toISOString(), mode: label, code: 0, decision: 'skip', why: g.why, detail: g.detail, block: null, tx: [] });
+        if (!mode.every || g.why === 'KILL_SWITCH') return 0;
+      } else {
+        if (mode.send && !lock) {
+          lock = acquireLock(lockPath, { agent: account.address, chainId: cfg.server.chainId });
+          if (!lock.release) {
+            const h = lock.held;
+            log(`agent refused: another agent instance holds ${lockPath} (${h ? `pid ${h.pid}, since ${h.at}` : 'lock file unreadable'}${existsSync(`${lockPath}.break`) ? `; ${lockPath}.break exists` : ''}). Nothing read or sent. A lock whose process no longer runs is removed at the next start; remove it by hand only when no agent runs.`);
+            runLine(cfg, mode, { at: at.toISOString(), mode: label, code: 2, decision: 'refused', why: 'LOCK_HELD', block: null, tx: [] });
+            return 2;
+          }
+        }
+        const { code, ev } = await runCycle({ cfg, mode, io, account, vault, now });
+        log(line(ev));
+        runLine(cfg, mode, summaryOf(ev));
+        if (code !== 0 || !mode.every) return code;
+      }
       await sleep(mode.every * 1000);
     }
   } finally {
-    lock?.release();
+    lock?.release?.();
   }
 }
 
@@ -767,11 +883,14 @@ function line(ev) {
   const a = ev.allocate;
   const parts = [`${ev.label} | ${ev.network} vault ${ev.vault} agent ${ev.agent}`];
   if (ev.journal.length) parts.push(`journal ${ev.journal.map((j) => `${j.kind} ${j.status}`).join(', ')}`);
-  if (a) parts.push(`allocate ${a.decision ?? 'not done'} (inflow ${usd(a.inflow)}, ${a.refs.length} ref${a.refs.length === 1 ? '' : 's'}${a.tx?.hash ? `, tx ${a.tx.hash}` : ''})`);
+  const i = ev.idle;
+  if (i) {
+    parts.push(`skip ${i.why} (${i.why === 'DAILY_TX_CAP' ? `${i.sentToday} of ${i.max} tx sent this UTC day` : `no inflow, budget left ${usd(i.budgetLeft)} < vault minimum ${usd(i.minBuy)}, block ${ev.state?.block}`})`);
+  } else if (a) parts.push(`allocate ${a.decision ?? 'not done'}${a.why ? ` ${a.why}` : ''} (inflow ${usd(a.inflow)}, ${a.refs.length} ref${a.refs.length === 1 ? '' : 's'}${a.tx?.hash ? `, tx ${a.tx.hash}` : ''})`);
   else if (ev.state) parts.push('allocate: no inflow');
   for (const b of ev.buys) parts.push(`buy ${b.token} ${usd(b.usdIn)}: ${b.decision}${b.why ? ` ${b.why}` : ''}${b.verdict?.reasons?.length ? ` [${b.verdict.reasons.join(' ')}]` : ''}${b.tx?.hash ? ` tx ${b.tx.hash}` : ''}`);
   if (ev.stopped) parts.push(`STOPPED ${ev.stopped.why}${/^(JOURNAL_|RPC_MISMATCH)/.test(ev.stopped.why) && ev.stopped.detail ? `: ${ev.stopped.detail}` : ''}${ev.stopped.why === 'RPC_MISMATCH' ? ` (${ev.stopped.step}${ev.stopped.mismatch ? ` ${ev.stopped.mismatch}` : ''})` : ''}`);
-  return `${parts.join(' | ')}\nevidence ${ev.file.replace(ROOT, '')}`;
+  return `${parts.join(' | ')}${ev.file ? `\nevidence ${ev.file.replace(ROOT, '')}` : ''}`;
 }
 
 async function main(argv) {

@@ -1,6 +1,6 @@
 {
- "at": "2026-12-09T16:06:13.649Z",
- "passed": 92,
+ "at": "2026-12-09T17:38:19.827Z",
+ "passed": 112,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
@@ -19,28 +19,28 @@
    "29029935669"
   ],
   "mainFlow": {
-   "vault": "0xbC93FB5dC663145C93B38cA36855eb64088D40F1",
+   "vault": "0xad90967f4E665423E85b1e4A1AEC8490a4A370d2",
    "txs": 5
   },
   "lockChildren": [
    {
-    "code": 0,
-    "signed": 4,
-    "sendRaw": 4,
-    "ms": 2006,
-    "refused": false
-   },
-   {
     "code": 2,
     "signed": 0,
     "sendRaw": 0,
-    "ms": 2,
+    "ms": 30,
     "refused": true
+   },
+   {
+    "code": 0,
+    "signed": 4,
+    "sendRaw": 4,
+    "ms": 3300,
+    "refused": false
    }
   ],
   "sepolia": {
    "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
-   "block": "69552457",
+   "block": "69580085",
    "inflow": "10000",
    "refs": [
     "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
@@ -56,17 +56,17 @@
    "cross": [
     {
      "step": "state",
-     "block": "69552457",
+     "block": "69580085",
      "ok": true
     },
     {
      "step": "allocate",
-     "block": "69552457",
+     "block": "69580085",
      "ok": true
     },
     {
      "step": "buys",
-     "block": "69552485",
+     "block": "69580114",
      "ok": true
     }
    ],
@@ -154,6 +154,18 @@
   },
   {
    "group": "A pure",
+   "case": "mainnet agent config (T11): 6 tx per UTC day, ETH floor 0.0002, kill switch /etc/stocksmaxxing/agent.disabled, run log state/agent-8453-runs.jsonl",
+   "pass": true,
+   "detail": "got [6,\"200000000000000\",\"/etc/stocksmaxxing/agent.disabled\",\"state/agent-8453-runs.jsonl\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "config (T11): maxTxPerDay 0 or 51 and minAgentEth 0 or not a number refused; a killSwitch in a config is ignored (the path is fixed)",
+   "pass": true,
+   "detail": "got [true,true,true,true,\"/etc/stocksmaxxing/agent.disabled\"]"
+  },
+  {
+   "group": "A pure",
    "case": "mainnet and Sepolia agent configs: crossRpc on another provider than the server RPC, close margin 900 s",
    "pass": true,
    "detail": "got [[true,\"900\"],[true,\"900\"]]"
@@ -162,7 +174,7 @@
    "group": "B cycles",
    "case": "dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed",
    "pass": true,
-   "detail": "got [0,\"planned\",\"2200000\",[[\"0x25A17167024032AAa4e8062Bd062947FfeE8bf31\",\"1000000\"],[\"0x755b2CDF3a7D4e54F3197d447d437C22dd590BeB\",\"1000000\"]],\"200000\",\"2200000\"]"
+   "detail": "got [0,\"planned\",\"2200000\",[[\"0x9eA6552A149cfd80114cee090Dc3841c28195b17\",\"1000000\"],[\"0xFB682AAB338588e9C69BF29604050546b612C360\",\"1000000\"]],\"200000\",\"2200000\"]"
   },
   {
    "group": "B cycles",
@@ -238,9 +250,9 @@
   },
   {
    "group": "B cycles",
-   "case": "next cycle, nothing new: no allocate, every buy skipped on budget ($0.34 left), nothing sent",
+   "case": "next cycle, nothing new (T11 guard): no inflow and $0.34 left < $0.50 -> skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing sent, no evidence file",
    "pass": true,
-   "detail": "got [0,null,[\"BUDGET_LEFT_UNDER_MINIMUM\",\"BUDGET_LEFT_UNDER_MINIMUM\",\"BUDGET_LEFT_UNDER_MINIMUM\"],3]"
+   "detail": "got [0,null,\"NO_INFLOW_BUDGET_UNDER_MINIMUM\",\"340000\",0,null,3]"
   },
   {
    "group": "B cycles",
@@ -366,7 +378,7 @@
    "group": "F send faults",
    "case": "node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal",
    "pass": true,
-   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0xd70cdbbfa10916b91fac8f903259a6dc29c8526c95dafeea019680b836e1cbeb\"]]"
+   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0x017a59cc8be8ab05e5e63f8ddc9efa7148787a778b968a3c3256e9d8d463f928\"]]"
   },
   {
    "group": "F send faults",
@@ -510,7 +522,7 @@
    "group": "I lock",
    "case": "first acquire takes the lock (file mode 600, names this pid); a second acquire while it is held -> held by this pid",
    "pass": true,
-   "detail": "got [\"function\",384,3195858,\"undefined\",3195858]"
+   "detail": "got [\"function\",384,3211116,\"undefined\",3211116]"
   },
   {
    "group": "I lock",
@@ -547,6 +559,114 @@
    "case": "after both have exited the lock file is gone (released by its holder)",
    "pass": true,
    "detail": "got false"
+  },
+  {
+   "group": "K guards",
+   "case": "txsToday: open and settled entries sent since 00:00 UTC count, 23:59:59 the day before does not; the next UTC day starts at 0",
+   "pass": true,
+   "detail": "got [3,0]"
+  },
+  {
+   "group": "K guards",
+   "case": "kill switch: off when the file is missing, on when it exists, on when it cannot be checked (a file as its parent: ENOTDIR)",
+   "pass": true,
+   "detail": "got [false,true,true]"
+  },
+  {
+   "group": "K guards",
+   "case": "gate (wall clock, NYSE calendar of lib/chain.mjs): trading hours -> go on; Saturday, Christmas 2026, 16:00 ET -> MARKET_CLOSED; kill switch unreadable -> KILL_SWITCH even when open",
+   "pass": true,
+   "detail": "got [null,\"WEEKEND\",\"HOLIDAY\",\"MARKET_CLOSED\",\"KILL_SWITCH\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "send run on a Saturday: exit 0, no chain call, nothing signed, no evidence file; one run log line (mode 600) skip MARKET_CLOSED, printed too",
+   "pass": true,
+   "detail": "got [0,[],0,0,[[\"skip\",\"MARKET_CLOSED\",0]],384,true]"
+  },
+  {
+   "group": "K guards",
+   "case": "kill switch file there, market open: exit 0, no chain call, nothing signed; run log line skip KILL_SWITCH",
+   "pass": true,
+   "detail": "got [0,[],0,\"KILL_SWITCH\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "dry-run with the kill switch on: the same gate (exit 0, no chain call), and dry-run adds no run log line",
+   "pass": true,
+   "detail": "got [0,[],2,true]"
+  },
+  {
+   "group": "K guards",
+   "case": "lock held by another instance: exit 2, nothing read; run log line refused LOCK_HELD",
+   "pass": true,
+   "detail": "got [2,[],\"refused\",\"LOCK_HELD\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "send run, market open: the cycle runs under the lock; run log line \"sent\" with the 4 hashes (allocate + 3 buys), lock released",
+   "pass": true,
+   "detail": "got [0,\"sent\",4,true,4,false,4]"
+  },
+  {
+   "group": "K guards",
+   "case": "nothing to do (no inflow, budget $0 < $0.50): exit 0, skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing signed, no evidence file",
+   "pass": true,
+   "detail": "got [0,\"NO_INFLOW_BUDGET_UNDER_MINIMUM\",0,0,null,\"skip\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "daily cap 1: the allocate is sent, the first buy is skipped DAILY_TX_CAP and the cycle ends there (exit 0)",
+   "pass": true,
+   "detail": "got [0,\"sent\",[[\"skip\",\"DAILY_TX_CAP\"]],1]"
+  },
+  {
+   "group": "K guards",
+   "case": "same UTC day, cap reached: exit 0, skip DAILY_TX_CAP from the journal alone (no chain call), no evidence file",
+   "pass": true,
+   "detail": "got [0,\"DAILY_TX_CAP\",1,[],null]"
+  },
+  {
+   "group": "K guards",
+   "case": "cap 3 on that journal: no inflow but $6.80 budget left (not idle) -> 2 buys sent, the third skipped DAILY_TX_CAP",
+   "pass": true,
+   "detail": "got [0,null,null,[[\"sent\",null],[\"sent\",null],[\"skip\",\"DAILY_TX_CAP\"]],3]"
+  },
+  {
+   "group": "K guards",
+   "case": "dry-run, cap 2: planned calls count toward the cap -> allocate and buy 1 planned, buy 2 skipped DAILY_TX_CAP",
+   "pass": true,
+   "detail": "got [0,\"planned\",[[\"planned\",null],[\"skip\",\"DAILY_TX_CAP\"]]]"
+  },
+  {
+   "group": "K guards",
+   "case": "agent ETH 1 wei under the 0.0002 floor: stop AGENT_ETH_UNDER_FLOOR (exit 1) before the vault is read, nothing signed",
+   "pass": true,
+   "detail": "got [1,\"AGENT_ETH_UNDER_FLOOR\",null,0,\"stopped\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "agent ETH exactly at the floor: the cycle goes on (allocate planned)",
+   "pass": true,
+   "detail": "got [0,null,\"planned\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "kill switch on when the allocate is ready to sign: allocate skipped KILL_SWITCH, nothing signed, exit 0",
+   "pass": true,
+   "detail": "got [0,\"skip\",\"KILL_SWITCH\",0]"
+  },
+  {
+   "group": "K guards",
+   "case": "kill switch turned on while the allocate is in flight: the allocate lands, the first buy is skipped KILL_SWITCH, the cycle ends (exit 0)",
+   "pass": true,
+   "detail": "got [0,\"sent\",[[\"skip\",\"KILL_SWITCH\"]],1]"
+  },
+  {
+   "group": "K guards",
+   "case": "units: oneshot as root in the project (the journal and lock of manual runs), one --send --mainnet cycle, root-only env file with the CDP keys unset, IPv4 first, only state/ and evidence/agent/ writable; timer every 15 min, Persistent=false",
+   "pass": true,
+   "detail": "got [true,true,true,true,true,true,true,true,true,true,true,true]"
   },
   {
    "group": "H CLI",
@@ -600,7 +720,7 @@
    "group": "H Sepolia",
    "case": "live Sepolia: the second RPC (another provider) agrees on the block hash and the vault state at the pinned block (Hermes #4)",
    "pass": true,
-   "detail": "[{\"step\":\"state\",\"block\":\"69552457\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69552457\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69552485\",\"ok\":true}]"
+   "detail": "[{\"step\":\"state\",\"block\":\"69580085\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69580085\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69580114\",\"ok\":true}]"
   },
   {
    "group": "H Sepolia",
@@ -616,7 +736,7 @@
   },
   {
    "group": "L leaks",
-   "case": "no private key (19: throwaway agent keys, the real agent key, the testnet key) in 99 printed lines or 50 evidence/journal files",
+   "case": "no private key (26: throwaway agent keys, the real agent key, the testnet key) in 119 printed lines or 61 evidence/journal/run log files",
    "pass": true,
    "detail": ""
   },

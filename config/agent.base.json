@@ -7,6 +7,8 @@
   "receiptTimeoutSec": 120,
   "dropAfterSec": 600,
   "logChunk": 10000,
+  "maxTxPerDay": 6,
+  "minAgentEth": "0.0002",
   "evidenceDir": "evidence/agent",
   "journal": "state/agent-8453.json"
 }

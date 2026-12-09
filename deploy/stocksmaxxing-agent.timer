@@ -1,0 +1,16 @@
+# T11: starts stocksmaxxing-agent.service every 15 minutes, around the clock; agent.mjs itself skips outside NYSE
+# hours (weekends, holidays, early closes, DST), so the timer needs no market calendar. Persistent=false: runs missed
+# while the machine was off are not made up. A start while the previous run is still active does nothing.
+# Installed by the builder as /etc/systemd/system/stocksmaxxing-agent.timer.
+
+[Unit]
+Description=Stocks Maxxing vault agent every 15 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/15:00
+AccuracySec=30s
+Persistent=false
+Unit=stocksmaxxing-agent.service
+
+[Install]
+WantedBy=timers.target

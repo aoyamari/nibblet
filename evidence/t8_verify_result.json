@@ -1,22 +1,22 @@
 {
- "at": "2026-12-09T16:02:55.439Z",
+ "at": "2026-12-09T17:38:35.982Z",
  "rpc": "default public Base RPC (URL not recorded)",
  "passed": 61,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
   "world": {
-   "vault": "0xdB017d37c2B2Cb90C8eaa2e34fB9A215d97d5275",
+   "vault": "0x74890C505Cb55939160F8DF1795D22701A1B5Bb2",
    "deployBlock": "67700001",
    "txs": {
-    "seed": "0x05c8a26cb02aac7e168d29d8b8e8df39a7971158da8820833bbea54d65169d85",
-    "alloc1": "0x6774a61a93c6f2ec6c184723fd13603651458305f3ea25163c455a91d5af3746",
-    "cust": "0xf05079a4dd8857bc32a8046bcbeb2de55582a96b2a6db33acde5f2fbbb6b080f",
-    "self": "0xb33a42a9f3f3f29600db9c9057bb4a7563151142eddd3a2e6bddd366212bbbc4",
-    "stranger": "0xf6fe768abbac1d51e7f32d048a2cbc1095179d6294397ac321b40e38c2270c9a",
-    "alloc2": "0xcf47317efd4266cca7daee07221c16ffaa026baf1716d9e30c5664d5821f7ec5",
-    "buy1": "0xad9e4e0b7d08873aa75c9151c86f2b3ac1f8448f9a8fcbedb3a9cd85c1f08418",
-    "buy2": "0x90daeda0ff1549c662c060fe7f6b36a7cf6bb3b2217cdd19d5730cebd36739dd"
+    "seed": "0x728a07762da07526cd83458433c402261687c97a2d8ad7db5a94663b2e84ded3",
+    "alloc1": "0x9fda136c9b3e390476bae6c1f0684c52652a91041a3ca801a1aed6b24dfa3443",
+    "cust": "0xd5c8a7a243698c6c99d91a99e685aefd904f1caabfb0a20891fb1e79f88eba19",
+    "self": "0xf8e206cebe53647face9f8fe557cf488bf10900c8bc2b086ff904bb484bc84b3",
+    "stranger": "0xc127709ac02053d625efe947c0cc98d91de0bb5d4881bd9945929b58060f00f9",
+    "alloc2": "0x4569d35bff133cbe4c3df00846c3fe1680f293bcafa4ae749b0db2959efd3e44",
+    "buy1": "0xb5ab70a521101fcf0dc9f8c492d89c1cc34dcbc5962ef8f2c3ab53d3ff560863",
+    "buy2": "0x48f972a78648163cd485403f15fc0f727b2b62e6b41cc5dadc3df7ef490c35a5"
    }
   },
   "report": {
@@ -335,7 +335,7 @@
    "group": "B vault",
    "case": "every inflow classed from its receipt: seed, x402 customer, x402 self, other",
    "pass": true,
-   "detail": "got [[\"0x05c8a26cb02aac7e168d29d8b8e8df39a7971158da8820833bbea54d65169d85\",\"seed\",\"builder seed, not revenue\"],[\"0xf05079a4dd8857bc32a8046bcbeb2de55582a96b2a6db33acde5f2fbbb6b080f\",\"x402\",\"x402 payment\"],[\"0xb33a42a9f3f3f29600db9c9057bb4a7563151142eddd3a2e6bddd366212bbbc4\",\"x402\",\"self-payment, test not traction\"],[\"0xf6fe768abbac1d51e7f32d048a2cbc1095179d6294397ac321b40e38c2270c9a\",\"other\",\"unattributed inflow, not revenue\"]]"
+   "detail": "got [[\"0x728a07762da07526cd83458433c402261687c97a2d8ad7db5a94663b2e84ded3\",\"seed\",\"builder seed, not revenue\"],[\"0xd5c8a7a243698c6c99d91a99e685aefd904f1caabfb0a20891fb1e79f88eba19\",\"x402\",\"x402 payment\"],[\"0xf8e206cebe53647face9f8fe557cf488bf10900c8bc2b086ff904bb484bc84b3\",\"x402\",\"self-payment, test not traction\"],[\"0xc127709ac02053d625efe947c0cc98d91de0bb5d4881bd9945929b58060f00f9\",\"other\",\"unattributed inflow, not revenue\"]]"
   },
   {
    "group": "B vault",
@@ -347,37 +347,37 @@
    "group": "B vault",
    "case": "allocation #1 took the seed; #2 took the customer, the self-payment and the stranger; both refs backed by their x402 transfers",
    "pass": true,
-   "detail": "got [[\"1\",\"0x6774a61a93c6f2ec6c184723fd13603651458305f3ea25163c455a91d5af3746\",[\"0x05c8a26cb02aac7e168d29d8b8e8df39a7971158da8820833bbea54d65169d85\"],[]],[\"2\",\"0xcf47317efd4266cca7daee07221c16ffaa026baf1716d9e30c5664d5821f7ec5\",[\"0xf05079a4dd8857bc32a8046bcbeb2de55582a96b2a6db33acde5f2fbbb6b080f\",\"0xb33a42a9f3f3f29600db9c9057bb4a7563151142eddd3a2e6bddd366212bbbc4\",\"0xf6fe768abbac1d51e7f32d048a2cbc1095179d6294397ac321b40e38c2270c9a\"],[[true,\"0xf05079a4dd8857bc32a8046bcbeb2de55582a96b2a6db33acde5f2fbbb6b080f\"],[true,\"0xb33a42a9f3f3f29600db9c9057bb4a7563151142eddd3a2e6bddd366212bbbc4\"]]]]"
+   "detail": "got [[\"1\",\"0x9fda136c9b3e390476bae6c1f0684c52652a91041a3ca801a1aed6b24dfa3443\",[\"0x728a07762da07526cd83458433c402261687c97a2d8ad7db5a94663b2e84ded3\"],[]],[\"2\",\"0x4569d35bff133cbe4c3df00846c3fe1680f293bcafa4ae749b0db2959efd3e44\",[\"0xd5c8a7a243698c6c99d91a99e685aefd904f1caabfb0a20891fb1e79f88eba19\",\"0xf8e206cebe53647face9f8fe557cf488bf10900c8bc2b086ff904bb484bc84b3\",\"0xc127709ac02053d625efe947c0cc98d91de0bb5d4881bd9945929b58060f00f9\"],[[true,\"0xd5c8a7a243698c6c99d91a99e685aefd904f1caabfb0a20891fb1e79f88eba19\"],[true,\"0xf8e206cebe53647face9f8fe557cf488bf10900c8bc2b086ff904bb484bc84b3\"]]]]"
   },
   {
    "group": "B vault",
    "case": "USDC out: the two opex transfers and the two buys, nothing unexplained",
    "pass": true,
-   "detail": "got [[\"0x6774a61a93c6f2ec6c184723fd13603651458305f3ea25163c455a91d5af3746\",\"opex\",\"100000\"],[\"0xcf47317efd4266cca7daee07221c16ffaa026baf1716d9e30c5664d5821f7ec5\",\"opex\",\"100000\"],[\"0xad9e4e0b7d08873aa75c9151c86f2b3ac1f8448f9a8fcbedb3a9cd85c1f08418\",\"buy\",\"500000\"],[\"0x90daeda0ff1549c662c060fe7f6b36a7cf6bb3b2217cdd19d5730cebd36739dd\",\"buy\",\"500000\"]]"
+   "detail": "got [[\"0x9fda136c9b3e390476bae6c1f0684c52652a91041a3ca801a1aed6b24dfa3443\",\"opex\",\"100000\"],[\"0x4569d35bff133cbe4c3df00846c3fe1680f293bcafa4ae749b0db2959efd3e44\",\"opex\",\"100000\"],[\"0xb5ab70a521101fcf0dc9f8c492d89c1cc34dcbc5962ef8f2c3ab53d3ff560863\",\"buy\",\"500000\"],[\"0x48f972a78648163cd485403f15fc0f727b2b62e6b41cc5dadc3df7ef490c35a5\",\"buy\",\"500000\"]]"
   },
   {
    "group": "B vault",
    "case": "purchase 1: NVDAc, 0.50 in, tokens out > 0, tx, allocation #1, fundedBy the seed (exact)",
    "pass": true,
-   "detail": "got [\"NVDAc\",\"0xb20000000000000000000078ee7ce2fE4908108C\",\"0.50\",true,\"0xad9e4e0b7d08873aa75c9151c86f2b3ac1f8448f9a8fcbedb3a9cd85c1f08418\",[\"1\"],[[\"0x05c8a26cb02aac7e168d29d8b8e8df39a7971158da8820833bbea54d65169d85\",\"seed\",\"500000\",\"exact\"]]]"
+   "detail": "got [\"NVDAc\",\"0xb20000000000000000000078ee7ce2fE4908108C\",\"0.50\",true,\"0xb5ab70a521101fcf0dc9f8c492d89c1cc34dcbc5962ef8f2c3ab53d3ff560863\",[\"1\"],[[\"0x728a07762da07526cd83458433c402261687c97a2d8ad7db5a94663b2e84ded3\",\"seed\",\"500000\",\"exact\"]]]"
   },
   {
    "group": "B vault",
    "case": "purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx)",
    "pass": true,
-   "detail": "got [[\"1\",\"2\"],[[\"1\",\"100000\"],[\"2\",\"400000\"]],[[\"0x05c8a26cb02aac7e168d29d8b8e8df39a7971158da8820833bbea54d65169d85\",\"100000\",\"exact\"],[\"0xf05079a4dd8857bc32a8046bcbeb2de55582a96b2a6db33acde5f2fbbb6b080f\",\"341880\",\"approx\"],[\"0xb33a42a9f3f3f29600db9c9057bb4a7563151142eddd3a2e6bddd366212bbbc4\",\"1139\",\"approx\"],[\"0xf6fe768abbac1d51e7f32d048a2cbc1095179d6294397ac321b40e38c2270c9a\",\"56981\",\"approx\"]]]"
+   "detail": "got [[\"1\",\"2\"],[[\"1\",\"100000\"],[\"2\",\"400000\"]],[[\"0x728a07762da07526cd83458433c402261687c97a2d8ad7db5a94663b2e84ded3\",\"100000\",\"exact\"],[\"0xd5c8a7a243698c6c99d91a99e685aefd904f1caabfb0a20891fb1e79f88eba19\",\"341880\",\"approx\"],[\"0xf8e206cebe53647face9f8fe557cf488bf10900c8bc2b086ff904bb484bc84b3\",\"1139\",\"approx\"],[\"0xc127709ac02053d625efe947c0cc98d91de0bb5d4881bd9945929b58060f00f9\",\"56981\",\"approx\"]]]"
   },
   {
    "group": "B vault",
    "case": "the report states the revenue rule: the facilitator signers used, the settle record size",
    "pass": true,
-   "detail": "got [[\"0x4005Fa3563C0f1509b31E30794bA098AE4B5267f\"],0,true]"
+   "detail": "got [[\"0x25Bb916C5561072dE43D792074c225e8Eb4aC294\"],0,true]"
   },
   {
    "group": "B vault",
    "case": "F1: relayer not a facilitator signer -> the customer 3.00 and the owner 0.01 are eip3009-direct, not revenue (owner still self-payment); revenue 0; refs still backed, OK",
    "pass": true,
-   "detail": "got [\"OK\",\"0.00\",\"3.01\",\"0.01\",[[\"0xf05079a4dd8857bc32a8046bcbeb2de55582a96b2a6db33acde5f2fbbb6b080f\",\"eip3009-direct, not revenue\"],[\"0xb33a42a9f3f3f29600db9c9057bb4a7563151142eddd3a2e6bddd366212bbbc4\",\"self-payment, test not traction\"]],[true,true]]"
+   "detail": "got [\"OK\",\"0.00\",\"3.01\",\"0.01\",[[\"0xd5c8a7a243698c6c99d91a99e685aefd904f1caabfb0a20891fb1e79f88eba19\",\"eip3009-direct, not revenue\"],[\"0xf8e206cebe53647face9f8fe557cf488bf10900c8bc2b086ff904bb484bc84b3\",\"self-payment, test not traction\"]],[true,true]]"
   },
   {
    "group": "B vault",
@@ -389,7 +389,7 @@
    "group": "B vault",
    "case": "the deployer from the deploy record is a builder next to the owner: its plain 0.50 becomes builder seed (the owner's 1.00 stays seed)",
    "pass": true,
-   "detail": "got [\"1.50\",\"0.00\",[\"0x1383A8b87382c8a42A68a42A7d83a716FEb29598\",\"0x980bB2DbA97A646A33708F318a013F68fb7B3e35\"]]"
+   "detail": "got [\"1.50\",\"0.00\",[\"0xc6aDf760Dc722edf8c1dD2e546C8b8529da778d0\",\"0x053db0d14Cd88f60125993f4b98A1Ae7989369cd\"]]"
   },
   {
    "group": "B vault",
@@ -413,13 +413,13 @@
    "group": "C cross",
    "case": "the second provider's receipt of the seed says another amount -> MISMATCH naming that tx",
    "pass": true,
-   "detail": "got [\"MISMATCH\",[[\"receipt\",\"0x05c8a26cb02aac7e168d29d8b8e8df39a7971158da8820833bbea54d65169d85\"]]]"
+   "detail": "got [\"MISMATCH\",[[\"receipt\",\"0x728a07762da07526cd83458433c402261687c97a2d8ad7db5a94663b2e84ded3\"]]]"
   },
   {
    "group": "C cross",
    "case": "the second provider has no receipt for a purchase -> MISMATCH",
    "pass": true,
-   "detail": "got [\"MISMATCH\",[[\"receipt\",\"0x90daeda0ff1549c662c060fe7f6b36a7cf6bb3b2217cdd19d5730cebd36739dd\"]]]"
+   "detail": "got [\"MISMATCH\",[[\"receipt\",\"0x48f972a78648163cd485403f15fc0f727b2b62e6b41cc5dadc3df7ef490c35a5\"]]]"
   },
   {
    "group": "C cross",
@@ -431,19 +431,19 @@
    "group": "C cross",
    "case": "a primary log that is not in its own receipt -> MISMATCH (logs; and the receipt's real log is missing from the scan)",
    "pass": true,
-   "detail": "got [\"MISMATCH\",[[\"logs\",\"0xf6fe768abbac1d51e7f32d048a2cbc1095179d6294397ac321b40e38c2270c9a\"],[\"scan\",\"0xf6fe768abbac1d51e7f32d048a2cbc1095179d6294397ac321b40e38c2270c9a\"]]]"
+   "detail": "got [\"MISMATCH\",[[\"logs\",\"0xc127709ac02053d625efe947c0cc98d91de0bb5d4881bd9945929b58060f00f9\"],[\"scan\",\"0xc127709ac02053d625efe947c0cc98d91de0bb5d4881bd9945929b58060f00f9\"]]]"
   },
   {
    "group": "C cross",
    "case": "F11: getLogs drops the USDC transfer out of a buy (the tx is still found by its Purchased) -> MISMATCH (scan) for that tx, not just PROBLEMS",
    "pass": true,
-   "detail": "got [\"MISMATCH\",[[\"scan\",\"0xad9e4e0b7d08873aa75c9151c86f2b3ac1f8448f9a8fcbedb3a9cd85c1f08418\"]]]"
+   "detail": "got [\"MISMATCH\",[[\"scan\",\"0xb5ab70a521101fcf0dc9f8c492d89c1cc34dcbc5962ef8f2c3ab53d3ff560863\"]]]"
   },
   {
    "group": "C cross",
    "case": "F11: getLogs drops a vault event (the second Purchased; the tx is still found by its USDC out) -> MISMATCH (scan)",
    "pass": true,
-   "detail": "got [\"MISMATCH\",[[\"scan\",\"0x90daeda0ff1549c662c060fe7f6b36a7cf6bb3b2217cdd19d5730cebd36739dd\"]]]"
+   "detail": "got [\"MISMATCH\",[[\"scan\",\"0x48f972a78648163cd485403f15fc0f727b2b62e6b41cc5dadc3df7ef490c35a5\"]]]"
   },
   {
    "group": "C cross",
