@@ -1,0 +1,148 @@
+{
+  "label": "test, not traction",
+  "note": "One $0.01 x402 payment to the mainnet vault by the builder, to prove the payment path end to end. Payer: vault owner/deployer (the only VPS wallet holding mainnet USDC): a self-payment, not a customer.",
+  "at": "2026-12-09T12:11:16.671Z",
+  "network": "eip155:8453",
+  "endpoint": "https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.5",
+  "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+  "payer": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+  "payerRole": "vault owner/deployer (the only VPS wallet holding mainnet USDC): a self-payment, not a customer",
+  "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "amount": "10000",
+  "nonce": "0xb7a340793ac298883ab6888122e1cb1136857d425a8778a4e1f1c356bdfd2b4b",
+  "settleTx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+  "block": "68139446",
+  "explorer": "https://basescan.org/tx/0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+  "response": {
+    "status": 200,
+    "receiptSuccess": true,
+    "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+    "verdict": "NO_GO",
+    "reasons": [
+      "MARKET_CLOSED",
+      "ExceedsBudget"
+    ],
+    "bodySha256": "979b3005536f1b05592065fd5898ccb5b5080b92c72f11eb0fad830a5a73210a"
+  },
+  "split": {
+    "atPayment": false,
+    "allocated": false,
+    "unallocatedInflow": "10000",
+    "note": "not split yet: the 10000 waits in the vault as inflow until the agent (or owner) calls allocate, which then sends 30% to the reserve, 10% to opexWallet (capped at $0.20 a day) and books 60% as invest budget"
+  },
+  "providers": [
+    "publicnode",
+    "base.org"
+  ],
+  "allPass": true,
+  "checks": [
+    {
+      "provider": "pay",
+      "name": "paid request answered 200 with a successful PAYMENT-RESPONSE receipt",
+      "pass": true,
+      "detail": "200 verdict NO_GO MARKET_CLOSED,ExceedsBudget tx 0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e"
+    },
+    {
+      "provider": "publicnode",
+      "name": "AuthorizationUsed(payer, nonce) on chain exactly once since pay started",
+      "pass": true,
+      "detail": "1 found, tx 0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e"
+    },
+    {
+      "provider": "pay",
+      "name": "tx found on chain == tx in the server receipt",
+      "pass": true,
+      "detail": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e vs 0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e"
+    },
+    {
+      "provider": "publicnode",
+      "name": "RPC serves Base mainnet",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "provider": "publicnode",
+      "name": "settle tx succeeded",
+      "pass": true,
+      "detail": "block 68139446, status success"
+    },
+    {
+      "provider": "publicnode",
+      "name": "exactly one USDC AuthorizationUsed(payer, nonce) in the settle tx",
+      "pass": true,
+      "detail": "1 found"
+    },
+    {
+      "provider": "publicnode",
+      "name": "exactly one USDC Transfer(payer -> vault, 10000) and no other USDC Transfer to the vault in the settle tx",
+      "pass": true,
+      "detail": "1 matching, 1 to the vault"
+    },
+    {
+      "provider": "publicnode",
+      "name": "no vault event in the settle tx: the 30/10/60 split does not run at payment (it runs in allocate, contracts/Vault.sol:201-237)",
+      "pass": true,
+      "detail": "0 vault logs"
+    },
+    {
+      "provider": "publicnode",
+      "name": "authorizationState(payer, nonce) = used",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "provider": "base.org",
+      "name": "RPC serves Base mainnet",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "provider": "base.org",
+      "name": "settle tx succeeded",
+      "pass": true,
+      "detail": "block 68139446, status success"
+    },
+    {
+      "provider": "base.org",
+      "name": "exactly one USDC AuthorizationUsed(payer, nonce) in the settle tx",
+      "pass": true,
+      "detail": "1 found"
+    },
+    {
+      "provider": "base.org",
+      "name": "exactly one USDC Transfer(payer -> vault, 10000) and no other USDC Transfer to the vault in the settle tx",
+      "pass": true,
+      "detail": "1 matching, 1 to the vault"
+    },
+    {
+      "provider": "base.org",
+      "name": "no vault event in the settle tx: the 30/10/60 split does not run at payment (it runs in allocate, contracts/Vault.sol:201-237)",
+      "pass": true,
+      "detail": "0 vault logs"
+    },
+    {
+      "provider": "base.org",
+      "name": "authorizationState(payer, nonce) = used",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "provider": "both",
+      "name": "both providers see the same settle block and log count",
+      "pass": true,
+      "detail": "block 68139446/68139446, logs 2/2"
+    },
+    {
+      "provider": "publicnode",
+      "name": "no second charge: exactly one USDC Transfer payer -> vault since pay started",
+      "pass": true,
+      "detail": "1 transfer(s) from block 68139438"
+    },
+    {
+      "provider": "publicnode",
+      "name": "vault: the payment is unclaimed and sits as unallocated inflow (>= 10000)",
+      "pass": true,
+      "detail": "claimOf (0, 0), vault USDC 10000, recordedBalance 0, allocationCount 0"
+    }
+  ]
+}
