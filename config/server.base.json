@@ -2,6 +2,7 @@
   "network": "base",
   "chainId": 8453,
   "rpc": "https://base-rpc.publicnode.com",
+  "crossRpc": "https://mainnet.base.org",
   "deployment": "deployments/base.json",
   "host": "127.0.0.1",
   "port": 8402,

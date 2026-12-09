@@ -1,0 +1,235 @@
+{
+ "at": "2026-12-09T14:03:00.642Z",
+ "tool": "lab/verify.mjs (read only)",
+ "deployTx": "0xcea3780d3a28104f42cf9c4e1ed31e37240f0ce2b5b2fe184ad61026c9bb06b3",
+ "kind": "stocksmaxxing-verify",
+ "version": 1,
+ "status": "OK",
+ "network": "eip155:8453",
+ "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+ "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+ "deployBlock": "68131665",
+ "block": "68173016",
+ "labels": {
+  "seed": "builder seed, not revenue",
+  "selfPayment": "self-payment, test not traction",
+  "x402": "x402 payment",
+  "other": "unattributed inflow, not revenue"
+ },
+ "providers": {
+  "primary": "publicnode.com",
+  "cross": "base.org",
+  "method": "primary: eth_getLogs + receipts + state; cross: every receipt again + state, at the same block"
+ },
+ "roles": {
+  "owner": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+  "agent": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd",
+  "opexWallet": "0x9599063056DF994490b919afC26b396879c8C38d"
+ },
+ "builders": [
+  "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE"
+ ],
+ "totals": {
+  "revenueX402": {
+   "raw": "10000",
+   "usd": "0.01",
+   "payments": 1,
+   "selfPayment": {
+    "raw": "10000",
+    "usd": "0.01",
+    "payments": 1,
+    "label": "self-payment, test not traction"
+   },
+   "customers": {
+    "raw": "0",
+    "usd": "0.00",
+    "payments": 0
+   }
+  },
+  "seed": {
+   "raw": "2100000",
+   "usd": "2.10",
+   "transfers": 1,
+   "label": "builder seed, not revenue"
+  },
+  "otherInflow": {
+   "raw": "0",
+   "usd": "0.00",
+   "transfers": 0,
+   "label": "unattributed inflow, not revenue"
+  },
+  "reserve": {
+   "raw": "0",
+   "usd": "0.00"
+  },
+  "opexOut": {
+   "raw": "0",
+   "usd": "0.00"
+  },
+  "investBudget": {
+   "raw": "0",
+   "usd": "0.00"
+  },
+  "invested": {
+   "raw": "0",
+   "usd": "0.00"
+  },
+  "budgetLeft": {
+   "raw": "0",
+   "usd": "0.00"
+  },
+  "unallocated": {
+   "raw": "2110000",
+   "usd": "2.11"
+  },
+  "usdcBalance": {
+   "raw": "2110000",
+   "usd": "2.11"
+  },
+  "purchases": 0
+ },
+ "tokens": [
+  {
+   "address": "0xb20000000000000000000078ee7ce2fE4908108C",
+   "symbol": "NVDAc",
+   "balance": "0",
+   "bought": "0"
+  },
+  {
+   "address": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+   "symbol": "AAPLc",
+   "balance": "0",
+   "bought": "0"
+  },
+  {
+   "address": "0xb2000000000000000000002D0BA3164cc74f58B7",
+   "symbol": "GOOGLc",
+   "balance": "0",
+   "bought": "0"
+  },
+  {
+   "address": "0xb2000000000000000000001e800a7f5189430cD0",
+   "symbol": "TSLAc",
+   "balance": "0",
+   "bought": "0"
+  }
+ ],
+ "inflows": [
+  {
+   "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+   "block": "68139446",
+   "logIndex": 36,
+   "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+   "amount": {
+    "raw": "10000",
+    "usd": "0.01"
+   },
+   "kind": "x402",
+   "label": "self-payment, test not traction",
+   "nonce": "0xb7a340793ac298883ab6888122e1cb1136857d425a8778a4e1f1c356bdfd2b4b"
+  },
+  {
+   "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+   "block": "68150685",
+   "logIndex": 111,
+   "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+   "amount": {
+    "raw": "2100000",
+    "usd": "2.10"
+   },
+   "kind": "seed",
+   "label": "builder seed, not revenue",
+   "nonce": null
+  }
+ ],
+ "unallocatedInflows": [
+  {
+   "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+   "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+   "kind": "x402",
+   "label": "self-payment, test not traction",
+   "amount": {
+    "raw": "10000",
+    "usd": "0.01"
+   }
+  },
+  {
+   "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+   "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+   "kind": "seed",
+   "label": "builder seed, not revenue",
+   "amount": {
+    "raw": "2100000",
+    "usd": "2.10"
+   }
+  }
+ ],
+ "outflows": [],
+ "allocations": [],
+ "purchases": [],
+ "otherEvents": [],
+ "checks": [
+  {
+   "name": "cross: every transaction and the state at the pinned block read the same on both providers",
+   "pass": true,
+   "detail": "0 difference(s)"
+  },
+  {
+   "name": "vault.usdc() is the USDC scanned",
+   "pass": true,
+   "detail": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"
+  },
+  {
+   "name": "USDC balance = all USDC in - all USDC out since deploy (no transfer missed)",
+   "pass": true,
+   "detail": "2.11 vs 2.11 - 0.00"
+  },
+  {
+   "name": "allocationCount = Allocated events",
+   "pass": true,
+   "detail": "0 vs 0"
+  },
+  {
+   "name": "reservedUSDC = sum of Allocated.reserve",
+   "pass": true,
+   "detail": "0 vs 0"
+  },
+  {
+   "name": "investTotal = sum of Allocated invest ranges, contiguous",
+   "pass": true,
+   "detail": "0 vs 0"
+  },
+  {
+   "name": "spentTotal = sum of Purchased.usdIn, spent ranges contiguous",
+   "pass": true,
+   "detail": "0 vs 0"
+  },
+  {
+   "name": "recordedBalance = reservedUSDC + investTotal - spentTotal",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "every allocation took exactly its inflow (the transfers logged since the previous Allocated)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "every ref is an x402 payment of that amount inside its own allocation",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "every USDC out is opex (to opexWallet, = Allocated.opex) or a buy (= Purchased.usdIn); opex out = sum of Allocated.opex",
+   "pass": true,
+   "detail": "0 unexplained"
+  },
+  {
+   "name": "every vault log decodes (Allocated, Purchased, BlackoutSet)",
+   "pass": true,
+   "detail": ""
+  }
+ ],
+ "warnings": [],
+ "mismatches": []
+}

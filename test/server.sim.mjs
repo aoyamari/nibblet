@@ -32,7 +32,7 @@ import * as chain from '../lib/chain.mjs';
 import {
   createApp, facilitatorFrom, facilitatorSupports, parseUsd, serve, heldSize, paymentStats, holdUntil, loadConfig,
   chainSettlementProbe, SERVER_LIMITS, DEFAULT_LIMITS, FACILITATOR_TIMEOUT_MS, STATE_FILE, statePathFor,
-  agentFrom, agentMatchesVault, AGENT_KEY_VAR,
+  agentFrom, agentMatchesVault, AGENT_KEY_VAR, verifierFor,
 } from '../server.mjs';
 import { startSimFacilitator } from './x402-sim-facilitator.mjs';
 import * as S from './sim-vault.mjs';
@@ -942,6 +942,102 @@ async function faultPaths() {
     `${sl.requestTimeout} ${sl.headersTimeout} ${sl.keepAliveTimeout} ${sl.maxConnections}`);
 }
 
+// ------------------------------------------------------------------ V. GET /verify.json (T8)
+
+async function verifyPaths() {
+  const g = 'V verify';
+  const report = { kind: 'stocksmaxxing-verify', status: 'OK', totals: { revenueX402: { raw: 10_000n, usd: '0.01' } } };
+  const counted = (fn) => { const f = async () => { f.calls += 1; return fn(); }; f.calls = 0; return f; };
+  const get = async (url, init) => {
+    const r = await fetch(`${url}/verify.json`, init);
+    const text = await r.text();
+    outputs.push(text);
+    let body; try { body = JSON.parse(text); } catch { body = text; }
+    return { status: r.status, body, text, cache: r.headers.get('cache-control') ?? '', age: r.headers.get('age'), retryAfter: r.headers.get('retry-after'), required: r.headers.get('payment-required') };
+  };
+  const v0 = fac.stats.verify;
+
+  const none = await get((await makeApp()).url);
+  record(g, 'no verifier configured (no crossRpc) -> 503 VERIFY_UNAVAILABLE, no-store, never a 402',
+    none.status === 503 && none.body.error === 'VERIFY_UNAVAILABLE' && none.cache.includes('no-store') && !none.required, `${none.status} ${none.text}`);
+
+  const ok = counted(() => report);
+  const { url } = await makeApp({ verifyReport: ok });
+  const first = await get(url);
+  const second = await get(url);
+  const maxAge = Number(/max-age=(\d+)/.exec(first.cache)?.[1]);
+  record(g, 'free: 200 with the report (bigints as strings), no PAYMENT-REQUIRED, the facilitator untouched; Cache-Control public, max-age <= 60',
+    first.status === 200 && first.body.status === 'OK' && first.body.totals?.revenueX402?.raw === '10000' && !first.required && fac.stats.verify === v0
+      && first.cache.startsWith('public') && maxAge > 0 && maxAge <= 60, `${first.status} ${first.cache}`);
+  record(g, 'a second request inside 60 s is served from the cache (one computation), with an Age header',
+    second.status === 200 && second.text === first.text && ok.calls === 1 && second.age !== null, `computations ${ok.calls}, age ${second.age}`);
+  const reqLog = events('request').filter((l) => l.path === '/verify.json');
+  record(g, 'request log names the path /verify.json: code VERIFY on each 200, VERIFY_UNAVAILABLE on the 503',
+    reqLog.filter((l) => l.status === 200).length >= 1 && reqLog.some((l) => l.status === 503)
+      && reqLog.every((l) => (l.status === 200 ? l.code === 'VERIFY' : l.status === 503 && l.code === 'VERIFY_UNAVAILABLE')), reqLog.map((l) => `${l.status} ${l.code}`).join(', '));
+
+  const slow = counted(async () => { await sleep(150); return report; });
+  const { url: u2 } = await makeApp({ verifyReport: slow });
+  const many = await Promise.all([1, 2, 3, 4, 5].map(() => get(u2)));
+  record(g, 'five requests at once while nothing is cached -> one computation, five 200s', many.every((r) => r.status === 200) && slow.calls === 1, `computations ${slow.calls}`);
+
+  const short = counted(() => report);
+  const { url: u3 } = await makeApp({ verifyReport: short, limits: { verifyCacheMs: 50 } });
+  await get(u3);
+  await sleep(80);
+  const again = await get(u3);
+  record(g, 'after the cache time the report is computed again', again.status === 200 && short.calls === 2, `computations ${short.calls}`);
+
+  let broken = true;
+  const flaky = counted(() => {
+    if (broken) throw new Error('HTTP request failed.\n\nURL: https://rpc.example/v2/k3y-secret\nDetails: fetch failed');
+    return report;
+  });
+  const { url: u4 } = await makeApp({ verifyReport: flaky });
+  const bad = await get(u4);
+  const logged = events('verify_unavailable').at(-1);
+  record(g, 'a failed read -> 503 VERIFY_UNAVAILABLE with a fixed message and Retry-After; the URL and key are in no answer, the log keeps a redacted detail',
+    bad.status === 503 && bad.body.error === 'VERIFY_UNAVAILABLE' && bad.body.message === 'chain data unavailable, retry shortly' && bad.retryAfter === '15'
+      && bad.cache.includes('no-store') && !bad.text.includes('rpc.example') && logged?.cause === 'error' && !String(logged?.detail).includes('k3y-secret'),
+    `${bad.status} ${bad.text} | log ${logged?.cause}`);
+  broken = false;
+  const healed = await get(u4);
+  record(g, 'a failure is not cached: the next request computes again and gets the report', healed.status === 200 && flaky.calls === 2, `${healed.status} computations ${flaky.calls}`);
+
+  const hung = counted(() => sleep(1_000).then(() => report));
+  const { url: u5 } = await makeApp({ verifyReport: hung, limits: { reportTimeoutMs: 100 } });
+  const t0 = Date.now();
+  const late = await get(u5);
+  const late2 = await get(u5);
+  record(g, 'a read slower than reportTimeoutMs -> 503 in time; a request during that read waits on it instead of starting another',
+    late.status === 503 && late2.status === 503 && Date.now() - t0 < 900 && hung.calls === 1 && events('verify_unavailable').some((l) => l.cause === 'timeout'),
+    `${late.status} ${late2.status} in ${Date.now() - t0} ms, computations ${hung.calls}`);
+
+  const limited = counted(() => report);
+  const { url: u6 } = await makeApp({ verifyReport: limited, limits: { unpaidPerMin: 3 } });
+  const burst = [];
+  for (let i = 0; i < 4; i++) burst.push(await get(u6));
+  record(g, 'the per-IP limit applies: unpaidPerMin 3 -> the 4th request is 429 RATE_LIMITED',
+    burst.slice(0, 3).every((r) => r.status === 200) && burst[3].status === 429 && burst[3].body.error === 'RATE_LIMITED', burst.map((r) => r.status).join(' '));
+
+  const dir = mkdtempSync(join(tmpdir(), 'server-verify-'));
+  cleanup.push(async () => rmSync(dir, { recursive: true, force: true }));
+  const cfgErr = (crossRpc) => {
+    const file = join(dir, `cfg-${Math.random().toString(16).slice(2)}.json`);
+    writeFileSync(file, JSON.stringify({
+      network: 'base', chainId: 8453, rpc: 'https://a.rpc-one.example', crossRpc, deployment: join(dir, 'missing.json'), host: '127.0.0.1', port: 8402,
+      priceUsd: '0.01', maxTimeoutSeconds: 120, facilitator: { kind: 'url', url: fac.url },
+    }));
+    try { loadConfig(file); return 'accepted'; } catch (e) { return /crossRpc must be/.test(e.message) ? 'refused' : 'other'; }
+  };
+  const verdicts = ['https://b.rpc-two.example', 'https://c.rpc-one.example', 'http://b.rpc-two.example', 'not a url'].map(cfgErr);
+  record(g, 'config crossRpc: https on another provider accepted; the same provider, http, or not a URL refused',
+    verdicts.join(' ') === 'accepted refused refused refused', verdicts.join(' '));
+  const setup = { pub: chain.client(FAKE_RPC, 8453), usdc: USDC };
+  record(g, 'verifierFor: no crossRpc -> null (route answers 503); with crossRpc -> a report function (nothing read yet)',
+    verifierFor({ chainId: 8453, rpc: FAKE_RPC }, setup, vault) === null && typeof verifierFor({ chainId: 8453, rpc: FAKE_RPC, crossRpc: 'https://b.rpc-two.example' }, setup, vault) === 'function');
+}
+
 // ------------------------------------------------------------------ D. process: ports, deploy record, check, keys
 
 async function processPaths() {
@@ -1166,6 +1262,7 @@ try {
   await freePaths();
   await paidPaths();
   await faultPaths();
+  await verifyPaths();
   await processPaths();
 } catch (e) {
   await harness(e.stack ?? e.message);

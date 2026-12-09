@@ -811,9 +811,15 @@ async function cliAndSepolia() {
   eq(g, 'Sepolia config --send --mainnet -> refused (exit 2)', [r.code, /--mainnet with a chain 84532/.test(r.out)], [2, true]);
   r = cli([SEPOLIA_CFG, '--every', '5'], NOKEY);
   eq(g, '--every 5 -> refused (exit 2)', [r.code, /at least 60/.test(r.out)], [2, true]);
-  r = cli([MAINNET_CFG]);
-  eq(g, 'mainnet config, dry-run: the real agent key loads, then refused (exit 2): no deployments/base.json, no vault yet', [r.code, /belum dideploy/.test(r.out)], [2, true]);
-  r = cli([MAINNET_CFG], { AGENT_PRIVATE_KEY: throwaway('a wrong agent key given to the CLI') });
+  // The mainnet vault is live since 9 Dec 2026 (e139c18): the refusal runs use a copy of the mainnet configs whose
+  // deploy record is missing, so this suite never runs the agent on mainnet, not even a dry-run.
+  const serverCopy = join(CFG_DIR, 'server.base.no-deployment.json');
+  writeFileSync(serverCopy, JSON.stringify({ ...configOf('config/server.base.json'), deployment: join(CFG_DIR, 'no-deployment.json') }));
+  const mainnetCopy = join(CFG_DIR, 'agent.base.no-deployment.json');
+  writeFileSync(mainnetCopy, JSON.stringify({ ...configOf(MAINNET_CFG), server: serverCopy, evidenceDir: EV_DIR, journal: join(TMP, 'journal-no-deployment.json') }));
+  r = cli([mainnetCopy]);
+  eq(g, 'mainnet config (a copy with no deploy record), dry-run: the real agent key loads, then refused (exit 2) before any cycle', [r.code, /belum dideploy/.test(r.out)], [2, true]);
+  r = cli([mainnetCopy], { AGENT_PRIVATE_KEY: throwaway('a wrong agent key given to the CLI') });
   eq(g, 'mainnet config with a key that is not the agent in the environment -> refused, names the address only', [r.code, /not the key of agent 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd/.test(r.out)], [2, true]);
 
   // Live Base Sepolia, dry-run, in process: the real liveIo (log scan in chunks, head - 3) against the real vault.

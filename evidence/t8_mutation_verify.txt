@@ -1,0 +1,122 @@
+Mutation check, 2026-12-09T14:02:48.673Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+
+== server/verify-no-timeout: CAUGHT (exit 1, 112/116 pass) | verify unbounded and not abandoned when the buyer goes (undoes Hermes r2 #4)
+FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 0 undefined in 10002 ms, freed true
+FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2002 ms, chain reads 0
+FAIL [SERVER] C faults | chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4) | 502 FACILITATOR_TIMEOUT: not charged, retry
+FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 502 file 26 byt
+
+== server/verify-no-cache: CAUGHT (exit 1, 115/116 pass) | /verify.json computes the report on every request (no 60 s cache)
+FAIL [SERVER] V verify | a second request inside 60 s is served from the cache (one computation), with an Age header | computations 2, age 0
+
+== server/verify-no-single-flight: CAUGHT (exit 1, 113/116 pass) | concurrent /verify.json requests each start a computation
+FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,200,200 cached 2 file 2 oldest again 502
+FAIL [SERVER] V verify | five requests at once while nothing is cached -> one computation, five 200s | computations 5
+FAIL [SERVER] V verify | a read slower than reportTimeoutMs -> 503 in time; a request during that read waits on it instead of starting another | 503 503 in 209 ms, computations 2
+
+== server/verify-unbounded: CAUGHT (exit 1, 115/116 pass) | /verify.json waits on the chain without a time bound
+FAIL [SERVER] V verify | a read slower than reportTimeoutMs -> 503 in time; a request during that read waits on it instead of starting another | 200 200 in 1013 ms, computations 1
+
+== server/verify-error-text: CAUGHT (exit 1, 113/116 pass) | the 503 quotes the read error (URL and key included) instead of a fixed message
+FAIL [SERVER] C faults | payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1) | 402 ["invalid_exact_evm_nonce_already_used",{"error":"invalid_exact_evm_nonce_already_used"},null] failedSettle
+FAIL [SERVER] V verify | a failed read -> 503 VERIFY_UNAVAILABLE with a fixed message and Retry-After; the URL and key are in no answer, the log keeps a redacted detail | 503 {"error":"VERIFY_UNAVAILABLE","message":"HTTP request failed.\n\nURL: [url] fetch faile
+FAIL [SERVER] E leaks | no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (4 checked, the real one from /etc/stocksmaxxing/server.env included, with or without 0x) | a 
+
+== server/verify-same-provider: CAUGHT (exit 1, 114/116 pass) | crossRpc may be the same provider as rpc (the cross check proves nothing)
+FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,502,502 cached 2 file 2 oldest again 200
+FAIL [SERVER] V verify | config crossRpc: https on another provider accepted; the same provider, http, or not a URL refused | accepted accepted refused refused
+
+== verify/x402-any-earlier: CAUGHT (exit 1, 42/43 pass) | any earlier AuthorizationUsed in the tx makes a transfer x402, not only the log right before it
+FAIL [VERIFY] A pure | AuthorizationUsed two logs before the Transfer (another log between) -> not x402: the owner's is seed, a stranger's other | got [["x402",true,"self-payment, test not traction"],["x402",false,"x402 payment"]], want [["seed",false,"builder seed, not revenue"],["other",false,"una
+
+== verify/x402-any-authorizer: CAUGHT (exit 1, 42/43 pass) | an AuthorizationUsed by someone else than the sender makes the transfer x402
+FAIL [VERIFY] A pure | AuthorizationUsed right before but by another authorizer -> not x402 (a stranger's transfer is other) | got ["x402",false,"x402 payment"], want ["other",false,"unattributed inflow, not revenue"]
+
+== verify/x402-any-contract: CAUGHT (exit 1, 42/43 pass) | an AuthorizationUsed from any contract counts, not only USDC's
+FAIL [VERIFY] A pure | an AuthorizationUsed emitted by another contract (not USDC) -> not x402 | got ["x402",false,"x402 payment"], want ["other",false,"unattributed inflow, not revenue"]
+
+== verify/self-unlabelled: CAUGHT (exit 1, 41/43 pass) | an x402 payment from the owner, agent or opex wallet is not labelled self-payment
+FAIL [VERIFY] A pure | x402 from the owner, the agent or the opex wallet -> self-payment, "self-payment, test not traction" | got [["x402",true,"x402 payment"],["x402",true,"x402 payment"],["x402",true,"x402 payment"]], want [["x402",true,"self-payment, test not traction"],["x402",true,"self-payment
+FAIL [VERIFY] B vault | every inflow classed from its receipt: seed, x402 customer, x402 self, other | got [["0x028f23b8b14e1833c75a9d59fae20182edd41d9b43748bd299955627a948e513","seed","builder seed, not revenue"],["0xa398c21121f0cdace07584dffba870d6bdaf07693143c6ae174def05779f03b9","x402","x402 pay
+
+== verify/seed-label: CAUGHT (exit 1, 42/43 pass) | the seed label loses "not revenue"
+FAIL [VERIFY] A pure | labels are the decided wording | got ["builder seed","self-payment, test not traction"], want ["builder seed, not revenue","self-payment, test not traction"]
+
+== verify/seed-any-sender: CAUGHT (exit 1, 36/43 pass) | a plain transfer from anyone counts as builder seed
+FAIL [VERIFY] A pure | AuthorizationUsed two logs before the Transfer (another log between) -> not x402: the owner's is seed, a stranger's other | got [["seed",false,"builder seed, not revenue"],["seed",false,"builder seed, not revenue"]], want [["seed",false,"builder seed, not revenue"],["other",fa
+FAIL [VERIFY] A pure | AuthorizationUsed right before but by another authorizer -> not x402 (a stranger's transfer is other) | got ["seed",false,"builder seed, not revenue"], want ["other",false,"unattributed inflow, not revenue"]
+FAIL [VERIFY] A pure | an AuthorizationUsed emitted by another contract (not USDC) -> not x402 | got ["seed",false,"builder seed, not revenue"], want ["other",false,"unattributed inflow, not revenue"]
+FAIL [VERIFY] A pure | plain transfer from the builder (default: the owner) -> seed, "builder seed, not revenue"; from anyone else -> other, not revenue | got [["seed",false,"builder seed, not revenue"],["seed",false,"builder seed, not revenue"]], want [["seed",false,"builder seed, not revenue"],["o
+FAIL [VERIFY] A pure | builders named explicitly: a plain transfer from a named builder -> seed; the owner then is not one | got [["seed",false,"builder seed, not revenue"],["seed",false,"builder seed, not revenue"]], want [["seed",false,"builder seed, not revenue"],["other",false,"unattributed infl
+FAIL [VERIFY] B vault | revenue x402 3.01 = customer 3.00 + owner self-payment 0.01 (labelled); seed 1.00 (labelled); stranger 0.50 is other, not revenue | got ["3.01",2,"3.00","0.01","self-payment, test not traction","1.50","builder seed, not revenue","0.00","unattributed inflow, not revenue"], wan
+FAIL [VERIFY] B vault | every inflow classed from its receipt: seed, x402 customer, x402 self, other | got [["0x9ac161b7a1e5c7c62b8f5cdafbbaa4270b6acb7e47d5be98c0f9d61686567548","seed","builder seed, not revenue"],["0xc3ef101dec9dfecdb6652e15a39d85adf5707da5d841a7d036082ce9696e5441","x402","x402 pay
+
+== verify/fundedby-all-exact: CAUGHT (exit 1, 41/43 pass) | fundedBy calls a pro-rata split of several inflows exact
+FAIL [VERIFY] A pure | fundedBy: inside an allocation of three inflows the split is pro rata, labelled approx, and adds up to the overlap | got [[["0xb","341880","exact"],["0xc","1139","exact"],["0xd","56981","exact"]],"400000"], want [[["0xb","341880","approx"],["0xc","1139","approx"],["0xd","56981
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","100000"],["2","400000"]],[["0x76f34b037ae45e568917798421577cddc756727aa0b752b7b8a6e56d4b2f05e1","100000","exact"],["0xa767
+
+== verify/fundedby-whole-range: CAUGHT (exit 1, 39/43 pass) | fundedBy charges a purchase from the start of an allocation, not from where it started spending
+FAIL [VERIFY] A pure | fundedBy: a buy spanning two allocations -> 100000 from #1 and 400000 from #2 (exact ranges) | got [["1","600000","exact"],["2","400000","exact"]], want [["1","100000","exact"],["2","400000","exact"]]
+FAIL [VERIFY] A pure | fundedBy: a buy wholly in the second allocation -> #2 only | got [["1","600000"],["2","600000"]], want [["2","500000"]]
+FAIL [VERIFY] A pure | fundedBy: a range no allocation covers -> nothing | got {"allocations":[{"id":"1","amount":"600000","basis":"exact"},{"id":"2","amount":"2357000","basis":"exact"}],"inflows":[{"allocationId":"1","tx":"0xa","from":"0x00000000000000000000000000000000000000A1","kind":"seed","labe
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","600000"],["2","400000"]],[["0xf72a583769bc9db3c68358fcfc260e00f8b2f4e0e3c2ebb887c238926ba8d5a9","600000","exact"],["0x3d86
+
+== verify/fundedby-no-remainder: CAUGHT (exit 1, 41/43 pass) | the pro-rata shares are floored and no longer add up to the purchase
+FAIL [VERIFY] A pure | fundedBy: inside an allocation of three inflows the split is pro rata, labelled approx, and adds up to the overlap | got [[["0xb","341880","approx"],["0xc","1139","approx"],["0xd","56980","approx"]],"399999"], want [[["0xb","341880","approx"],["0xc","1139","approx"],["0xd","56
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","100000"],["2","400000"]],[["0xd346208236967baf1cc48f6abbc40ec25b77bcce0ee186a9da800465cf0eb751","100000","exact"],["0x007e
+
+== verify/alloc-keeps-inflows: CAUGHT (exit 1, 38/43 pass) | an allocation also takes the inflows the previous one already took
+FAIL [VERIFY] B vault | status OK, every check passes | got ["PROBLEMS",["every allocation took exactly its inflow (the transfers logged since the previous Allocated)"]], want ["OK",[]]
+FAIL [VERIFY] B vault | allocation #1 took the seed; #2 took the customer, the self-payment and the stranger; both refs backed by their x402 transfers | got [["1","0x2be4ffa7383ae28901fea8821666bd2ac8c3a631a67a483954eaf56d2c9fa2c3",["0x46ad109d8425b5bb9ac5288cb604cc43bc3cbf75f168e2edb7f0022a15ff21fe
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","100000"],["2","400000"]],[["0x46ad109d8425b5bb9ac5288cb604cc43bc3cbf75f168e2edb7f0022a15ff21fe","100000","exact"],["0x46ad
+FAIL [VERIFY] B vault | second run on the same verifier: same report, no getLogs from the deploy block again, receipts kept (depth 0 in this test) | getLogs 12 then 0, receipts 8 then 0
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["PROBLEMS","MISMATCH"], want ["OK","MISMATCH"]
+
+== verify/ref-any-amount: CAUGHT (exit 1, 42/43 pass) | an Allocated ref is backed by an x402 payment of any amount
+FAIL [VERIFY] A pure | an Allocated ref that matches an x402 payment (authorizer, nonce, amount) is backed; one with another amount is not -> PROBLEMS | got ["OK",true,"OK",true], want ["OK",true,"PROBLEMS",false]
+
+== verify/balance-unchecked: CAUGHT (exit 1, 41/43 pass) | the vault balance is not checked against all USDC in minus out (a missed transfer passes)
+FAIL [VERIFY] A pure | a transfer the scan missed (balance 2.11, found 0.01) -> PROBLEMS, the balance check fails | got ["OK",true], want ["PROBLEMS",false]
+FAIL [VERIFY] C cross | the log scan misses the seed transfer (both providers agree on what was read) -> PROBLEMS, never OK: balance and allocation checks fail | got ["PROBLEMS",["every"]], want ["PROBLEMS",["USDC","every"]]
+
+== verify/outflow-unexplained-ok: CAUGHT (exit 1, 42/43 pass) | USDC out that is neither opex nor a buy is counted as a buy
+FAIL [VERIFY] A pure | USDC out of the vault that is neither opex nor a buy -> PROBLEMS, listed as unexplained | got ["OK",["buy"]], want ["PROBLEMS",["unexplained"]]
+
+== verify/mismatch-not-status: CAUGHT (exit 1, 37/43 pass) | a provider difference gives PROBLEMS, not MISMATCH
+FAIL [VERIFY] A pure | any provider difference -> MISMATCH (whatever the other checks say) | got "PROBLEMS", want "MISMATCH"
+FAIL [VERIFY] C cross | the second provider's receipt of the seed says another amount -> MISMATCH naming that tx | got ["PROBLEMS",[["receipt","0xe33d3bf2a5924ac05e8db5c4cbdcc35ed2481baa5591b66bfc3a6c49f39e941d"]]], want ["MISMATCH",[["receipt","0xe33d3bf2a5924ac05e8db5c4cbdcc35ed2481baa5591b66bfc3a
+FAIL [VERIFY] C cross | the second provider has no receipt for a purchase -> MISMATCH | got ["PROBLEMS",[["receipt","0x4ce39b4797b5b19cad56444c1dc91ea0cfbc9808e8f2514eb90a80bcd37a3d5b"]]], want ["MISMATCH",[["receipt","0x4ce39b4797b5b19cad56444c1dc91ea0cfbc9808e8f2514eb90a80bcd37a3d5b"]]]
+FAIL [VERIFY] C cross | the second provider reads another USDC balance at the pinned block -> MISMATCH (state) | got ["PROBLEMS",["state"]], want ["MISMATCH",["state"]]
+FAIL [VERIFY] C cross | a primary log that is not in its own receipt -> MISMATCH (logs) | got ["PROBLEMS",[["logs","0x8c523534c0f7e8b7e6d6dc3bf4491f933fda6a5c7925a988f9a6c78cb18e8dd1"]]], want ["MISMATCH",[["logs","0x8c523534c0f7e8b7e6d6dc3bf4491f933fda6a5c7925a988f9a6c78cb18e8dd1"]]]
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["OK","PROBLEMS"], want ["OK","MISMATCH"]
+
+== verify/receipts-not-compared: CAUGHT (exit 1, 41/43 pass) | the second provider's receipts are read but not compared
+FAIL [VERIFY] C cross | the second provider's receipt of the seed says another amount -> MISMATCH naming that tx | got ["OK",[]], want ["MISMATCH",[["receipt","0xa23b585edc9c0c5eab17c68df3c16d60d9dceeda48f071457c5888b031fc1f96"]]]
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["OK","OK"], want ["OK","MISMATCH"]
+
+== verify/missing-receipt-ok: CAUGHT (exit 1, 42/43 pass) | a receipt the second provider does not have is skipped silently
+FAIL [VERIFY] C cross | the second provider has no receipt for a purchase -> MISMATCH | got ["OK",[]], want ["MISMATCH",[["receipt","0x453593f1bb197755b99f8dc5b47a4e6e223a02bb474558dd9ffd51474da18770"]]]
+
+== verify/state-not-compared: CAUGHT (exit 1, 42/43 pass) | the two providers' state at the pinned block is not compared
+FAIL [VERIFY] C cross | the second provider reads another USDC balance at the pinned block -> MISMATCH (state) | got ["OK",[]], want ["MISMATCH",["state"]]
+
+== verify/log-not-in-receipt: CAUGHT (exit 1, 42/43 pass) | a primary log missing from its own receipt goes unnoticed
+FAIL [VERIFY] C cross | a primary log that is not in its own receipt -> MISMATCH (logs) | got ["OK",[]], want ["MISMATCH",[["logs","0x7243bd822fe00654921fceef149e5d2762d993d1f840464d36cc931a72c6338d"]]]
+
+== verify/rpc-error-swallowed: CAUGHT (exit 1, 42/43 pass) | an RPC error on the second provider becomes a MISMATCH report instead of no report
+FAIL [VERIFY] C cross | an RPC error on the second provider (not a missing receipt) -> no report at all (the server answers 503), never a MISMATCH or OK | got "report", want "HTTP request failed. URL"
+
+== verify/pin-higher-head: CAUGHT (exit 1, 42/43 pass) | the pin follows the higher head, past what the second provider has
+FAIL [VERIFY] C cross | the pin is the lower head - 3 (the second provider trails by 2 blocks) | got "67700007", want "67700005"
+
+== verify/cache-young-receipts: CAUGHT (exit 1, 42/43 pass) | receipts inside the safe depth are kept between runs (a reorg is never seen)
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["OK","OK"], want ["OK","MISMATCH"]
+
+Result: all 27 mutants caught.

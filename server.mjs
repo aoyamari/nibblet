@@ -62,6 +62,12 @@
 // the config has no agent. Only the address is ever printed. Nothing in this server signs with it yet.
 // Ports 4199 and 20128 belong to other services on this machine and are refused.
 //
+// GET /verify.json (T8, lib/verify.mjs): the public verifier, free (no x402: it is not a payment route). Where the
+// vault's USDC came from (x402 revenue, builder seed, other) and went (reserve, opex, buys, with fundedBy), read from
+// cfg.rpc and checked against cfg.crossRpc (another provider). The per-IP limits apply. One report is computed at a
+// time and kept limits.verifyCacheMs (60 s); a failed or slow read (limits.reportTimeoutMs) answers 503 with a fixed
+// message, logs the redacted detail and is not kept. Without crossRpc in the config the route answers 503.
+//
 // IPv4 only: the CDP key's IP allowlist holds this VPS's IPv4 address alone. Node 22 resolves "verbatim" and reached
 // api.cdp.coinbase.com over IPv6, which CDP answered with 401. Every lookup in this process prefers IPv4, and the
 // 250 ms happy-eyeballs fallback to IPv6 is off, since an IPv6 connection would only be refused. The npm scripts
@@ -87,6 +93,7 @@ import { createFacilitatorConfig } from '@coinbase/x402';
 import { getAddress, isAddress, parseAbi, parseEventLogs } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import * as chain from './lib/chain.mjs';
+import { createVerifier, clientIo, providerLabel } from './lib/verify.mjs';
 
 dns.setDefaultResultOrder('ipv4first');
 net.setDefaultAutoSelectFamily(false);
@@ -99,6 +106,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   unpaidPerMin: 60, paidPerMin: 10, verifyInFlight: 20, verifyInFlightPerIp: 4, maxDone: 10_000, doneTtlSec: 600,
   maxWindows: 100_000, maxFailureIds: 100_000, failedSettle: 3, failedSettleWindowSec: 600,
   verifyTimeoutMs: 5_000, handlerTimeoutMs: 15_000, settleTimeoutMs: 15_000, probeTimeoutMs: 5_000,
+  verifyCacheMs: 60_000, reportTimeoutMs: 30_000, // GET /verify.json (T8)
 });
 /** The facilitator HTTP client's own timeout for /verify and /supported (Hermes r2 #4). */
 export const FACILITATOR_TIMEOUT_MS = 5_000;
@@ -111,7 +119,7 @@ const UNKNOWN = 'SETTLEMENT_UNKNOWN: retry with the same payment, do not pay aga
 const MAX_USD = 1_000_000n * 1_000_000n; // $1M: a sanity bound on the simulated swap, not a product limit
 const USD_RE = /^\d{1,7}(\.\d{1,6})?$/;
 const KEY_RE = /^0x[0-9a-fA-F]{40}:0x[0-9a-f]{64}$/;
-const KNOWN_PATHS = new Set(['/preflight', '/health']);
+const KNOWN_PATHS = new Set(['/preflight', '/health', '/verify.json']);
 const erc20Meta = parseAbi(['function name() view returns (string)', 'function version() view returns (string)', 'function symbol() view returns (string)']);
 const usdcAbi = parseAbi([
   'function authorizationState(address,bytes32) view returns (bool)',
@@ -235,6 +243,7 @@ export const paymentStats = (app) => {
 export function createApp({
   network, vault, usdc, usdcDomain, price, maxTimeoutSeconds = 120, minBuy = 1n, tokens, facilitator, settleFacilitator = facilitator, chainCtx,
   settlementProbe = async () => ({ status: 'unknown', why: 'no probe configured' }), statePath = null, limits: limitsIn = {}, log = defaultLog,
+  verifyReport = null,
 }) {
   checkMaxTimeout(maxTimeoutSeconds);
   const limits = { ...DEFAULT_LIMITS, ...limitsIn };
@@ -601,6 +610,33 @@ export function createApp({
     });
   });
 
+  // T8: the public verifier. Free, after the per-IP limits above, before the payment middleware (which guards only
+  // GET /preflight). One computation at a time (requests that time out do not start another), the report kept
+  // limits.verifyCacheMs; a failure is logged redacted, answered with a fixed message, and not kept.
+  const verified = { text: null, at: 0, running: null };
+  const unavailable = (res, retryAfter, message) => {
+    res.locals.code = 'VERIFY_UNAVAILABLE';
+    res.status(503).set({ 'Retry-After': String(retryAfter), 'Cache-Control': 'no-store' }).json({ error: 'VERIFY_UNAVAILABLE', message });
+  };
+  app.get('/verify.json', async (req, res) => {
+    if (!verifyReport) return unavailable(res, 3600, 'verifier not configured on this server');
+    if (!verified.text || Date.now() - verified.at >= limits.verifyCacheMs) {
+      verified.running ??= Promise.resolve().then(() => verifyReport()).then(
+        (report) => { Object.assign(verified, { text: chain.toJson(report), at: Date.now() }); return true; },
+        (e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return false; },
+      ).finally(() => { verified.running = null; });
+      const ran = await race(verified.running, limits.reportTimeoutMs);
+      if (ran.timedOut) emit({ event: 'verify_unavailable', cause: 'timeout' });
+      if (ran.value !== true) return unavailable(res, 15, 'chain data unavailable, retry shortly');
+    }
+    const age = Math.floor((Date.now() - verified.at) / 1000);
+    res.locals.code = 'VERIFY';
+    res.status(200).set({
+      'Content-Type': 'application/json; charset=utf-8', Age: String(age),
+      'Cache-Control': `public, max-age=${Math.max(0, Math.floor(limits.verifyCacheMs / 1000) - age)}`,
+    }).send(verified.text);
+  });
+
   // Only GET is sold. HEAD would be verified and settled with no body to show for it (Hermes T8), so it is refused too.
   app.all('/preflight', (req, res, next) => {
     res.set('Cache-Control', 'no-store'); // Hermes #14: no cache keeps a verdict
@@ -773,6 +809,15 @@ export function loadConfig(path) {
   if (!Number.isInteger(cfg.port) || cfg.port < 1 || cfg.port > 65535) throw new Error(`config ${path}: port ${cfg.port} invalid`);
   if (FORBIDDEN_PORTS.includes(cfg.port)) throw new Error(`config ${path}: port ${cfg.port} is reserved for another service (never ${FORBIDDEN_PORTS.join(' or ')})`);
   if (!NATIVE_USDC[cfg.chainId]) throw new Error(`config ${path}: no native USDC pinned for chain ${cfg.chainId}`);
+  if (cfg.crossRpc !== undefined) {
+    // T8: /verify.json reads every transaction again from a second provider; the same provider would prove nothing.
+    let ok = false;
+    try {
+      const x = new URL(cfg.crossRpc);
+      ok = x.protocol === 'https:' && providerLabel(cfg.crossRpc) !== providerLabel(cfg.rpc);
+    } catch { /* not a URL */ }
+    if (!ok) throw new Error(`config ${path}: crossRpc must be an https URL on another provider than rpc`);
+  }
   if (cfg.agent !== undefined) {
     const a = cfg.agent;
     const ok = a && typeof a.keyVar === 'string' && /^[A-Z][A-Z0-9_]*$/.test(a.keyVar) && typeof a.address === 'string' && isAddress(a.address, { strict: false })
@@ -786,6 +831,16 @@ export function loadConfig(path) {
     throw new Error(`config ${path}: ${e.message}`);
   }
   return cfg;
+}
+
+/** T8: the verifier behind GET /verify.json, or null without cfg.crossRpc. */
+export function verifierFor(cfg, setup, vault) {
+  if (!cfg.crossRpc) return null;
+  const v = createVerifier({
+    primary: clientIo(setup.pub), cross: clientIo(chain.client(cfg.crossRpc, cfg.chainId)), chainId: cfg.chainId, vault, usdc: setup.usdc,
+    providers: { primary: providerLabel(cfg.rpc), cross: providerLabel(cfg.crossRpc) },
+  });
+  return v.run;
 }
 
 /**
@@ -906,6 +961,7 @@ async function start(configPath) {
     network, vault, usdc: setup.usdc, usdcDomain: setup.usdcDomain, price: priceUnits(cfg.priceUsd), maxTimeoutSeconds: cfg.maxTimeoutSeconds,
     minBuy: setup.minBuy, tokens: setup.tokens, facilitator, settleFacilitator: facilitatorFrom(cfg.facilitator, { timeoutMs: DEFAULT_LIMITS.settleTimeoutMs }),
     chainCtx: () => chain.context(setup.pub), settlementProbe: chainSettlementProbe(setup.pub, setup.usdc), statePath,
+    verifyReport: verifierFor(cfg, setup, vault),
   });
   const server = serve(app, cfg.port, cfg.host);
   server.on('error', (e) => {
@@ -914,7 +970,7 @@ async function start(configPath) {
   });
   server.on('listening', () => {
     const kept = paymentStats(app).stateLoaded;
-    console.log(`preflight on http://${cfg.host}:${cfg.port} | ${network} | payTo vault ${vault} | price ${cfg.priceUsd} USDC (eip3009) | min ${formatUsd(setup.minBuy)} | tokens ${setup.tokens.map((t) => t.symbol).join(' ')} | facilitator ${cfg.facilitator.kind} | answers ${statePath ? `${statePath} (${kept} kept)` : 'in memory only'} | agent ${agent ? `${agent.address} (= vault.agent(), key loaded)` : 'key not loaded'}`);
+    console.log(`preflight on http://${cfg.host}:${cfg.port} | ${network} | payTo vault ${vault} | price ${cfg.priceUsd} USDC (eip3009) | min ${formatUsd(setup.minBuy)} | tokens ${setup.tokens.map((t) => t.symbol).join(' ')} | facilitator ${cfg.facilitator.kind} | answers ${statePath ? `${statePath} (${kept} kept)` : 'in memory only'} | agent ${agent ? `${agent.address} (= vault.agent(), key loaded)` : 'key not loaded'} | /verify.json ${cfg.crossRpc ? 'on (second RPC set)' : 'off (no crossRpc)'}`);
   });
 }
 
@@ -948,6 +1004,16 @@ async function check(configPath) {
     row('PASS', 'native USDC EIP-712 domain (read on chain)', `${usdc} "${name}" v${version}`);
   } catch (e) {
     row('FAIL', 'RPC', e.message);
+  }
+  if (cfg.crossRpc) {
+    try {
+      const id = await chain.client(cfg.crossRpc, cfg.chainId).getChainId();
+      row(id === cfg.chainId ? 'PASS' : 'FAIL', 'second RPC (crossRpc, for /verify.json) chainId', `${id} (config ${cfg.chainId})`);
+    } catch (e) {
+      row('FAIL', 'second RPC (crossRpc, for /verify.json)', e.message);
+    }
+  } else {
+    row('INFO', '/verify.json off: no crossRpc in the config');
   }
   let vaultAgent = null;
   try {

@@ -1,5 +1,5 @@
 {
- "at": "2026-12-09T10:53:31.372Z",
+ "at": "2026-12-09T14:08:42.255Z",
  "passed": 92,
  "failed": 0,
  "info": {
@@ -19,7 +19,7 @@
    "29029935669"
   ],
   "mainFlow": {
-   "vault": "0xDeCd70517bBC030a2212C644A6946a69786cfa80",
+   "vault": "0xd1913352e2dd1D541f69EbE933c07eA9C2304918",
    "txs": 5
   },
   "lockChildren": [
@@ -27,20 +27,20 @@
     "code": 2,
     "signed": 0,
     "sendRaw": 0,
-    "ms": 3,
+    "ms": 2,
     "refused": true
    },
    {
     "code": 0,
     "signed": 4,
     "sendRaw": 4,
-    "ms": 1765,
+    "ms": 1626,
     "refused": false
    }
   ],
   "sepolia": {
    "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
-   "block": "69458667",
+   "block": "69517209",
    "inflow": "10000",
    "refs": [
     "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
@@ -56,17 +56,17 @@
    "cross": [
     {
      "step": "state",
-     "block": "69458667",
+     "block": "69517209",
      "ok": true
     },
     {
      "step": "allocate",
-     "block": "69458667",
+     "block": "69517209",
      "ok": true
     },
     {
      "step": "buys",
-     "block": "69458684",
+     "block": "69517231",
      "ok": true
     }
    ],
@@ -162,7 +162,7 @@
    "group": "B cycles",
    "case": "dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed",
    "pass": true,
-   "detail": "got [0,\"planned\",\"2200000\",[[\"0x46902C797951a16523Fe379C328F4f91db3a89cA\",\"1000000\"],[\"0x3f7BAe280D216A839ec5952C1E16502C7dA08686\",\"1000000\"]],\"200000\",\"2200000\"]"
+   "detail": "got [0,\"planned\",\"2200000\",[[\"0x5d1fB2D967d77Ef832b89C7B1D4a3FDf664b7cdF\",\"1000000\"],[\"0xb1aBdf750cD31091E02b9D83Cf30b0fA0a693023\",\"1000000\"]],\"200000\",\"2200000\"]"
   },
   {
    "group": "B cycles",
@@ -366,7 +366,7 @@
    "group": "F send faults",
    "case": "node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal",
    "pass": true,
-   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0x50d24f28b57ae33c5024a039ec026e793913f10c88d7f365a7a3f418f062e590\"]]"
+   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0x694d21cf90e5e2e5a0e3246bddfdc9b523ff413c14a2cdec6e764fd02e3ed31c\"]]"
   },
   {
    "group": "F send faults",
@@ -510,7 +510,7 @@
    "group": "I lock",
    "case": "first acquire takes the lock (file mode 600, names this pid); a second acquire while it is held -> held by this pid",
    "pass": true,
-   "detail": "got [\"function\",384,3153909,\"undefined\",3153909]"
+   "detail": "got [\"function\",384,3180657,\"undefined\",3180657]"
   },
   {
    "group": "I lock",
@@ -574,7 +574,7 @@
   },
   {
    "group": "H CLI",
-   "case": "mainnet config, dry-run: the real agent key loads, then refused (exit 2): no deployments/base.json, no vault yet",
+   "case": "mainnet config (a copy with no deploy record), dry-run: the real agent key loads, then refused (exit 2) before any cycle",
    "pass": true,
    "detail": "got [2,true]"
   },
@@ -600,7 +600,7 @@
    "group": "H Sepolia",
    "case": "live Sepolia: the second RPC (another provider) agrees on the block hash and the vault state at the pinned block (Hermes #4)",
    "pass": true,
-   "detail": "[{\"step\":\"state\",\"block\":\"69458667\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69458667\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69458684\",\"ok\":true}]"
+   "detail": "[{\"step\":\"state\",\"block\":\"69517209\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69517209\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69517231\",\"ok\":true}]"
   },
   {
    "group": "H Sepolia",

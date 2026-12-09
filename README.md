@@ -12,6 +12,7 @@ Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.
 |---|---|---|
 | `GET /health` | free | network, `payTo` (vault), asset, price, tokens on the allowlist, minimum amount, and a market-hours hint |
 | `GET /preflight?token=&usd=` | $0.01 (x402 v2 `exact`, EIP-3009 USDC) | the verdict: `GO` or `NO_GO` with stable reason codes |
+| `GET /verify.json` | free | where the vault's USDC came from and went, rebuilt from the chain and read on two providers (see "Verifier") |
 
 ## When you are charged
 
@@ -192,6 +193,58 @@ A seed sent through an EIP-3009 wallet would be read as a payment and claimed as
 - base.org reads each one from its own receipt;
 - both providers' vault balance must equal all USDC in minus all USDC out;
 - `--from <address>` counts only that sender as seed.
+
+## Verifier
+
+`lib/verify.mjs` rebuilds the vault's money from the chain, read only. `GET /verify.json` serves it for free and
+`node lab/verify.mjs` writes it to `evidence/verify.json`. The scan runs from `vault.deployBlock()` to one pinned
+block: the lower head of the two providers, minus 3.
+
+**Money in.** Every native USDC `Transfer` into the vault is put in one class, by the agent's own rule:
+
+| Class | How it is told apart | Label |
+|---|---|---|
+| x402 | the sender's `AuthorizationUsed` is the log right before the `Transfer`, in the same tx | `x402 payment`; from the owner, agent or opexWallet: **self-payment, test not traction** |
+| seed | a plain transfer from a builder (default: `vault.owner()`) | **builder seed, not revenue** |
+| other | a plain transfer from anyone else | unattributed inflow, not revenue |
+
+**Money out.** Every USDC transfer out is either opex (to the opexWallet, equal to that `Allocated.opex`) or a buy
+(equal to that `Purchased.usdIn`). Anything else fails a check.
+
+**Allocations and purchases.**
+- Each `Allocated` takes the inflows logged since the previous one.
+- Each `Purchased` lists its token, `amountIn`, `amountOut`, tx and the allocations its spent range falls in, plus
+  `fundedBy`.
+- `fundedBy` is exact per allocation: the vault keeps both the invest ranges and the spent ranges.
+- Inside an allocation with several inflows, the split is pro rata and labelled `approx`.
+
+**Totals.** x402 revenue (self-payment and customers apart), seed, other, reserve, opex out, invest budget, invested,
+unallocated (`balance - recordedBalance`), and each B20 token's `balanceOf(vault)`.
+
+**Two providers.**
+- publicnode scans the logs.
+- base.org reads every transaction found again from its own receipt. Its public endpoint refuses `eth_getLogs`.
+- Both read the vault's getters and balances at the pinned block.
+
+**Status.**
+- `MISMATCH`: the two providers differ in any way.
+- `PROBLEMS`: a consistency check fails, for example balance ≠ in − out, the getters disagree with the events, an
+  unbacked ref or an unexplained outflow.
+- `OK` otherwise.
+
+**The server route.**
+- `/verify.json` is free and sits under the same per-IP limits.
+- One report is computed at a time and cached for 60 s.
+- A slow or failed read answers `503 {"error":"VERIFY_UNAVAILABLE"}` with a fixed message. The redacted detail goes to
+  the log only.
+- The report names providers by domain only: no URL, no key.
+
+At block 68173016 (9 Dec 2026) `evidence/verify.json` says:
+- status OK;
+- x402 revenue 0.01, all of it the gate self-payment;
+- seed 2.10;
+- 2.11 unallocated;
+- 0 purchases.
 
 ## Agent
 

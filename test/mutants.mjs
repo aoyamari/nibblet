@@ -1,8 +1,8 @@
 // Mutation check for all five suites. Each mutant is one source file with one deliberate bug, run through its
 // unchanged suite in a throwaway copy of the project. SIMULATION / READ ONLY, like the suites themselves.
 //
-//   node test/mutants.mjs [vault|chain|server|agent|deploy ...] [--only name,...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
-//     writes evidence/t3_mutation_result.txt; exit 0 only if every mutant run is caught
+//   node test/mutants.mjs [vault|chain|server|agent|deploy|verify ...] [--only name,...] [--jobs N] [--out file] [--dry]   (--dry: only check that every patch applies)
+//     writes evidence/t3_mutation_result.txt (or --out, e.g. for a partial run); exit 0 only if every mutant run is caught
 //
 // Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER], [AGENT], [DEPLOY]) and no
 // [HARNESS] failure. A mutant that does not compile, or a harness failure, counts as INVALID (not caught), so a
@@ -20,6 +20,7 @@ const TARGETS = {
   server: { file: 'server.mjs', suite: 'test/server.sim.mjs', tag: 'SERVER' },
   agent: { file: 'agent.mjs', suite: 'test/agent.sim.mjs', tag: 'AGENT' },
   deploy: { file: 'deploy.mjs', suite: 'test/deploy.sim.mjs', tag: 'DEPLOY' },
+  verify: { file: 'lib/verify.mjs', suite: 'test/verify.sim.mjs', tag: 'VERIFY' },
 };
 
 const STALE = `        (, int256 answer,, uint256 updatedAt,) = IFeed(r.feed).latestRoundData();
@@ -122,6 +123,34 @@ const MUTANTS = [
   ['server', 'agent-vault-unchecked', 'the server starts holding a key that is not vault.agent() (T10)', [['  agentMatchesVault(agent, setup.agent);\n', '']]],
   ['server', 'agent-checksum', 'an unchecksummed agent address is accepted in the config (T10)', [['\n      && getAddress(a.address) === a.address && (a.envFile', '\n      && (a.envFile']]],
   ['server', 'retry-after-fixed', '409 Retry-After is a fixed 5 s, not the time left (undoes Hermes r2 #12)', [["if (live) return refuse(res, 409, 'PAYMENT_IN_FLIGHT', holdRetryAfter(live));", "if (live) return refuse(res, 409, 'PAYMENT_IN_FLIGHT', 5);"]]],
+  // T8: GET /verify.json.
+  ['server', 'verify-no-cache', '/verify.json computes the report on every request (no 60 s cache)', [['if (!verified.text || Date.now() - verified.at >= limits.verifyCacheMs) {', 'if (true) {']]],
+  ['server', 'verify-no-single-flight', 'concurrent /verify.json requests each start a computation', [['verified.running ??= Promise.resolve()', 'verified.running = Promise.resolve()']]],
+  ['server', 'verify-unbounded', '/verify.json waits on the chain without a time bound', [['const ran = await race(verified.running, limits.reportTimeoutMs);', 'const ran = { value: await verified.running };']]],
+  ['server', 'verify-error-text', 'the 503 quotes the read error (URL and key included) instead of a fixed message', [["(e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return false; },", "(e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return e?.message ?? false; },"], ["if (ran.value !== true) return unavailable(res, 15, 'chain data unavailable, retry shortly');", "if (ran.value !== true) return unavailable(res, 15, ran.value || 'chain data unavailable, retry shortly');"]]],
+  ['server', 'verify-same-provider', 'crossRpc may be the same provider as rpc (the cross check proves nothing)', [["ok = x.protocol === 'https:' && providerLabel(cfg.crossRpc) !== providerLabel(cfg.rpc);", "ok = x.protocol === 'https:';"]]],
+  // lib/verify.mjs (T8): classification, labels, fundedBy, the cross-provider check.
+  ['verify', 'x402-any-earlier', 'any earlier AuthorizationUsed in the tx makes a transfer x402, not only the log right before it', [['e.logIndex === t.logIndex - 1 && same(e.args.authorizer, t.from)', 'e.logIndex < t.logIndex && same(e.args.authorizer, t.from)']]],
+  ['verify', 'x402-any-authorizer', 'an AuthorizationUsed by someone else than the sender makes the transfer x402', [['e.logIndex === t.logIndex - 1 && same(e.args.authorizer, t.from)', 'e.logIndex === t.logIndex - 1']]],
+  ['verify', 'x402-any-contract', 'an AuthorizationUsed from any contract counts, not only USDC\'s', [['logs: receiptLogs.map(norm).filter((l) => same(l.address, usdc)), strict: false });', 'logs: receiptLogs.map(norm), strict: false });']]],
+  ['verify', 'self-unlabelled', 'an x402 payment from the owner, agent or opex wallet is not labelled self-payment', [['label: self ? LABELS.selfPayment : LABELS.x402 };', 'label: LABELS.x402 };']]],
+  ['verify', 'seed-label', 'the seed label loses "not revenue"', [["seed: 'builder seed, not revenue',", "seed: 'builder seed',"]]],
+  ['verify', 'seed-any-sender', 'a plain transfer from anyone counts as builder seed', [['if (builders.some((b) => same(b, t.from))) return', 'if (true) return']]],
+  ['verify', 'fundedby-all-exact', 'fundedBy calls a pro-rata split of several inflows exact', [["const exact = a.inflows.length === 1;", "const exact = true;"]]],
+  ['verify', 'fundedby-whole-range', 'fundedBy charges a purchase from the start of an allocation, not from where it started spending', [['const lo = purchase.spentFrom > a.investFrom ? purchase.spentFrom : a.investFrom;', 'const lo = a.investFrom;']]],
+  ['verify', 'fundedby-no-remainder', 'the pro-rata shares are floored and no longer add up to the purchase', [['const share = n === a.inflows.length - 1 ? amount - given : (amount * i.amount) / total;', 'const share = (amount * i.amount) / total;']]],
+  ['verify', 'alloc-keeps-inflows', 'an allocation also takes the inflows the previous one already took', [['    pending = [];\n    const refs', '    const refs']]],
+  ['verify', 'ref-any-amount', 'an Allocated ref is backed by an x402 payment of any amount', [['i.nonce === r.nonce && i.amount === r.amount);', 'i.nonce === r.nonce);']]],
+  ['verify', 'balance-unchecked', 'the vault balance is not checked against all USDC in minus out (a missed transfer passes)', [['state.usdcBalance === totalIn - totalOut,', 'true,']]],
+  ['verify', 'outflow-unexplained-ok', 'USDC out that is neither opex nor a buy is counted as a buy', [[": 'unexplained';", ": 'buy';"]]],
+  ['verify', 'mismatch-not-status', 'a provider difference gives PROBLEMS, not MISMATCH', [["const status = mismatches.length ? 'MISMATCH' : ok.every((c) => c.pass) ? 'OK' : 'PROBLEMS';", "const status = ok.every((c) => c.pass) ? 'OK' : 'PROBLEMS';"]]],
+  ['verify', 'receipts-not-compared', 'the second provider\'s receipts are read but not compared', [["      if (factKey(fp) !== factKey(receiptFacts(rc, ctx))) mismatches.push({ what: 'receipt', tx: hash, detail: 'the receipts differ' });\n", '']]],
+  ['verify', 'missing-receipt-ok', 'a receipt the second provider does not have is skipped silently', [["if (!rc) { mismatches.push({ what: 'receipt', tx: hash, detail: 'the cross provider has no receipt' }); continue; }", 'if (!rc) continue;']]],
+  ['verify', 'state-not-compared', 'the two providers\' state at the pinned block is not compared', [["    if (json(sp) !== json(sc)) mismatches.push({ what: 'state', detail: 'vault getters or balances differ at the pinned block' });\n", '']]],
+  ['verify', 'log-not-in-receipt', 'a primary log missing from its own receipt goes unnoticed', [["      if (found.some((l) => l.transactionHash === hash && !inReceipt.has(l.logIndex))) mismatches.push({ what: 'logs', tx: hash, detail: 'a primary log is not in its own receipt' });\n", '']]],
+  ['verify', 'rpc-error-swallowed', 'an RPC error on the second provider becomes a MISMATCH report instead of no report', [["        if (e?.name !== 'TransactionReceiptNotFoundError') throw e; // an RPC error is not a disagreement: no report\n", '']]],
+  ['verify', 'pin-higher-head', 'the pin follows the higher head, past what the second provider has', [['const pin = (hp < hc ? hp : hc) - 3n;', 'const pin = (hp > hc ? hp : hc) - 3n;']]],
+  ['verify', 'cache-young-receipts', 'receipts inside the safe depth are kept between runs (a reorg is never seen)', [['if (rc && BigInt(rc.blockNumber) + depth <= pin) memo', 'if (rc) memo']]],
   // agent.mjs (T10, agent loop): every check that stands between a cycle and a transaction.
   ['agent', 'send-no-mainnet', '--send accepted without --mainnet on a mainnet config', [["  if (send && !(mainnetFlag && chainId === MAINNET)) throw", "  if (send && !(chainId === MAINNET)) throw"]]],
   ['agent', 'send-testnet', '--send --mainnet accepted on a testnet config', [["  if (mainnetFlag && chainId !== MAINNET) throw new Error(`--mainnet with a chain ${chainId} config`);\n", ''], ["  if (send && !(mainnetFlag && chainId === MAINNET)) throw", "  if (send && !mainnetFlag) throw"]]],
@@ -182,7 +211,7 @@ const jobsAt = args.indexOf('--jobs');
 const JOBS = jobsAt >= 0 ? Number(args[jobsAt + 1]) : 3;
 const onlyAt = args.indexOf('--only'); // --only name,name: just these mutants (a rerun after a harness fix)
 const names = onlyAt >= 0 ? args[onlyAt + 1].split(',') : null;
-const only = args.filter((a, i) => a in TARGETS && (jobsAt < 0 || i !== jobsAt + 1));
+const only = args.filter((a, i) => a in TARGETS && (jobsAt < 0 || i !== jobsAt + 1) && args[i - 1] !== '--out');
 const selected = MUTANTS.filter(([t, n]) => (!only.length || only.includes(t)) && (!names || names.includes(n)));
 
 // Patch everything first: a stale patch is a harness error before any suite runs.
@@ -252,6 +281,8 @@ for (const r of results) {
 }
 const summary = `${allCaught ? `all ${results.length} mutants caught` : `NOT all mutants caught (${caught}/${results.length})`}`;
 lines.push(`Result: ${summary}.`);
-writeFileSync(`${ROOT}evidence/t3_mutation_result.txt`, `${lines.join('\n')}\n`);
-console.log(`\n${summary} | written to evidence/t3_mutation_result.txt`);
+const outAt = args.indexOf('--out');
+const OUT = outAt >= 0 ? args[outAt + 1] : 'evidence/t3_mutation_result.txt';
+writeFileSync(OUT.startsWith('/') ? OUT : `${ROOT}${OUT}`, `${lines.join('\n')}\n`);
+console.log(`\n${summary} | written to ${OUT}`);
 process.exit(allCaught ? 0 : 1);
