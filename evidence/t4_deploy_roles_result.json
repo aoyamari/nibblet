@@ -1,14 +1,14 @@
 {
- "at": "2026-12-09T14:06:28.733Z",
+ "at": "2026-12-09T16:06:23.119Z",
  "passed": 22,
  "failed": 0,
  "info": {
   "opexAtHead": {
-   "block": "68174031",
+   "block": "68209998",
    "nonce": 0,
    "pending": 0,
    "eth": "0",
-   "usdc": "0",
+   "usdc": "200000",
    "code": "0x"
   }
  },
@@ -95,7 +95,7 @@
    "group": "C chain",
    "case": "opexWallet now (head - 3): never sent a tx, no code (balances are reported, not asserted: opex arrives after deploy)",
    "pass": true,
-   "detail": "block 68174031: PASS nonce 0, pending 0; PASS kode kosong; PASS ETH 0, USDC 0"
+   "detail": "block 68209998: PASS nonce 0, pending 0; PASS kode kosong; WARN ETH 0, USDC 0.2 (wajar kalau vault udah bayar opex ke sini)"
   },
   {
    "group": "C chain",
@@ -125,7 +125,7 @@
    "group": "D check CLI",
    "case": "mainnet check: the opexWallet balance row is there (PASS or WARN, never FAIL)",
    "pass": true,
-   "detail": "PASS opexWallet saldo 0 (wallet bersih) | ETH 0, USDC 0"
+   "detail": "WARN opexWallet saldo 0 (wallet bersih) | ETH 0, USDC 0.2 (wajar kalau vault udah bayar opex ke sini)"
   },
   {
    "group": "D check CLI",

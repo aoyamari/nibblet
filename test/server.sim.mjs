@@ -1036,6 +1036,65 @@ async function verifyPaths() {
   const setup = { pub: chain.client(FAKE_RPC, 8453), usdc: USDC };
   record(g, 'verifierFor: no crossRpc -> null (route answers 503); with crossRpc -> a report function (nothing read yet)',
     verifierFor({ chainId: 8453, rpc: FAKE_RPC }, setup, vault) === null && typeof verifierFor({ chainId: 8453, rpc: FAKE_RPC, crossRpc: 'https://b.rpc-two.example' }, setup, vault) === 'function');
+  const sigErr = (facilitatorSigners) => {
+    const file = join(dir, `cfg-${Math.random().toString(16).slice(2)}.json`);
+    writeFileSync(file, JSON.stringify({
+      network: 'base', chainId: 8453, rpc: 'https://a.rpc-one.example', crossRpc: 'https://b.rpc-two.example', facilitatorSigners, deployment: join(dir, 'missing.json'),
+      host: '127.0.0.1', port: 8402, priceUsd: '0.01', maxTimeoutSeconds: 120, facilitator: { kind: 'url', url: fac.url },
+    }));
+    try { loadConfig(file); return 'accepted'; } catch (e) { return /facilitatorSigners must be/.test(e.message) ? 'refused' : 'other'; }
+  };
+  const A1 = getAddress('0x42dd53906b49c202e8e934b059dc019e04634b00');
+  const sigVerdicts = [[A1], [], [A1.toLowerCase()], [A1, A1], 'not a list'].map(sigErr);
+  record(g, 'config facilitatorSigners (Hermes T8 F1): checksummed distinct addresses accepted; empty, not checksummed, duplicate, not a list refused',
+    sigVerdicts.join(' ') === 'accepted refused refused refused refused', sigVerdicts.join(' '));
+
+  // Hermes T8 F15: one cache and one computation for the server, whatever the client IP (rotating IPs starts no scan).
+  const xffIp = (i) => ({ headers: { 'X-Forwarded-For': `198.51.100.${i}` } });
+  const glob = counted(async () => { await sleep(150); return report; });
+  const { url: u7 } = await makeApp({ verifyReport: glob });
+  const tenIps = await Promise.all([...Array(10).keys()].map((i) => get(u7, xffIp(i + 1))));
+  const moreIps = await Promise.all([...Array(20).keys()].map((i) => get(u7, xffIp(i + 50))));
+  record(g, 'F15: 10 requests from 10 client IPs at once -> one computation; 20 more from 20 new IPs inside 60 s -> served from the same cache, still one',
+    tenIps.every((r) => r.status === 200) && moreIps.every((r) => r.status === 200 && r.text === tenIps[0].text) && glob.calls === 1, `computations ${glob.calls}`);
+
+  // Hermes T8 F17: at most limits.verifyMaxWaiting (100) requests wait for a computation; more get 503 at once.
+  let open8;
+  const gate8 = new Promise((r) => { open8 = r; });
+  const held8 = counted(() => gate8.then(() => report));
+  const { url: u8 } = await makeApp({ verifyReport: held8, limits: { verifyCacheMs: 100 } });
+  const waiting = [...Array(100).keys()].map((i) => get(u8, xffIp(i + 100)));
+  await sleep(500);
+  const t8 = Date.now();
+  const over = await get(u8, xffIp(250));
+  const overMs = Date.now() - t8;
+  open8();
+  const hundred = await Promise.all(waiting);
+  record(g, 'F17: 100 requests waiting on one computation, the 101st -> 503 VERIFY_BUSY at once (Retry-After, no-store); the 100 then get the report, one computation',
+    over.status === 503 && over.body.error === 'VERIFY_BUSY' && over.retryAfter === '5' && over.cache.includes('no-store') && overMs < 300
+      && hundred.every((r) => r.status === 200) && held8.calls === 1, `101st ${over.status} ${over.body.error} in ${overMs} ms, 100 -> ${[...new Set(hundred.map((r) => r.status))]}, computations ${held8.calls}`);
+  await sleep(150);
+  const afterBurst = await get(u8, xffIp(251));
+  record(g, 'F17: the waiting count goes back down: after the cache time a new request computes and gets 200', afterBurst.status === 200 && held8.calls === 2, `${afterBurst.status} computations ${held8.calls}`);
+  record(g, 'F17: the 503 VERIFY_BUSY is logged with its code', events('request').some((l) => l.path === '/verify.json' && l.status === 503 && l.code === 'VERIFY_BUSY'));
+
+  // Hermes T8 F10: a report the cross provider could not confirm is still an answer (200, UNVERIFIED); 503 is for the primary.
+  const unv = counted(() => ({ ...report, status: 'UNVERIFIED', unverified: [{ step: 'receipt', error: 'HttpRequestError' }] }));
+  const { url: u9 } = await makeApp({ verifyReport: unv });
+  const r9 = await get(u9);
+  record(g, 'F10: an UNVERIFIED report -> 200 with status UNVERIFIED and its reason, not 503', r9.status === 200 && r9.body.status === 'UNVERIFIED' && r9.body.unverified?.[0]?.step === 'receipt', `${r9.status} ${r9.body.status}`);
+
+  // Hermes T8 F2: the verifier gets this server's settle record (the transactions it settled) on each computation.
+  const seen = [];
+  const spy = counted(() => report);
+  const spyArgs = async (a) => { seen.push(a); return spy(); };
+  const pv = await makeApp({ verifyReport: spyArgs, limits: { paidPerMin: 1000, unpaidPerMin: 1000 } });
+  const payV = await paymentFor(buyerC);
+  const paidV = await send(payV.headers, pv.url);
+  const rv = await get(pv.url);
+  const tx = paidV.settle?.transaction;
+  record(g, 'F2: after a paid request settles, /verify.json computes with { settled } holding that settle tx (lowercase)',
+    paidV.status === 200 && rv.status === 200 && !!tx && seen.length === 1 && [...(seen[0]?.settled ?? [])].includes(tx.toLowerCase()), `paid ${paidV.status}, settled ${[...(seen[0]?.settled ?? [])].length}`);
 }
 
 // ------------------------------------------------------------------ D. process: ports, deploy record, check, keys

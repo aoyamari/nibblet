@@ -1,19 +1,20 @@
 {
- "at": "2026-12-09T15:15:44.956Z",
+ "at": "2026-12-09T16:13:58.733Z",
  "tool": "lab/verify.mjs (read only)",
  "deployTx": "0xcea3780d3a28104f42cf9c4e1ed31e37240f0ce2b5b2fe184ad61026c9bb06b3",
  "kind": "stocksmaxxing-verify",
- "version": 1,
+ "version": 2,
  "status": "OK",
  "network": "eip155:8453",
  "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
  "deployBlock": "68131665",
- "block": "68194840",
+ "block": "68212308",
  "labels": {
   "seed": "builder seed, not revenue",
   "selfPayment": "self-payment, test not traction",
   "x402": "x402 payment",
+  "direct": "eip3009-direct, not revenue",
   "other": "unattributed inflow, not revenue"
  },
  "providers": {
@@ -29,6 +30,32 @@
  "builders": [
   "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE"
  ],
+ "revenueRule": {
+  "rule": "an EIP-3009 transfer to the vault is x402 revenue only if its transaction was sent by a listed facilitator signer or its hash is in the server settle record; otherwise eip3009-direct, not revenue",
+  "facilitators": [
+   "0x14fDa13953Fc30428938E6BF950d036e77214e52",
+   "0x2A89407a98A0732b7fD578c4E156B7166540EB5A",
+   "0x42dd53906B49c202E8E934b059dc019E04634b00",
+   "0x4c934c63C786157Fefd990945b25eA60a0FB0205",
+   "0x59B7Ebc67a3d627FABAF06768c818638452Ae704",
+   "0x625d8a65134079f8faAAc39a7947c73d93C6aC39",
+   "0x64cC42B1cE598e3aBcfBB64Df4688521DDBf1f0A",
+   "0x67B9CE703d9ce658d7C4ac3c289cEa112fE662Af",
+   "0x68A96F41ff1e9F2E7b591A931A4AD224e7C07863",
+   "0x68EFaFE862d89cE66dd3D7B07d5A3747A0871164",
+   "0x772003A2E9c2cCC8af956870a37A66F64F8CEC38",
+   "0x8CDA367232d78c067116e3260da881d2da8ffa39",
+   "0x8F5cB67B49555E614892b7233CFdDEBFB746E531",
+   "0x93F6601151cCB08F333AB4B1CCcfb1e188c0bE44",
+   "0x97AcCe27D5069544480BDe0F04D9F47d7422a016",
+   "0xa32cCda98ba7529705a059Bd2d213Da8de10d101",
+   "0xB87E1A2cc2B4643F2892768e80e41167F17C5860",
+   "0xCA5e87f82B3FA093800e6ad67D621A427D79c70D",
+   "0xE72f0Af4CF41356d433723547F1412cA27FBB1B8",
+   "0xE74817F4cDC15844314812B2271276E64e890fAE"
+  ],
+  "settleRecord": 0
+ },
  "totals": {
   "revenueX402": {
    "raw": "10000",
@@ -44,6 +71,18 @@
     "raw": "0",
     "usd": "0.00",
     "payments": 0
+   }
+  },
+  "eip3009Direct": {
+   "raw": "0",
+   "usd": "0.00",
+   "transfers": 0,
+   "label": "eip3009-direct, not revenue",
+   "selfPayment": {
+    "raw": "0",
+    "usd": "0.00",
+    "transfers": 0,
+    "label": "self-payment, test not traction"
    }
   },
   "seed": {
@@ -125,6 +164,7 @@
     "usd": "0.01"
    },
    "kind": "x402",
+   "via": "facilitator",
    "label": "self-payment, test not traction",
    "nonce": "0xb7a340793ac298883ab6888122e1cb1136857d425a8778a4e1f1c356bdfd2b4b"
   },
@@ -138,6 +178,7 @@
     "usd": "2.10"
    },
    "kind": "seed",
+   "via": null,
    "label": "builder seed, not revenue",
    "nonce": null
   }
@@ -365,7 +406,7 @@
    "detail": ""
   },
   {
-   "name": "every ref is an x402 payment of that amount inside its own allocation",
+   "name": "every ref is an EIP-3009 payment (x402 or direct) of that amount inside its own allocation",
    "pass": true,
    "detail": ""
   },
@@ -381,5 +422,6 @@
   }
  ],
  "warnings": [],
- "mismatches": []
+ "mismatches": [],
+ "unverified": []
 }

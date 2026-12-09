@@ -65,8 +65,12 @@
 // GET /verify.json (T8, lib/verify.mjs): the public verifier, free (no x402: it is not a payment route). Where the
 // vault's USDC came from (x402 revenue, builder seed, other) and went (reserve, opex, buys, with fundedBy), read from
 // cfg.rpc and checked against cfg.crossRpc (another provider). The per-IP limits apply. One report is computed at a
-// time and kept limits.verifyCacheMs (60 s); a failed or slow read (limits.reportTimeoutMs) answers 503 with a fixed
-// message, logs the redacted detail and is not kept. Without crossRpc in the config the route answers 503.
+// time for all clients (not per IP: a new IP neither starts a scan nor skips the cache) and kept limits.verifyCacheMs
+// (60 s); a failed or slow read of the primary (limits.reportTimeoutMs) answers 503 with a fixed message, logs the
+// redacted detail and is not kept. A cross provider that cannot be read gives a 200 report with status UNVERIFIED.
+// At most limits.verifyMaxWaiting (100) requests wait for a computation; more get 503 VERIFY_BUSY at once.
+// x402 revenue in the report: EIP-3009 transfers sent by cfg.facilitatorSigners (CDP /supported signers) or whose
+// hash this server settled (its answer cache: the last limits.doneTtlSec only). Without crossRpc the route answers 503.
 //
 // IPv4 only: the CDP key's IP allowlist holds this VPS's IPv4 address alone. Node 22 resolves "verbatim" and reached
 // api.cdp.coinbase.com over IPv6, which CDP answered with 401. Every lookup in this process prefers IPv4, and the
@@ -93,7 +97,7 @@ import { createFacilitatorConfig } from '@coinbase/x402';
 import { getAddress, isAddress, parseAbi, parseEventLogs } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import * as chain from './lib/chain.mjs';
-import { createVerifier, clientIo, providerLabel } from './lib/verify.mjs';
+import { createVerifier, clientIo, providerLabel, settledTxs } from './lib/verify.mjs';
 
 dns.setDefaultResultOrder('ipv4first');
 net.setDefaultAutoSelectFamily(false);
@@ -106,7 +110,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   unpaidPerMin: 60, paidPerMin: 10, verifyInFlight: 20, verifyInFlightPerIp: 4, maxDone: 10_000, doneTtlSec: 600,
   maxWindows: 100_000, maxFailureIds: 100_000, failedSettle: 3, failedSettleWindowSec: 600,
   verifyTimeoutMs: 5_000, handlerTimeoutMs: 15_000, settleTimeoutMs: 15_000, probeTimeoutMs: 5_000,
-  verifyCacheMs: 60_000, reportTimeoutMs: 30_000, // GET /verify.json (T8)
+  verifyCacheMs: 60_000, reportTimeoutMs: 30_000, verifyMaxWaiting: 100, // GET /verify.json (T8, Hermes T8 F17)
 });
 /** The facilitator HTTP client's own timeout for /verify and /supported (Hermes r2 #4). */
 export const FACILITATOR_TIMEOUT_MS = 5_000;
@@ -612,8 +616,10 @@ export function createApp({
 
   // T8: the public verifier. Free, after the per-IP limits above, before the payment middleware (which guards only
   // GET /preflight). One computation at a time (requests that time out do not start another), the report kept
-  // limits.verifyCacheMs; a failure is logged redacted, answered with a fixed message, and not kept.
-  const verified = { text: null, at: 0, running: null };
+  // limits.verifyCacheMs; a failure is logged redacted, answered with a fixed message, and not kept. The cache and the
+  // computation are one per server, whatever the client IP (Hermes T8 F15). At most limits.verifyMaxWaiting requests
+  // wait for a computation (F17).
+  const verified = { text: null, at: 0, running: null, waiting: 0 };
   const unavailable = (res, retryAfter, message) => {
     res.locals.code = 'VERIFY_UNAVAILABLE';
     res.status(503).set({ 'Retry-After': String(retryAfter), 'Cache-Control': 'no-store' }).json({ error: 'VERIFY_UNAVAILABLE', message });
@@ -621,11 +627,21 @@ export function createApp({
   app.get('/verify.json', async (req, res) => {
     if (!verifyReport) return unavailable(res, 3600, 'verifier not configured on this server');
     if (!verified.text || Date.now() - verified.at >= limits.verifyCacheMs) {
-      verified.running ??= Promise.resolve().then(() => verifyReport()).then(
+      if (verified.waiting >= limits.verifyMaxWaiting) {
+        res.locals.code = 'VERIFY_BUSY';
+        return res.status(503).set({ 'Retry-After': '5', 'Cache-Control': 'no-store' }).json({ error: 'VERIFY_BUSY', message: 'too many requests are waiting for the report, retry shortly' });
+      }
+      verified.running ??= Promise.resolve().then(() => verifyReport({ settled: settledTxs(done) })).then(
         (report) => { Object.assign(verified, { text: chain.toJson(report), at: Date.now() }); return true; },
         (e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return false; },
       ).finally(() => { verified.running = null; });
-      const ran = await race(verified.running, limits.reportTimeoutMs);
+      verified.waiting += 1;
+      let ran;
+      try {
+        ran = await race(verified.running, limits.reportTimeoutMs);
+      } finally {
+        verified.waiting -= 1;
+      }
       if (ran.timedOut) emit({ event: 'verify_unavailable', cause: 'timeout' });
       if (ran.value !== true) return unavailable(res, 15, 'chain data unavailable, retry shortly');
     }
@@ -818,6 +834,13 @@ export function loadConfig(path) {
     } catch { /* not a URL */ }
     if (!ok) throw new Error(`config ${path}: crossRpc must be an https URL on another provider than rpc`);
   }
+  if (cfg.facilitatorSigners !== undefined) {
+    // Hermes T8 F1: the addresses whose EIP-3009 transfers to the vault count as x402 revenue (CDP's /supported signers).
+    const f = cfg.facilitatorSigners;
+    const ok = Array.isArray(f) && f.length >= 1 && f.length <= 64 && f.every((a) => typeof a === 'string' && isAddress(a, { strict: false }) && getAddress(a) === a)
+      && new Set(f).size === f.length;
+    if (!ok) throw new Error(`config ${path}: facilitatorSigners must be 1 to 64 distinct EIP-55 checksummed addresses`);
+  }
   if (cfg.agent !== undefined) {
     const a = cfg.agent;
     const ok = a && typeof a.keyVar === 'string' && /^[A-Z][A-Z0-9_]*$/.test(a.keyVar) && typeof a.address === 'string' && isAddress(a.address, { strict: false })
@@ -833,12 +856,16 @@ export function loadConfig(path) {
   return cfg;
 }
 
-/** T8: the verifier behind GET /verify.json, or null without cfg.crossRpc. */
-export function verifierFor(cfg, setup, vault) {
+/**
+ * T8: the verifier behind GET /verify.json, or null without cfg.crossRpc. Revenue: EIP-3009 transfers sent by
+ * cfg.facilitatorSigners, or settled by this server (run({ settled })). deployer (from the deploy record) is a builder.
+ */
+export function verifierFor(cfg, setup, vault, deployer = null) {
   if (!cfg.crossRpc) return null;
   const v = createVerifier({
     primary: clientIo(setup.pub), cross: clientIo(chain.client(cfg.crossRpc, cfg.chainId)), chainId: cfg.chainId, vault, usdc: setup.usdc,
-    providers: { primary: providerLabel(cfg.rpc), cross: providerLabel(cfg.crossRpc) },
+    providers: { primary: providerLabel(cfg.rpc), cross: providerLabel(cfg.crossRpc) }, facilitators: cfg.facilitatorSigners ?? [],
+    deployer: deployer && isAddress(deployer) ? getAddress(deployer) : null,
   });
   return v.run;
 }
@@ -855,11 +882,15 @@ export function statePathFor(cfg, env = process.env) {
 
 /** The vault address from deploy.mjs's record. payTo is never typed in by hand. */
 export function vaultFromDeployment(cfg) {
+  return getAddress(deploymentOf(cfg).address);
+}
+/** deploy.mjs's record, checked against the config (chainId, vault address). */
+export function deploymentOf(cfg) {
   const path = cfg.deployment.startsWith('/') ? cfg.deployment : `${ROOT}${cfg.deployment}`;
   if (!existsSync(path)) throw new Error(`${cfg.deployment} nggak ada: vault belum dideploy di ${cfg.network}`);
   const rec = JSON.parse(readFileSync(path, 'utf8'));
   if (rec.chainId !== cfg.chainId || !isAddress(rec.address ?? '')) throw new Error(`${cfg.deployment}: chainId or address does not match the server config`);
-  return getAddress(rec.address);
+  return rec;
 }
 
 /**
@@ -961,7 +992,7 @@ async function start(configPath) {
     network, vault, usdc: setup.usdc, usdcDomain: setup.usdcDomain, price: priceUnits(cfg.priceUsd), maxTimeoutSeconds: cfg.maxTimeoutSeconds,
     minBuy: setup.minBuy, tokens: setup.tokens, facilitator, settleFacilitator: facilitatorFrom(cfg.facilitator, { timeoutMs: DEFAULT_LIMITS.settleTimeoutMs }),
     chainCtx: () => chain.context(setup.pub), settlementProbe: chainSettlementProbe(setup.pub, setup.usdc), statePath,
-    verifyReport: verifierFor(cfg, setup, vault),
+    verifyReport: verifierFor(cfg, setup, vault, deploymentOf(cfg).deployer),
   });
   const server = serve(app, cfg.port, cfg.host);
   server.on('error', (e) => {
@@ -970,7 +1001,7 @@ async function start(configPath) {
   });
   server.on('listening', () => {
     const kept = paymentStats(app).stateLoaded;
-    console.log(`preflight on http://${cfg.host}:${cfg.port} | ${network} | payTo vault ${vault} | price ${cfg.priceUsd} USDC (eip3009) | min ${formatUsd(setup.minBuy)} | tokens ${setup.tokens.map((t) => t.symbol).join(' ')} | facilitator ${cfg.facilitator.kind} | answers ${statePath ? `${statePath} (${kept} kept)` : 'in memory only'} | agent ${agent ? `${agent.address} (= vault.agent(), key loaded)` : 'key not loaded'} | /verify.json ${cfg.crossRpc ? 'on (second RPC set)' : 'off (no crossRpc)'}`);
+    console.log(`preflight on http://${cfg.host}:${cfg.port} | ${network} | payTo vault ${vault} | price ${cfg.priceUsd} USDC (eip3009) | min ${formatUsd(setup.minBuy)} | tokens ${setup.tokens.map((t) => t.symbol).join(' ')} | facilitator ${cfg.facilitator.kind} | answers ${statePath ? `${statePath} (${kept} kept)` : 'in memory only'} | agent ${agent ? `${agent.address} (= vault.agent(), key loaded)` : 'key not loaded'} | /verify.json ${cfg.crossRpc ? `on (second RPC set, ${cfg.facilitatorSigners?.length ?? 0} facilitator signers)` : 'off (no crossRpc)'}`);
   });
 }
 

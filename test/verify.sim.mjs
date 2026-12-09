@@ -1,10 +1,13 @@
 // T8: lib/verify.mjs, the public verifier. READ ONLY + SIMULATION: nothing is broadcast. Groups:
-//   A pure rules (no RPC): usd format, inflow classes and labels, fundedBy, report status.
+//   A pure rules (no RPC): usd format, inflow classes and labels (x402 only through a facilitator signer or the
+//     server's settle record, else eip3009-direct: Hermes T8 F1/F2), the settle record, fundedBy, report status
+//     (UNVERIFIED: F10).
 //   B the real Vault.sol inside eth_simulateV1 on the pinned fixture block: a builder seed, an allocation, x402
 //     payments (a customer and an owner self-payment), a plain transfer from a stranger, a second allocation with refs,
 //     two $0.50 NVDAc buys on the real pool (the second spans both allocations). The verifier reads it through a test
 //     io that answers getLogs, receipts and state from that simulation, as two providers.
-//   C the two providers disagree, or an RPC fails: MISMATCH, PROBLEMS, or no report at all.
+//   C the two providers disagree, or an RPC fails: MISMATCH (also a receipt log the scan missed: F11), PROBLEMS,
+//     UNVERIFIED when the second provider cannot be read (F10), no report when the primary cannot.
 //   L no URL and no key in anything written.
 //
 //   node test/verify.sim.mjs            (RPC=<url> to change the Base endpoint)
@@ -20,7 +23,7 @@ import { compileWithMocks } from '../lib/build.mjs';
 import * as chain from '../lib/chain.mjs';
 import * as S from './sim-vault.mjs';
 import {
-  LABELS, usd, classifyInflow, fundedBy, buildReport, createVerifier, usdcAbi as vUsdcAbi, providerLabel,
+  LABELS, usd, classifyInflow, fundedBy, buildReport, createVerifier, usdcAbi as vUsdcAbi, providerLabel, settledTxs,
 } from '../lib/verify.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -65,7 +68,10 @@ const VAULT = getAddress('0x00000000000000000000000000000000000000f0');
 const CUST = getAddress('0x00000000000000000000000000000000000000c1');
 const STRANGER = getAddress('0x00000000000000000000000000000000000000c2');
 const OTHER_TOKEN = getAddress('0x00000000000000000000000000000000000000e1');
-const CTX = { usdc: USDC, vault: VAULT, roles: [OWNER, AGENT, OPEX], builders: [OWNER] };
+const FAC = getAddress('0x00000000000000000000000000000000000000d1'); // a facilitator signer
+const DEPLOYER = getAddress('0x00000000000000000000000000000000000000a4');
+const CTX = { usdc: USDC, vault: VAULT, roles: [OWNER, AGENT, OPEX], builders: [OWNER, DEPLOYER], facilitators: [FAC] };
+const TXH = `0x${'ab'.repeat(32)}`;
 const NONCE = keccak256(toHex('nonce'));
 const logOf = (address, eventName, args, logIndex, data) => ({
   address, logIndex, blockNumber: 1n, transactionHash: '0x01',
@@ -74,19 +80,41 @@ const logOf = (address, eventName, args, logIndex, data) => ({
 });
 const transferLog = (from, to, value, i) => logOf(USDC, 'Transfer', { from, to }, i, encodeAbiParameters([{ type: 'uint256' }], [value]));
 const authLog = (authorizer, i, address = USDC) => logOf(address, 'AuthorizationUsed', { authorizer, nonce: NONCE }, i);
-const classOf = (logs, from, i, ctx = CTX) => {
-  const c = classifyInflow(logs, { logIndex: i, from }, ctx);
+const classOf = (logs, from, i, ctx = CTX, txFrom = FAC, tx = TXH) => {
+  const c = classifyInflow(logs, { logIndex: i, from, tx, txFrom }, ctx);
   return [c.kind, c.self, c.label];
 };
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
 
 function pure() {
   const g = 'A pure';
   eq(g, 'usd: 2100000 -> 2.10, 10000 -> 0.01, 633000 -> 0.633, 0 -> 0.00, 1 -> 0.000001', [2_100_000n, 10_000n, 633_000n, 0n, 1n].map(usd), ['2.10', '0.01', '0.633', '0.00', '0.000001']);
-  eq(g, 'labels are the decided wording', [LABELS.seed, LABELS.selfPayment], ['builder seed, not revenue', 'self-payment, test not traction']);
-  eq(g, 'x402: AuthorizationUsed by the sender right before the Transfer, from a customer -> x402, "x402 payment"',
+  eq(g, 'labels are the decided wording', [LABELS.seed, LABELS.selfPayment, LABELS.direct], ['builder seed, not revenue', 'self-payment, test not traction', 'eip3009-direct, not revenue']);
+  eq(g, 'x402: AuthorizationUsed by the sender right before the Transfer, from a customer, sent by a facilitator signer -> x402, "x402 payment"',
     classOf([authLog(CUST, 4), transferLog(CUST, VAULT, 10_000n, 5)], CUST, 5), ['x402', false, LABELS.x402]);
-  eq(g, 'x402 from the owner, the agent or the opex wallet -> self-payment, "self-payment, test not traction"',
-    [OWNER, AGENT, OPEX].map((a) => classOf([authLog(a, 0), transferLog(a, VAULT, 10_000n, 1)], a, 1)), [OWNER, AGENT, OPEX].map(() => ['x402', true, LABELS.selfPayment]));
+  eq(g, 'x402 from the owner, the agent, the opex wallet or the deployer -> self-payment, "self-payment, test not traction"',
+    [OWNER, AGENT, OPEX, DEPLOYER].map((a) => classOf([authLog(a, 0), transferLog(a, VAULT, 10_000n, 1)], a, 1)), [OWNER, AGENT, OPEX, DEPLOYER].map(() => ['x402', true, LABELS.selfPayment]));
+  // Hermes T8 F1/F2: anyone can submit a signed EIP-3009 authorization; revenue only through a facilitator or our settle record.
+  const custPay = [authLog(CUST, 4), transferLog(CUST, VAULT, 10_000n, 5)];
+  eq(g, 'F1: the same EIP-3009 transfer sent by someone else (the payer, a stranger) -> eip3009-direct, "eip3009-direct, not revenue"',
+    [classOf(custPay, CUST, 5, CTX, CUST), classOf(custPay, CUST, 5, CTX, STRANGER)], [['eip3009-direct', false, LABELS.direct], ['eip3009-direct', false, LABELS.direct]]);
+  eq(g, 'F2: sent by someone else but its hash is in the server settle record -> x402 (via settle-record); another hash in the record does not count',
+    [classifyInflow(custPay, { logIndex: 5, from: CUST, tx: TXH, txFrom: STRANGER }, { ...CTX, settled: new Set([TXH]) }).via,
+      classOf(custPay, CUST, 5, { ...CTX, settled: new Set([TXH]) }, STRANGER), classOf(custPay, CUST, 5, { ...CTX, settled: new Set([`0x${'cd'.repeat(32)}`]) }, STRANGER)],
+    ['settle-record', ['x402', false, LABELS.x402], ['eip3009-direct', false, LABELS.direct]]);
+  eq(g, 'F1: a direct EIP-3009 transfer from the owner, the deployer or a vault role is still labelled self-payment (not revenue either way)',
+    [OWNER, DEPLOYER, AGENT].map((a) => classOf([authLog(a, 0), transferLog(a, VAULT, 10_000n, 1)], a, 1, CTX, STRANGER)), [OWNER, DEPLOYER, AGENT].map(() => ['eip3009-direct', true, LABELS.selfPayment]));
+  eq(g, 'F1: no facilitator configured -> no transfer is x402 revenue without the settle record',
+    classOf(custPay, CUST, 5, { ...CTX, facilitators: [] }, FAC), ['eip3009-direct', false, LABELS.direct]);
+  eq(g, 'F2: the settle record from the server cache: settled entries by tx or by the PAYMENT-RESPONSE receipt (base64 JSON); pending, unknown, junk ignored',
+    [...settledTxs([
+      ['a', { state: 'settled', receipt: b64({ success: true, transaction: TXH.toUpperCase().replace('0X', '0x') }) }],
+      ['b', { state: 'settled', tx: `0x${'cd'.repeat(32)}` }],
+      ['c', { state: 'pending', tx: `0x${'ef'.repeat(32)}` }],
+      ['d', { state: 'unknown', receipt: b64({ transaction: `0x${'12'.repeat(32)}` }) }],
+      ['e', { state: 'settled', receipt: 'not base64 json' }],
+      ['f', { state: 'settled', tx: '0x1234' }],
+    ])], [TXH, `0x${'cd'.repeat(32)}`]);
   eq(g, 'AuthorizationUsed two logs before the Transfer (another log between) -> not x402: the owner\'s is seed, a stranger\'s other',
     [classOf([authLog(OWNER, 3), transferLog(OTHER_TOKEN, CUST, 1n, 4), transferLog(OWNER, VAULT, 10_000n, 5)], OWNER, 5),
       classOf([authLog(STRANGER, 3), transferLog(OTHER_TOKEN, CUST, 1n, 4), transferLog(STRANGER, VAULT, 10_000n, 5)], STRANGER, 5)],
@@ -152,6 +180,16 @@ function pure() {
   const badRef = buildReport({ ...base, state: st1, facts: [gate, seed, fact('0x4', 26n, [], [], [allocEv([{ authorizer: OWNER, nonce: NONCE, amount: 20_000n }], 2_110_000n)])] });
   eq(g, 'an Allocated ref that matches an x402 payment (authorizer, nonce, amount) is backed; one with another amount is not -> PROBLEMS',
     [goodRef.status, goodRef.allocations[0].refs[0].backed, badRef.status, badRef.allocations[0].refs[0].backed], ['OK', true, 'PROBLEMS', false]);
+  const directIn = fact('0x5', 27n, [{ tx: '0x5', block: 27n, logIndex: 1, from: CUST, amount: 500_000n, kind: 'eip3009-direct', via: null, nonce: NONCE, self: false, label: LABELS.direct }]);
+  const withDirect = buildReport({ ...base, facts: [gate, seed, directIn], state: { ...state, usdcBalance: 2_610_000n } });
+  eq(g, 'F1: an eip3009-direct inflow is not revenue: revenue stays 0.01, eip3009Direct 0.50 labelled, status OK',
+    [withDirect.status, withDirect.totals.revenueX402.usd, withDirect.totals.eip3009Direct.usd, withDirect.totals.eip3009Direct.label, withDirect.inflows.at(-1).label], ['OK', '0.01', '0.50', LABELS.direct, LABELS.direct]);
+  const down = [{ step: 'receipt', error: 'HttpRequestError' }];
+  const unv = buildReport({ ...base, unverified: down });
+  eq(g, 'F10: the cross provider unread, every other check passes -> UNVERIFIED (never OK), the cross check fails naming the step',
+    [unv.status, unv.checks[0].pass, /receipt: HttpRequestError/.test(unv.checks[0].detail), unv.unverified], ['UNVERIFIED', false, true, down]);
+  eq(g, 'F10: unread cross + a provider difference before it -> MISMATCH; unread cross + a failed check -> PROBLEMS',
+    [buildReport({ ...base, unverified: down, mismatches: [{ what: 'state' }] }).status, buildReport({ ...base, unverified: down, facts: [gate] }).status], ['MISMATCH', 'PROBLEMS']);
 }
 
 // ------------------------------------------------------------------ B. the real vault, in simulation
@@ -214,22 +252,29 @@ async function world() {
 }
 
 const readCache = new Map();
-/** A provider over the simulated world. f: faults (headDelta, chainId, tamper(rc), noReceipt(hash), receiptError, state(s), logs(list)). */
+const LEAKY_URL = 'https://rpc.example/v2/k3y-in-path'; // an RPC error message carries the URL: it must reach no report
+/** A provider over the simulated world. f: faults (headDelta, chainId, tamper(rc), noReceipt(hash), receiptError, headError, stateError, state(s), logs(list)). */
 function simIo(f = {}) {
   const raw = W.out.flatMap((b) => b.calls.flatMap((c) => c.logs ?? []))
     .map((l) => ({ ...l, blockNumber: BigInt(l.blockNumber), logIndex: Number(l.logIndex) }));
   const receipts = new Map();
-  for (const b of W.out) for (const c of b.calls) {
-    if (!c.logs?.length) continue;
+  W.out.forEach((b, bi) => b.calls.forEach((c, ci) => {
+    if (!c.logs?.length) return;
     const hash = c.logs[0].transactionHash;
-    receipts.set(hash, { transactionHash: hash, blockNumber: BigInt(b.number), status: c.status === '0x1' ? 'success' : 'reverted', logs: c.logs.map((l) => ({ ...l, blockNumber: BigInt(l.blockNumber), logIndex: Number(l.logIndex) })) });
-  }
+    receipts.set(hash, {
+      transactionHash: hash, from: W.blocks[bi].calls[ci].from, blockNumber: BigInt(b.number), status: c.status === '0x1' ? 'success' : 'reverted',
+      logs: c.logs.map((l) => ({ ...l, blockNumber: BigInt(l.blockNumber), logIndex: Number(l.logIndex) })),
+    });
+  }));
   const stats = { logs: 0, receipts: 0, reads: 0 };
   const topicIs = (t, a) => !!t && same(`0x${t.slice(26)}`, a);
   const io = {
     stats,
     chainId: async () => f.chainId ?? 8453,
-    head: async () => BigInt(W.out.at(-1).number) + 3n + (f.headDelta ?? 0n),
+    head: async () => {
+      if (f.headError) throw new Error(`HTTP request failed. URL: ${LEAKY_URL} Details: fetch failed`);
+      return BigInt(W.out.at(-1).number) + 3n + (f.headDelta ?? 0n);
+    },
     async logs({ address, event, args = {}, fromBlock, toBlock }) {
       stats.logs += 1;
       const topic0 = event ? toEventSelector(event) : null;
@@ -239,7 +284,7 @@ function simIo(f = {}) {
     },
     async receipt(hash) {
       stats.receipts += 1;
-      if (f.receiptError) throw new Error('HTTP request failed. URL: (test) Details: socket hang up');
+      if (f.receiptError) { const e = new Error(`HTTP request failed. URL: ${LEAKY_URL} Details: socket hang up`); e.name = 'HttpRequestError'; throw e; }
       const rc = receipts.get(hash);
       if (!rc || f.noReceipt?.(hash)) { const e = new Error(`Transaction receipt with hash "${hash}" could not be found.`); e.name = 'TransactionReceiptNotFoundError'; throw e; }
       const copy = structuredClone(rc);
@@ -247,6 +292,7 @@ function simIo(f = {}) {
     },
     async read(calls) {
       stats.reads += 1;
+      if (f.stateError) throw new Error(`HTTP request failed. URL: ${LEAKY_URL} Details: 503`);
       const key = show(calls.map((c) => [c.address, c.functionName, c.args ?? []]));
       if (!readCache.has(key)) {
         const blk = { blockOverrides: { time: toHex(W.T.open + 7n * 12n) }, calls: calls.map((c) => ({ to: c.address, data: encodeFunctionData(c) })) };
@@ -262,8 +308,8 @@ function simIo(f = {}) {
   };
   return io;
 }
-const verifierOn = (primary, cross, over = {}) => createVerifier({ primary, cross, chainId: 8453, vault: W.vault, usdc: USDC, providers: { primary: 'sim-a', cross: 'sim-b' }, ...over });
-const runOn = async (primary, cross, over) => { const r = await verifierOn(primary, cross, over).run(); written.push(show(r)); return r; };
+const verifierOn = (primary, cross, over = {}) => createVerifier({ primary, cross, chainId: 8453, vault: W.vault, usdc: USDC, providers: { primary: 'sim-a', cross: 'sim-b' }, facilitators: [RELAYER], ...over });
+const runOn = async (primary, cross, over, runOpts) => { const r = await verifierOn(primary, cross, over).run(runOpts); written.push(show(r)); return r; };
 
 async function real() {
   const g = 'B vault';
@@ -292,6 +338,20 @@ async function real() {
   eq(g, 'purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx)',
     [b2.allocations, b2.fundedByAllocation.map((x) => [x.id, x.amount]), b2.fundedBy.map((x) => [x.tx, x.amount, x.basis])],
     [[1n, 2n], [[1n, 100_000n], [2n, 400_000n]], [[W.tx.seed, 100_000n, 'exact'], [W.tx.cust, 341_880n, 'approx'], [W.tx.self, 1_139n, 'approx'], [W.tx.stranger, 56_981n, 'approx']]]);
+  eq(g, 'the report states the revenue rule: the facilitator signers used, the settle record size', [r.revenueRule.facilitators, r.revenueRule.settleRecord, /facilitator signer/.test(r.revenueRule.rule)], [[getAddress(RELAYER)], 0, true]);
+
+  // Hermes T8 F1/F2 on the real vault: the same world, the relayer not a known facilitator.
+  const nofac = await runOn(simIo(), simIo(), { facilitators: [] });
+  eq(g, 'F1: relayer not a facilitator signer -> the customer 3.00 and the owner 0.01 are eip3009-direct, not revenue (owner still self-payment); revenue 0; refs still backed, OK',
+    [nofac.status, nofac.totals.revenueX402.usd, nofac.totals.eip3009Direct.usd, nofac.totals.eip3009Direct.selfPayment.usd, nofac.inflows.filter((i) => i.kind === 'eip3009-direct').map((i) => [i.tx, i.label]), nofac.allocations[1].refs.map((x) => x.backed)],
+    ['OK', '0.00', '3.01', '0.01', [[W.tx.cust, LABELS.direct], [W.tx.self, LABELS.selfPayment]], [true, true]]);
+  const rec = await runOn(simIo(), simIo(), { facilitators: [] }, { settled: [W.tx.cust.toUpperCase().replace('0X', '0x')] });
+  eq(g, 'F2: the customer\'s tx hash in the server settle record (any case) -> x402 via settle-record, revenue 3.00; the owner\'s stays direct',
+    [rec.status, rec.totals.revenueX402.usd, rec.inflows.find((i) => i.tx === W.tx.cust).via, rec.inflows.find((i) => i.tx === W.tx.self).kind, rec.revenueRule.settleRecord], ['OK', '3.00', 'settle-record', 'eip3009-direct', 1]);
+  const dep = await runOn(simIo(), simIo(), { deployer: W.stranger });
+  eq(g, 'the deployer from the deploy record is a builder next to the owner: its plain 0.50 becomes builder seed (the owner\'s 1.00 stays seed)',
+    [dep.totals.seed.usd, dep.totals.otherInflow.usd, dep.builders], ['1.50', '0.00', [getAddress(W.owner), getAddress(W.stranger)]]);
+
   const nv = r.tokens.find((x) => x.symbol === 'NVDAc');
   eq(g, 'B20 balanceOf(vault) = the tokens both purchases received, no warning', [nv.balance, nv.balance === b1.amountOut + b2.amountOut, r.warnings], [nv.balance, true, []]);
   record(g, 'the report names providers by label only', r.providers?.primary === 'sim-a' && r.providers?.cross === 'sim-b' && providerLabel('https://a.rpc-one.example/v2/k3y?k=1') === 'rpc-one.example', show(r.providers));
@@ -324,16 +384,40 @@ async function cross() {
   const richer = await runOn(simIo(), simIo({ state: (calls, values) => { const i = usdcIndex(calls); return i < 0 ? values : values.map((x, j) => (j === i ? x + 1n : x)); } }));
   eq(g, 'the second provider reads another USDC balance at the pinned block -> MISMATCH (state)', [richer.status, richer.mismatches.map((m) => m.what)], ['MISMATCH', ['state']]);
   const ghost = await runOn(simIo({ logs: (list) => list.map((l) => (l.transactionHash === W.tx.stranger ? { ...l, logIndex: l.logIndex + 50 } : l)) }), simIo());
-  eq(g, 'a primary log that is not in its own receipt -> MISMATCH (logs)', [ghost.status, ghost.mismatches.map((m) => [m.what, m.tx])], ['MISMATCH', [['logs', W.tx.stranger]]]);
+  eq(g, 'a primary log that is not in its own receipt -> MISMATCH (logs; and the receipt\'s real log is missing from the scan)', [ghost.status, ghost.mismatches.map((m) => [m.what, m.tx])], ['MISMATCH', [['logs', W.tx.stranger], ['scan', W.tx.stranger]]]);
+  // Hermes T8 F11: the receipt has a log about the vault's money that the primary's getLogs did not return.
+  const isUsdcOut = (l) => same(l.address, USDC) && same(`0x${l.topics[1].slice(26)}`, W.vault);
+  const noOut = await runOn(simIo({ logs: (list) => list.filter((l) => !(l.transactionHash === W.tx.buy1 && isUsdcOut(l))) }), simIo());
+  eq(g, 'F11: getLogs drops the USDC transfer out of a buy (the tx is still found by its Purchased) -> MISMATCH (scan) for that tx, not just PROBLEMS',
+    [noOut.status, noOut.mismatches.map((m) => [m.what, m.tx])], ['MISMATCH', [['scan', W.tx.buy1]]]);
+  const noEvent = await runOn(simIo({ logs: (list) => list.filter((l) => !(l.transactionHash === W.tx.buy2 && same(l.address, W.vault))) }), simIo());
+  eq(g, 'F11: getLogs drops a vault event (the second Purchased; the tx is still found by its USDC out) -> MISMATCH (scan)',
+    [noEvent.status, noEvent.mismatches.map((m) => [m.what, m.tx])], ['MISMATCH', [['scan', W.tx.buy2]]]);
   const dropSeed = await runOn(simIo({ logs: (list) => list.filter((l) => l.transactionHash !== W.tx.seed) }), simIo());
   eq(g, 'the log scan misses the seed transfer (both providers agree on what was read) -> PROBLEMS, never OK: balance and allocation checks fail',
     [dropSeed.status, dropSeed.checks.filter((c) => !c.pass).map((c) => c.name.split(' ')[0])], ['PROBLEMS', ['USDC', 'every']]);
   const lagging = await runOn(simIo(), simIo({ headDelta: -2n }));
   eq(g, 'the pin is the lower head - 3 (the second provider trails by 2 blocks)', lagging.block, BigInt(W.out.at(-1).number) - 2n);
   const refusal = async (p, c, over) => { try { await verifierOn(p, c, { tries: 0, ...over }).run(); return 'report'; } catch (e) { return e.message.split(':')[0].slice(0, 120); } };
-  eq(g, 'an RPC error on the second provider (not a missing receipt) -> no report at all (the server answers 503), never a MISMATCH or OK',
-    await refusal(simIo(), simIo({ receiptError: true })), 'HTTP request failed. URL');
-  eq(g, 'a provider on another chain -> no report', await refusal(simIo(), simIo({ chainId: 1 })), 'cross RPC serves chain 1, not 8453');
+  // Hermes T8 F10: the second provider failing gives a report from the primary, UNVERIFIED with the reason, never OK.
+  const good = await runOn(simIo(), simIo());
+  // A throw here is the bug under test (no report), not a harness failure: it becomes a report that fails every case.
+  const reportOrThrow = async (...a) => { try { return await runOn(...a); } catch (e) { return { status: `THREW ${e.name}`, unverified: [], mismatches: [], totals: null, checks: [{ pass: null }], block: null }; } };
+  const rcDown = await reportOrThrow(simIo(), simIo({ receiptError: true }), { tries: 0 });
+  eq(g, 'F10: an RPC error on the second provider\'s receipts -> a report, status UNVERIFIED (not OK, not MISMATCH), reason { step receipt, error name }, totals as the primary reads them',
+    [rcDown.status, rcDown.unverified, rcDown.mismatches, show(rcDown.totals) === show(good.totals), rcDown.checks[0].pass], ['UNVERIFIED', [{ step: 'receipt', error: 'HttpRequestError' }], [], true, false]);
+  const headDown = await reportOrThrow(simIo(), simIo({ headError: true }), { tries: 0 });
+  eq(g, 'F10: the second provider\'s head unreadable -> UNVERIFIED (step head), pinned at the primary head - 3',
+    [headDown.status, headDown.unverified.map((u) => u.step), headDown.block], ['UNVERIFIED', ['head'], BigInt(W.out.at(-1).number)]);
+  const stateDown = await reportOrThrow(simIo(), simIo({ stateError: true }), { tries: 0 });
+  eq(g, 'F10: the second provider\'s state unreadable -> UNVERIFIED (step state); no receipt asked of it after that',
+    [stateDown.status, stateDown.unverified.map((u) => u.step)], ['UNVERIFIED', ['state']]);
+  const otherChain = await reportOrThrow(simIo(), simIo({ chainId: 1 }));
+  eq(g, 'F10: the second provider serves another chain -> UNVERIFIED naming the chain, its data unused',
+    [otherChain.status, otherChain.unverified], ['UNVERIFIED', [{ step: 'chainId', error: 'the cross provider serves chain 1, not 8453' }]]);
+  record(g, 'F10: no UNVERIFIED report carries the RPC error message or its URL', [rcDown, headDown, stateDown].every((x) => !show(x).includes('rpc.example') && !show(x).includes('k3y')));
+  eq(g, 'the primary failing -> no report at all (the server answers 503): a receipt error, another chain',
+    [await refusal(simIo({ receiptError: true }), simIo()), await refusal(simIo({ chainId: 1 }), simIo())], ['HTTP request failed. URL', 'primary RPC serves chain 1, not 8453']);
   eq(g, 'a deploy record whose block is not vault.deployBlock() -> no report', await refusal(simIo(), simIo(), { deployBlock: W.deployBlock + 1n }), `deploy record block ${W.deployBlock + 1n} is not vault.deployBlock() ${W.deployBlock}`);
 
   // Receipts younger than the safe depth are read again on every run: a reorg after the first run is seen.

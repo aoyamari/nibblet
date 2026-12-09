@@ -200,13 +200,25 @@ A seed sent through an EIP-3009 wallet would be read as a payment and claimed as
 `node lab/verify.mjs` writes it to `evidence/verify.json`. The scan runs from `vault.deployBlock()` to one pinned
 block: the lower head of the two providers, minus 3.
 
-**Money in.** Every native USDC `Transfer` into the vault is put in one class, by the agent's own rule:
+**Money in.** Every native USDC `Transfer` into the vault is put in one class. An EIP-3009 transfer is one where the
+sender's `AuthorizationUsed` is the log right before the `Transfer`, in the same tx (the agent's own rule). Anyone
+holding a signed authorization can submit it, so an EIP-3009 transfer counts as x402 revenue only through a
+facilitator:
 
 | Class | How it is told apart | Label |
 |---|---|---|
-| x402 | the sender's `AuthorizationUsed` is the log right before the `Transfer`, in the same tx | `x402 payment`; from the owner, agent or opexWallet: **self-payment, test not traction** |
-| seed | a plain transfer from a builder (default: `vault.owner()`) | **builder seed, not revenue** |
+| x402 | EIP-3009, and the tx was sent by a signer in the config's `facilitatorSigners`, or its hash is in the server's settle record | `x402 payment` |
+| eip3009-direct | EIP-3009, submitted by anyone else | **eip3009-direct, not revenue** |
+| seed | a plain transfer from a builder (default: `vault.owner()` and the deployer) | **builder seed, not revenue** |
 | other | a plain transfer from anyone else | unattributed inflow, not revenue |
+
+From the owner, agent, opexWallet, deployer or a builder, an EIP-3009 payment is labelled **self-payment, test not
+traction**, x402 or direct.
+
+- `facilitatorSigners` holds the 20 EVM signers that CDP's facilitator lists at `GET /supported`
+  (`evidence/cdp_signers.json`, read 9 Dec 2026). The gate tx was sent by one of them.
+- The settle record is the server's answer cache. It keeps a settlement for `doneTtlSec` (600 s) only, so it covers
+  recent payments. The facilitator list is the lasting basis.
 
 **Money out.** Every USDC transfer out is either opex (to the opexWallet, equal to that `Allocated.opex`) or a buy
 (equal to that `Purchased.usdIn`). Anything else fails a check.
@@ -226,25 +238,33 @@ unallocated (`balance - recordedBalance`), and each B20 token's `balanceOf(vault
 - base.org reads every transaction found again from its own receipt. Its public endpoint refuses `eth_getLogs`.
 - Both read the vault's getters and balances at the pinned block.
 
-**Status.**
-- `MISMATCH`: the two providers differ in any way.
+**Status**, the first that applies:
+- `MISMATCH`: the two providers differ in any way. Also when a primary log is not in its own receipt, or a receipt
+  holds a vault log or a USDC transfer to or from the vault that the primary's `eth_getLogs` did not return.
 - `PROBLEMS`: a consistency check fails, for example balance ≠ in − out, the getters disagree with the events, an
   unbacked ref or an unexplained outflow.
+- `UNVERIFIED`: the second provider could not be read (down, or another chain). The report comes from the primary
+  alone, with the step and the error name in `unverified`. Never `OK`.
 - `OK` otherwise.
 
 **The server route.**
 - `/verify.json` is free and sits under the same per-IP limits.
-- One report is computed at a time and cached for 60 s.
-- A slow or failed read answers `503 {"error":"VERIFY_UNAVAILABLE"}` with a fixed message. The redacted detail goes to
-  the log only.
+- One report is computed at a time and cached for 60 s, for the whole server. A new client IP neither starts a scan
+  nor skips the cache.
+- At most 100 requests wait for a computation. Beyond that the answer is `503 {"error":"VERIFY_BUSY"}` at once.
+- A slow or failed read of the primary answers `503 {"error":"VERIFY_UNAVAILABLE"}` with a fixed message. The redacted
+  detail goes to the log only. An `UNVERIFIED` report is still a 200.
 - The report names providers by domain only: no URL, no key.
 
-At block 68173016 (9 Dec 2026) `evidence/verify.json` says:
+At block 68212308 (9 Dec 2026, after the first allocate and buys) `evidence/verify.json` says:
 - status OK;
-- x402 revenue 0.01, all of it the gate self-payment;
+- x402 revenue 0.01, all of it the gate self-payment, sent by a CDP facilitator signer;
+- eip3009-direct 0.00;
 - seed 2.10;
-- 2.11 unallocated;
-- 0 purchases.
+- reserve 0.633, opex out 0.20, invested 1.00 in 2 purchases (NVDAc 377130, GOOGLc 175428), 0.277 budget left;
+- 0 unallocated.
+
+The same chain read with no `facilitatorSigners` turns the gate into eip3009-direct and x402 revenue into 0.00.
 
 ## Agent
 
