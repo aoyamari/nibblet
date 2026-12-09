@@ -35,9 +35,13 @@ You pay only for a verdict. The verdict is what is sold, so a `NO_GO` costs the 
 
 | Status | When |
 |---|---|
-| 503 | the chain could not be read, so there is no verdict; retry |
+| 503 | the chain could not be read, or not within 15 s (`CHAIN_TIMEOUT`), so there is no verdict; retry |
+| 502 | the facilitator did not verify in time (`FACILITATOR_TIMEOUT`) or failed (`FACILITATOR_UNAVAILABLE`) |
 | 500 | an internal error |
-| 499 | you closed the connection before the answer |
+| 499 | you closed the connection before the answer was computed |
+
+A paid answer is never conditional. It has no `ETag`, and `If-None-Match` / `If-Modified-Since` are ignored, so you
+always get the full body for your payment and never an empty 304.
 
 **Check the market first, for free.** `GET /health` returns `market.open`, `market.why` (`WEEKEND`, `HOLIDAY`,
 `BEFORE_OPEN`, `AFTER_CLOSE`, `EARLY_CLOSE`, `CALENDAR_UNKNOWN`; `OPEN` when open) and the New York time. That hint comes from the server clock. The paid verdict uses the block
@@ -48,14 +52,23 @@ time, and it is still sold, and charged, when the market is closed.
 An EIP-3009 authorization (payer, nonce) buys one answer.
 
 - **Retrying with the same authorization never charges twice.**
-  - If it was settled, you get the same body and the same `PAYMENT-RESPONSE` receipt back, for 10 minutes.
+  - The answer is stored the moment your payment settles, before it is sent. If your connection drops during
+    settlement, retry with the same authorization: you get that answer and its `PAYMENT-RESPONSE` receipt.
+  - It is kept for 10 minutes. The server writes it to disk, so a restart does not lose it.
+  - "The same request" means the same token and the same amount: `usd=0.50` is `usd=0.5`.
   - The same authorization used for a different request gets a 402.
-- **While a request with that authorization is running,** a second one gets `409 PAYMENT_IN_FLIGHT` with `Retry-After`.
-- **If settlement times out or its result is lost,** the server checks the chain. It looks for `AuthorizationUsed` plus
-  `Transfer(payer → vault, price)` in the same transaction.
+- **While a request with that authorization is running** (settlement included), a second one gets
+  `409 PAYMENT_IN_FLIGHT`. Its `Retry-After` is how long the first request can still take.
+- **If settlement fails, times out or its result is lost,** the server checks the chain. It looks for
+  `AuthorizationUsed` plus `Transfer(payer → vault, price)` in the same transaction.
   - Paid: you get the answer and that transaction as the receipt.
-  - Not yet known: you get `502 SETTLEMENT_PENDING` or `502 SETTLEMENT_UNKNOWN`. Retry with the same authorization.
-    Do not sign a new payment.
+  - Your nonce was spent on another transfer: `402 authorization_used_elsewhere`.
+  - Not on chain, but the authorization can still be used (a transfer may be on its way): `502 SETTLEMENT_PENDING`, or
+    `502 SETTLEMENT_UNKNOWN` when the chain cannot be read. Retry with the same authorization. Do not sign a new payment.
+  - A 402 that tells you to pay again comes only once the authorization can never be used:
+    - `authorization_expired`: its `validBefore` has passed with the nonce unused.
+    - `settle_failed`: the settle transaction was mined and reverted. It is named in `PAYMENT-RESPONSE`, and the
+      authorization still works on a retry.
 - **The nonce must be 32 bytes of lowercase hex.** Only the v2 `PAYMENT-SIGNATURE` header counts. `X-PAYMENT` is ignored.
 
 ## Limits
@@ -66,12 +79,37 @@ All 429 responses carry `Retry-After`.
 |---|---|
 | requests without a payment, per IP | 60 a minute |
 | requests with a payment, per IP | 10 a minute |
-| paid requests in flight, whole server | 20 |
-| authorizations held at once, whole server | 10,000 |
+| paid requests in flight, per IP | 4 |
+| paid requests in flight, whole server | 20 (a slot lasts until the request has closed and its settlement ended) |
 | failed settlements before a payer or IP is paused | 3 in 10 minutes, then paused for 10 minutes |
 
-Behind Caddy, the IP is the client's own address (from `X-Forwarded-For`, trusted from loopback only). The Caddy build
-on this VPS has no rate-limit module, so these limits live in the server.
+Only on-chain failures count toward a pause: a settle transaction that reverted, or a nonce spent on another
+transfer. A facilitator error or timeout counts against no one.
+
+Behind Caddy, the IP is the client's own address. It comes from `X-Forwarded-For`, which is trusted only when the
+connection comes from loopback. The Caddy build on this VPS has no rate-limit module, so these limits live in the
+server (a decision, not a gap).
+
+Time bounds:
+
+| Step | Bound |
+|---|---|
+| facilitator verify | 5 s; abandoned at once when you disconnect |
+| chain read | 15 s |
+| settlement | 15 s; after that, the chain decides |
+| settlement check on chain | 5 s |
+
+Connections to the Node process:
+
+| Setting | Value |
+|---|---|
+| headers timeout | 5 s |
+| request timeout | 10 s |
+| keep-alive timeout | 5 s |
+| max connections | 1,024 |
+
+Behind Caddy these bound Caddy's connections to the process, not a client's connection to Caddy. The unit sets
+`LimitNOFILE=4096`.
 
 ## Run
 

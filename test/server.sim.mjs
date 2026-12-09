@@ -8,7 +8,7 @@
 //   node test/server.sim.mjs            (RPC=<url> to change the endpoint)
 //
 // Exit codes: 0 all pass | 1 a server assertion failed | 2 harness failure.
-import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -19,7 +19,7 @@ import { generateKeyPairSync, verify as verifySig } from 'node:crypto';
 import express from 'express';
 import {
   encodeFunctionData, decodeFunctionResult, encodeAbiParameters, encodeEventTopics, keccak256, toHex, parseAbi,
-  parseEventLogs, getAddress,
+  parseEventLogs, getAddress, parseSignature,
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { HTTPFacilitatorClient } from '@x402/core/server';
@@ -31,7 +31,7 @@ import { compileWithMocks } from '../lib/build.mjs';
 import * as chain from '../lib/chain.mjs';
 import {
   createApp, facilitatorFrom, facilitatorSupports, parseUsd, serve, heldSize, paymentStats, holdUntil, loadConfig,
-  chainSettlementProbe, SERVER_LIMITS, DEFAULT_LIMITS,
+  chainSettlementProbe, SERVER_LIMITS, DEFAULT_LIMITS, FACILITATOR_TIMEOUT_MS, STATE_FILE, statePathFor,
 } from '../server.mjs';
 import { startSimFacilitator } from './x402-sim-facilitator.mjs';
 import * as S from './sim-vault.mjs';
@@ -51,6 +51,7 @@ const usdcAbi = parseAbi([
   'function balanceOf(address) view returns (uint256)', 'function authorizationState(address,bytes32) view returns (bool)',
   'function name() view returns (string)', 'function version() view returns (string)',
   'event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)', 'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)',
 ]);
 const fresh = () => privateKeyToAccount(generatePrivateKey());
 const codesOf = (b) => (b?.reasons ?? []).map((x) => x.code);
@@ -150,6 +151,8 @@ function probeClient() {
       return readAfterSettlements(functionName, args);
     },
     getBlockNumber: async () => head,
+    // The simulated chain is pinned at head; its "latest block" for the probe carries the wall clock, as Base would.
+    getBlock: async () => ({ number: head, timestamp: BigInt(Math.floor(Date.now() / 1000)) }),
     async getLogs({ args }) {
       const want = encodeEventTopics({ abi: usdcAbi, eventName: 'AuthorizationUsed', args: { authorizer: args.authorizer, nonce: args.nonce } });
       return [...fac.receipts].flatMap(([hash, r]) => (r.logs ?? [])
@@ -158,6 +161,7 @@ function probeClient() {
     },
     async getTransactionReceipt({ hash }) {
       const r = fac.receipts.get(hash);
+      if (!r) throw new Error(`receipt ${hash} not found`);
       return { status: r.status, logs: r.logs };
     },
   };
@@ -197,7 +201,8 @@ async function setup() {
   slowPub = chain.client(await startSlowRpc(RPC, 700), 8453);
   appArgs = {
     network: NETWORK, vault, usdc: USDC, usdcDomain: { name: usdcName, version: usdcVersion }, price: PRICE, minBuy,
-    tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url }),
+    tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: FACILITATOR_TIMEOUT_MS }),
+    settleFacilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: DEFAULT_LIMITS.settleTimeoutMs }),
     chainCtx: () => (mode.rpcDown ? chain.context(fakePub, { block: FIX }) : chain.context(pub, { block: FIX, prelude: (mode.saturday ? sat : open).blocks })),
     settlementProbe: chainSettlementProbe(probeClient(), USDC),
     limits: { unpaidPerMin: 100_000, paidPerMin: 100_000 }, // the suite itself is one IP; limits get their own instance
@@ -234,7 +239,12 @@ async function paymentFor(acct, mutate) {
   return { payload, headers: hc.encodePaymentSignatureHeader(payload) };
 }
 async function send(headers, url = base, path = PATH, init = {}) {
-  const r = await fetch(url + path, { headers, ...init });
+  let r;
+  try {
+    r = await fetch(url + path, { headers, ...init });
+  } catch (e) {
+    return { status: 0, body: {}, text: e.name, required: null, why: e.name, settle: null, settleRaw: null, cache: '', retryAfter: null, etag: null };
+  }
   const text = await r.text();
   outputs.push(text);
   let body; try { body = JSON.parse(text); } catch { body = text; }
@@ -243,19 +253,32 @@ async function send(headers, url = base, path = PATH, init = {}) {
   const required = reqH ? decodePaymentRequiredHeader(reqH) : null;
   return {
     status: r.status, body, text, required, why: required ? required.error : body?.error, settle: settle ? decodePaymentResponseHeader(settle) : null,
-    settleRaw: settle, cache: r.headers.get('cache-control') ?? '', retryAfter: r.headers.get('retry-after'),
+    settleRaw: settle, cache: r.headers.get('cache-control') ?? '', retryAfter: r.headers.get('retry-after'), etag: r.headers.get('etag'),
   };
 }
-/** Re-sign an EIP-3009 authorization after changing it (a correctly signed but unacceptable payment). */
-async function resign(payload, acct) {
-  const a = payload.payload.authorization;
-  payload.payload.signature = await acct.signTypedData({
+/** An EIP-3009 TransferWithAuthorization signature on native USDC. */
+function signAuth(acct, a) {
+  return acct.signTypedData({
     domain: { name: usdcName, version: usdcVersion, chainId: 8453, verifyingContract: USDC },
     primaryType: 'TransferWithAuthorization',
     types: { TransferWithAuthorization: [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }] },
     message: { from: a.from, to: a.to, value: BigInt(a.value), validAfter: BigInt(a.validAfter), validBefore: BigInt(a.validBefore), nonce: a.nonce },
   });
+}
+/** Re-sign an EIP-3009 authorization after changing it (a correctly signed but unacceptable payment). */
+async function resign(payload, acct) {
+  payload.payload.signature = await signAuth(acct, payload.payload.authorization);
   return payload;
+}
+/** The payer spends the nonce of auth on another transfer (to, value), landed in the simulated chain (T1). */
+async function spendNonce(acct, auth, to, value) {
+  const a = { ...auth, from: acct.address, to, value: value.toString() };
+  const { r, s, v, yParity } = parseSignature(await signAuth(acct, a));
+  const data = encodeFunctionData({
+    abi: usdcAbi, functionName: 'transferWithAuthorization',
+    args: [a.from, to, value, BigInt(a.validAfter), BigInt(a.validBefore), a.nonce, Number(v ?? BigInt(yParity + 27)), r, s],
+  });
+  return fac.submit({ to: USDC, data });
 }
 async function readAfterSettlements(functionName, args) {
   const data = encodeFunctionData({ abi: usdcAbi, functionName, args });
@@ -390,14 +413,31 @@ async function paidPaths() {
   const again2 = await send(pay.headers, base2);
   record(g, 'replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used), not settled', again2.status === 402 && fac.stats.verify === v0 + 1 && fac.stats.settled === s0 + 1, `${again2.status} ${again2.why}`);
 
+  // Hermes r2 #10: no ETag, and conditional headers never turn a paid answer into an empty 304.
+  const cond1 = await send({ ...pay.headers, 'If-None-Match': '*' });
+  const cond2 = await send({ ...pay.headers, 'If-Modified-Since': new Date(Date.now() + 86_400_000).toUTCString() });
+  const payCond = await paymentFor(buyerB);
+  const condNew = await send({ ...payCond.headers, 'If-None-Match': '*' });
+  record(g, 'no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10)',
+    !ok.etag && !again.etag && cond1.status === 200 && cond1.text === ok.text && cond2.status === 200 && cond2.text === ok.text
+      && condNew.status === 200 && condNew.body.verdict === 'GO' && !condNew.etag && fac.stats.settled === s0 + 2,
+    `etag ${ok.etag} / retries ${cond1.status} ${cond2.status} / new ${condNew.status} ${condNew.body.verdict}`);
+  // Hermes r2 #11: the cache is keyed on the canonical amount and token, not the raw query text.
+  const v0b = fac.stats.verify;
+  const canon = await send(pay.headers, base, '/preflight?token=NVDAc&usd=0.50');
+  const canon2 = await send(pay.headers, base, '/preflight?token=nvdac&usd=00.500000');
+  record(g, 'the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd "0.5" (Hermes r2 #11)',
+    canon.status === 200 && canon.text === ok.text && canon2.status === 200 && canon2.text === ok.text && ok.body.request?.usd === '0.5' && fac.stats.verify === v0b,
+    `${canon.status} ${canon2.status} usd ${ok.body.request?.usd}`);
   // T2: two concurrent requests with one authorization: one is answered, the other gets 409 without reaching verify.
   const payB = await paymentFor(buyerB);
   const v1 = fac.stats.verify;
   const both = await Promise.all([send(payB.headers), send(payB.headers)]);
   const conflict = both.find((x) => x.status === 409);
-  record(g, 'same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After; verify === v+1, one settlement (T2, Hermes #4)',
-    both.map((x) => x.status).sort().join() === '200,409' && conflict?.body.error === 'PAYMENT_IN_FLIGHT' && Number(conflict?.retryAfter) > 0 && fac.stats.verify === v1 + 1 && fac.stats.settled === s0 + 2,
-    `${both.map((x) => `${x.status} ${x.why ?? x.body.verdict}`).join(' / ')} verify +${fac.stats.verify - v1}`);
+  record(g, 'same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After within the time its first request can still take (verify + chain read + settle bounds); verify === v+1, one settlement (T2, Hermes #4, r2 #12)',
+    both.map((x) => x.status).sort().join() === '200,409' && conflict?.body.error === 'PAYMENT_IN_FLIGHT' && Number(conflict?.retryAfter) >= 1
+      && Number(conflict?.retryAfter) <= (DEFAULT_LIMITS.verifyTimeoutMs + DEFAULT_LIMITS.handlerTimeoutMs + DEFAULT_LIMITS.settleTimeoutMs) / 1000 && fac.stats.verify === v1 + 1 && fac.stats.settled === s0 + 3,
+    `${both.map((x) => `${x.status} ${x.why ?? x.body.verdict}`).join(' / ')} Retry-After ${conflict?.retryAfter} verify +${fac.stats.verify - v1}`);
 
   // Hermes #1: the nonce must be 32 bytes of lowercase hex; anything else is refused before the facilitator.
   const v2 = fac.stats.verify;
@@ -414,7 +454,7 @@ async function paidPaths() {
     nres.every((x) => x.endsWith(': 402 invalid_nonce')) && fac.stats.verify === v2 && heldSize(mainApp) === 0, nres.join(' / '));
 
   // Broken or unacceptable payments: 402, nothing settled, the handler never runs (T3: settle and failedSettle too).
-  const s1 = fac.stats.settled; const st1 = fac.stats.settle; const fs1 = fac.stats.failedSettle;
+  const s1 = fac.stats.settled; const st1 = fac.stats.settle; const fs1 = fac.stats.failedSettle; // after A, the conditional one and the pair
   const attacker = fresh().address;
   const broken = [
     ['amount changed after signing', (p) => { p.payload.authorization.value = '1'; return p; }],
@@ -469,7 +509,7 @@ async function paidPaths() {
   const std = await pf(base + PATH);
   const stdBody = await std.json();
   record(g, '@x402/fetch client pays and gets 200 GO', std.status === 200 && stdBody.verdict === 'GO' && fac.stats.settled === s1 + 3, `${std.status} ${stdBody.verdict}`);
-  record(g, 'exactly 5 settlements so far: A, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7)', fac.stats.settled === 5, `settled ${fac.stats.settled}`);
+  record(g, 'exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7)', fac.stats.settled === 6, `settled ${fac.stats.settled}`);
   record(g, `vault balance after all settlements = ${fac.stats.settled} x price`, (await readAfterSettlements('balanceOf', [vault])) === BigInt(fac.stats.settled) * PRICE);
 
   const reqLines = events('request');
@@ -483,6 +523,10 @@ async function paidPaths() {
 async function faultPaths() {
   const g = 'C faults';
   const fast = { paidPerMin: 1000, unpaidPerMin: 1000 };
+  const xff = (ip) => ({ 'X-Forwarded-For': ip });
+  const nonceOf = (pay) => pay.payload.payload.authorization.nonce;
+  const reasonOf = (x) => JSON.stringify([x.why, x.body, x.settle]);
+  const attacker = fresh().address;
 
   // 500 from the handler: a code for the buyer, redacted detail in the log, nothing settled, hold released.
   const boom = await makeApp({ chainCtx: () => { throw new Error('boom near https://k3y-secret.example.org/v2/SECRETPATH'); } });
@@ -505,15 +549,46 @@ async function faultPaths() {
   await sleep(400);
   ac.abort();
   const how = await pending;
-  const released = await waitFor(() => heldSize(slow.app) === 0, 2000, 10);
+  const released = await waitFor(() => heldSize(slow.app) === 0 && paymentStats(slow.app).inFlight === 0, 2000, 10);
   const closed = await waitFor(() => events('client_closed').length > 0, 30_000);
   await sleep(500);
-  record(g, 'buyer aborts mid-read -> hold released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5)',
+  record(g, 'buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5)',
     heldNow && how === 'AbortError' && released && closed && fac.stats.settle === s1 && fac.stats.settled === sd1,
     `held ${heldNow} ${how} released ${released} client_closed ${closed} settle +${fac.stats.settle - s1}`);
   const afterAbort = await send(payAb.headers);
   record(g, 'the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing)',
     afterAbort.status === 200 && fac.stats.settled === sd1 + 1, `${afterAbort.status} ${afterAbort.body.verdict}`);
+
+  // Hermes r2 #1, #2, #12: the buyer leaves while the facilitator settles. The hold and the slot stay until the
+  // settlement ends (a retry meanwhile -> 409, Retry-After = the settle time left); the answer is cached the moment it
+  // settles, so the retry after it gets 200 with that body. Settled once, verified once.
+  const fs8 = await makeApp({ limits: { ...fast, settleTimeoutMs: 8000 } });
+  const payS = await paymentFor(buyerC);
+  const vS = fac.stats.verify; const stS = fac.stats.settle; const sdS = fac.stats.settled;
+  fac.faults.settle = 'delay-before';
+  fac.faults.delayMs = 3000;
+  const acS = new AbortController();
+  const gone = fetch(fs8.url + PATH, { headers: payS.headers, signal: acS.signal }).then(() => 'answered', (e) => e.name);
+  const settling = await waitFor(() => fac.stats.settle === stS + 1, 30_000, 10);
+  acS.abort();
+  const goneHow = await gone;
+  await sleep(100);
+  const during = await send(payS.headers, fs8.url);
+  const oneSlot = await waitFor(() => paymentStats(fs8.app).inFlight === 1, 1000, 5);
+  const heldDuring = heldSize(fs8.app);
+  const landedS = await waitFor(() => fac.stats.settled === sdS + 1, 15_000, 20);
+  const freed = await waitFor(() => heldSize(fs8.app) === 0 && paymentStats(fs8.app).inFlight === 0, 5000, 20);
+  fac.faults.settle = null;
+  record(g, 'buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12)',
+    settling && goneHow === 'AbortError' && during.status === 409 && during.body.error === 'PAYMENT_IN_FLIGHT' && Number(during.retryAfter) >= 7 && Number(during.retryAfter) <= 8
+      && oneSlot && heldDuring === 1 && landedS && freed && fac.stats.verify === vS + 1,
+    `${goneHow} / ${during.status} ${during.body.error} Retry-After ${during.retryAfter} slot ${oneSlot} held ${heldDuring} landed ${landedS} freed ${freed}`);
+  const afterS = await send(payS.headers, fs8.url);
+  const afterS2 = await send(payS.headers, fs8.url);
+  record(g, 'the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1)',
+    afterS.status === 200 && afterS.body.verdict === 'GO' && afterS.body.request?.usd === '0.5' && afterS2.text === afterS.text && fac.receipts.get(afterS.settle?.transaction)?.status === 'success'
+      && fac.stats.settle === stS + 1 && fac.stats.settled === sdS + 1 && fac.stats.verify === vS + 1,
+    `${afterS.status} ${afterS.body.verdict} same ${afterS2.text === afterS.text} settle +${fac.stats.settle - stS} verify +${fac.stats.verify - vS}`);
 
   // Hermes #9: the facilitator settles but its answer is lost -> the chain says paid -> answer + the real receipt.
   const fx = await makeApp({ limits: { ...fast, settleTimeoutMs: 8000 } });
@@ -523,7 +598,7 @@ async function faultPaths() {
   const lost = await send(payL.headers, fx.url);
   fac.faults.settle = null;
   const lostRc = fac.receipts.get(lost.settle?.transaction);
-  const lostLog = events('settle_unknown').find((l) => l.nonce === payL.payload.payload.authorization.nonce);
+  const lostLog = events('settle_unknown').find((l) => l.nonce === nonceOf(payL));
   record(g, 'settle answer lost after settling -> chain says paid -> 200 + PAYMENT-RESPONSE with the real tx; settle_unknown logged (Hermes #9)',
     lost.status === 200 && lost.body.verdict === 'GO' && lost.settle?.success === true && lostRc?.status === 'success' && fac.stats.settled === sd2 + 1
       && lostLog?.probe === 'paid' && lostLog?.cause === 'error' && paymentStats(fx.app).settleRecovered === 1,
@@ -540,7 +615,7 @@ async function faultPaths() {
   fac.faults.settle = 'hang-after';
   const hung = await send(payH.headers, fh.url);
   fac.faults.settle = null;
-  const hungLog = events('settle_unknown').find((l) => l.nonce === payH.payload.payload.authorization.nonce);
+  const hungLog = events('settle_unknown').find((l) => l.nonce === nonceOf(payH));
   record(g, 'settle times out after settling -> chain says paid -> 200 + receipt; settle_unknown cause timeout (Hermes #9)',
     hung.status === 200 && hung.settle?.success === true && fac.receipts.get(hung.settle?.transaction)?.status === 'success' && fac.stats.settled === sd3 + 1 && hungLog?.cause === 'timeout' && hungLog?.probe === 'paid',
     `${hung.status} log ${hungLog?.cause}/${hungLog?.probe}`);
@@ -561,18 +636,62 @@ async function faultPaths() {
     pendAgain.status === 200 && pendAgain.body.verdict === 'GO' && fac.receipts.get(pendAgain.settle?.transaction)?.status === 'success' && fac.stats.verify === v3 + 1 && fac.stats.settle === s3 + 1,
     `${pendAgain.status} verify +${fac.stats.verify - v3} settle +${fac.stats.settle - s3}`);
 
-  // Settle fails and nothing moved: 402, counted against payer and IP, and the authorization still pays later.
-  const ff = await makeApp({ limits: fast });
-  const payF = await paymentFor(buyerA);
-  const sd5 = fac.stats.settled;
-  fac.faults.settle = 'fail';
-  const failed = await send(payF.headers, ff.url);
+  // Hermes r2 #3: the facilitator broadcasts, then fails. Nothing is on chain yet, so the nonce reads unused; a 402
+  // would have the buyer sign a second payment while the first transfer is still coming.
+  const fb = await makeApp({ limits: fast });
+  const payB = await paymentFor(buyerA);
+  const vB = fac.stats.verify; const stB = fac.stats.settle; const sdB = fac.stats.settled;
+  fac.faults.settle = 'fail-after-broadcast';
+  fac.faults.delayMs = 4000;
+  const fab = await send(payB.headers, fb.url);
+  const early = await send(payB.headers, fb.url);
+  const fabLog = events('settle_unknown').find((l) => l.nonce === nonceOf(payB) && l.cause !== 'retry');
+  const landedB = await waitFor(() => fac.stats.settled === sdB + 1, 30_000, 50);
   fac.faults.settle = null;
-  record(g, 'settle fails with nothing on chain -> 402 settle_failed (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13)',
-    failed.status === 402 && fac.stats.settled === sd5 && paymentStats(ff.app).failedSettle === 1 && events('settle_failed').length >= 1 && !failed.text.includes('sim fault'),
-    `${failed.status} ${failed.why ?? failed.body?.error} failedSettle ${paymentStats(ff.app).failedSettle}`);
-  const failedRetry = await send(payF.headers, ff.url);
-  record(g, 'the same authorization after the failed settle -> 200, settled once (nonce still unused)', failedRetry.status === 200 && fac.stats.settled === sd5 + 1, `${failedRetry.status}`);
+  record(g, 'fail after broadcast (nonce still unused when asked) -> 502 SETTLEMENT_PENDING, not 402; a retry before it lands -> 502 PENDING + Retry-After, no new verify or settle; failedSettle 0 (Hermes r2 #3, #7)',
+    fab.status === 502 && /^SETTLEMENT_PENDING/.test(fab.body.error ?? '') && early.status === 502 && /^SETTLEMENT_PENDING/.test(early.body.error ?? '') && Number(early.retryAfter) >= 1
+      && fabLog?.probe === 'unused' && paymentStats(fb.app).failedSettle === 0 && fac.stats.verify === vB + 1 && fac.stats.settle === stB + 1 && landedB,
+    `${fab.status} ${fab.body.error} / early ${early.status} Retry-After ${early.retryAfter} probe ${fabLog?.probe} landed ${landedB}`);
+  const fabRetry = await send(payB.headers, fb.url);
+  record(g, 'once that transfer lands, the retry -> 200 + the receipt of that one transaction; settled once, no second payment asked',
+    fabRetry.status === 200 && fabRetry.settle?.success === true && fac.receipts.get(fabRetry.settle?.transaction)?.status === 'success' && fac.stats.settled === sdB + 1
+      && fac.stats.settle === stB + 1 && fac.stats.verify === vB + 1,
+    `${fabRetry.status} tx ${fabRetry.settle?.transaction?.slice(0, 12)} settled +${fac.stats.settled - sdB}`);
+
+  // Hermes r2 #3, #7: the facilitator answers 5xx and sends nothing. Pending until the authorization can never be used,
+  // then 402 authorization_expired (not charged; a new payment is safe). A facilitator error counts against no one.
+  const ff = await makeApp({ limits: fast });
+  const payF = await paymentFor(buyerA, (p, r, hc, acct) => { p.payload.authorization.validBefore = String(Math.floor(Date.now() / 1000) + 12); return resign(p, acct); });
+  const vF = fac.stats.verify; const stF = fac.stats.settle; const sdF = fac.stats.settled;
+  fac.faults.settle = 'fail';
+  const f5 = await send(payF.headers, ff.url);
+  fac.faults.settle = null;
+  const f5again = await send(payF.headers, ff.url);
+  const unhealthyLog = events('facilitator_unhealthy').at(-1);
+  record(g, 'facilitator 5xx on settle, nothing sent -> 502 SETTLEMENT_PENDING (no facilitator text), facilitator_unhealthy logged, failedSettle 0; retry while still valid -> 502 PENDING + Retry-After, no new verify or settle (Hermes r2 #3, #7)',
+    f5.status === 502 && /^SETTLEMENT_PENDING/.test(f5.body.error ?? '') && !f5.text.includes('sim fault') && unhealthyLog?.op === 'settle' && paymentStats(ff.app).failedSettle === 0
+      && paymentStats(ff.app).facilitatorErrors === 1 && f5again.status === 502 && Number(f5again.retryAfter) >= 1 && fac.stats.verify === vF + 1 && fac.stats.settle === stF + 1,
+    `${f5.status} ${f5.body.error} / ${f5again.status} Retry-After ${f5again.retryAfter} unhealthy ${unhealthyLog?.op}/${unhealthyLog?.cause}`);
+  const vbF = Number(payF.payload.payload.authorization.validBefore);
+  await waitFor(() => Math.floor(Date.now() / 1000) > vbF, 30_000, 200);
+  const expired = await send(payF.headers, ff.url);
+  record(g, 'once validBefore has passed at the latest block with the nonce unused -> 402 authorization_expired (it can never be used: paying again is safe); nothing settled (Hermes r2 #3)',
+    expired.status === 402 && expired.why === 'authorization_expired' && fac.stats.settled === sdF && fac.stats.settle === stF + 1 && paymentStats(ff.app).cached === 0,
+    `${expired.status} ${expired.why} settled +${fac.stats.settled - sdF}`);
+
+  // A settle transaction mined and reverted is final: 402 settle_failed, counted. The authorization is still valid,
+  // so it pays on the next try.
+  const fr = await makeApp({ limits: fast });
+  const payR = await paymentFor(buyerA);
+  const sdR = fac.stats.settled;
+  fac.faults.settle = 'revert';
+  const rv = await send(payR.headers, fr.url);
+  fac.faults.settle = null;
+  record(g, 'settle transaction mined and reverted, nonce unused -> 402 settle_failed with that tx in PAYMENT-RESPONSE (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13, r2 #7)',
+    rv.status === 402 && reasonOf(rv).includes('settle_failed') && fac.receipts.get(rv.settle?.transaction)?.status === 'reverted' && paymentStats(fr.app).failedSettle === 1 && !rv.text.includes('sim fault') && events('settle_failed').some((l) => l.nonce === nonceOf(payR)),
+    `${rv.status} ${reasonOf(rv).slice(0, 160)} failedSettle ${paymentStats(fr.app).failedSettle}`);
+  const rvRetry = await send(payR.headers, fr.url);
+  record(g, 'the same authorization after the reverted settle -> 200, settled once (nonce still unused)', rvRetry.status === 200 && fac.stats.settled === sdR + 1, `${rvRetry.status}`);
 
   // Chain unreadable when the settle answer is lost -> 502 UNKNOWN, retry 503 while still unknown, then the receipt.
   const fu = await makeApp({ limits: { ...fast, settleTimeoutMs: 8000 } });
@@ -585,21 +704,52 @@ async function faultPaths() {
   const unk2 = await send(payU.headers, fu.url);
   probeMode.down = false;
   const unk3 = await send(payU.headers, fu.url);
-  const unkLog = events('settle_unknown').filter((l) => l.nonce === payU.payload.payload.authorization.nonce);
+  const unkLog = events('settle_unknown').filter((l) => l.nonce === nonceOf(payU));
   record(g, 'settle answer lost + chain unreadable -> 502 SETTLEMENT_UNKNOWN; retry while unknown -> 503 + Retry-After; chain back -> 200 + receipt; settled once (Hermes #9)',
     unk.status === 502 && /^SETTLEMENT_UNKNOWN/.test(unk.body.error ?? '') && unk2.status === 503 && Number(unk2.retryAfter) > 0 && unk3.status === 200 && unk3.settle?.success === true
       && fac.stats.settled === sd6 + 1 && fac.stats.verify === v4 + 1 && unkLog.length >= 3 && unkLog.every((l) => !JSON.stringify(l).includes('PROBEKEY')),
     `${unk.status} / ${unk2.status} / ${unk3.status} settled +${fac.stats.settled - sd6} logs ${unkLog.map((l) => l.probe).join(',')}`);
 
-  // Hermes #13: a payer or an IP with failedSettle failed settles in the window -> 429 before verify.
+  // T1: the payer spends the same nonce on a transfer to someone else between our verify and our settle. The nonce
+  // reads used, but there is no Transfer to the vault -> 402 authorization_used_elsewhere, counted, never 200.
+  const ue = await makeApp({ chainCtx: slowCtx, limits: fast });
+  const payUE = await paymentFor(buyerB);
+  const authUE = payUE.payload.payload.authorization;
+  const vU = fac.stats.verify; const sdU = fac.stats.settled;
+  const ueP = send(payUE.headers, ue.url);
+  const verified = await waitFor(() => fac.stats.verify === vU + 1, 15_000, 10);
+  await spendNonce(buyerB, authUE, attacker, BigInt(authUE.value));
+  const ueR = await ueP;
+  record(g, 'payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1)',
+    verified && ueR.status === 402 && reasonOf(ueR).includes('authorization_used_elsewhere') && fac.stats.settled === sdU && paymentStats(ue.app).failedSettle === 1
+      && events('settle_unknown').some((l) => l.nonce === authUE.nonce && l.probe === 'used_elsewhere'),
+    `${ueR.status} ${reasonOf(ueR).slice(0, 160)} failedSettle ${paymentStats(ue.app).failedSettle}`);
+  const payAmt = await paymentFor(buyerC);
+  const authAmt = payAmt.payload.payload.authorization;
+  await spendNonce(buyerC, authAmt, vault, 1n);
+  const probe = chainSettlementProbe(probeClient(), USDC);
+  const at = Math.floor(Date.now() / 1000);
+  const [pTo, pAmt, pPaid, pExp, pRev, pOpen] = await Promise.all([
+    probe({ payer: buyerB.address, nonce: authUE.nonce, payTo: vault, amount: '10000', validBefore: authUE.validBefore }),
+    probe({ payer: buyerC.address, nonce: authAmt.nonce, payTo: vault, amount: '10000', validBefore: authAmt.validBefore }),
+    probe({ payer: buyerA.address, nonce: nonceOf(payL), payTo: vault, amount: '10000', validBefore: String(at + 100) }),
+    probe({ payer: attacker, nonce: keccak256(toHex('never used 1')), payTo: vault, amount: '10000', validBefore: String(at - 1) }),
+    probe({ payer: attacker, nonce: keccak256(toHex('never used 2')), payTo: vault, amount: '10000', validBefore: String(at + 100), transaction: rv.settle?.transaction }),
+    probe({ payer: attacker, nonce: keccak256(toHex('never used 3')), payTo: vault, amount: '10000', validBefore: String(at + 100) }),
+  ]);
+  record(g, 'settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3)',
+    pTo.status === 'used_elsewhere' && pAmt.status === 'used_elsewhere' && pPaid.status === 'paid' && pExp.status === 'unused' && pExp.final === true && pExp.why === 'expired'
+      && pRev.final === true && pRev.why === 'reverted' && pOpen.status === 'unused' && pOpen.final === false,
+    [pTo, pAmt, pPaid, pExp, pRev, pOpen].map((x) => `${x.status}${x.final === undefined ? '' : `/${x.final ? 'final' : 'open'}`}`).join(' '));
+
+  // Hermes #13, r2 #7: a payer or an IP with failedSettle on-chain failures in the window -> 429 before verify.
   const ft = await makeApp({ limits: { ...fast, failedSettle: 2 } });
-  fac.faults.settle = 'fail';
-  const xff = (ip) => ({ 'X-Forwarded-For': ip });
+  fac.faults.settle = 'revert';
   const f1 = await send({ ...(await paymentFor(buyerA)).headers, ...xff('10.0.0.1') }, ft.url);
   const f2 = await send({ ...(await paymentFor(buyerA)).headers, ...xff('10.0.0.2') }, ft.url);
   const v5 = fac.stats.verify;
   const f3 = await send({ ...(await paymentFor(buyerA)).headers, ...xff('10.0.0.3') }, ft.url);
-  record(g, 'payer with 2 failed settles (from 2 IPs) -> 429 SETTLE_FAILURES + Retry-After from a third IP, not verified (Hermes #13)',
+  record(g, 'payer with 2 reverted settles (from 2 IPs) -> 429 SETTLE_FAILURES + Retry-After from a third IP, not verified (Hermes #13)',
     f1.status === 402 && f2.status === 402 && f3.status === 429 && f3.body.error === 'SETTLE_FAILURES' && Number(f3.retryAfter) > 0 && fac.stats.verify === v5,
     `${f1.status} ${f2.status} ${f3.status} ${f3.body.error}`);
   const i1 = await send({ ...(await paymentFor(buyerB)).headers, ...xff('10.0.0.9') }, ft.url);
@@ -607,48 +757,164 @@ async function faultPaths() {
   const v6 = fac.stats.verify;
   const i3 = await send({ ...(await paymentFor(buyerC)).headers, ...xff('10.0.0.9') }, ft.url);
   fac.faults.settle = null;
-  record(g, 'IP with 2 failed settles (2 payers) -> 429 SETTLE_FAILURES for its next paid request, not verified (Hermes #13)',
+  record(g, 'IP with 2 reverted settles (2 payers) -> 429 SETTLE_FAILURES for its next paid request, not verified (Hermes #13)',
     i1.status === 402 && i2.status === 402 && i3.status === 429 && i3.body.error === 'SETTLE_FAILURES' && fac.stats.verify === v6, `${i1.status} ${i2.status} ${i3.status}`);
+  const fq = await makeApp({ limits: { ...fast, failedSettle: 2 } });
+  fac.faults.settle = 'fail';
+  const q = [];
+  for (let i = 0; i < 3; i += 1) q.push((await send({ ...(await paymentFor(buyerC)).headers, ...xff('10.0.0.20') }, fq.url)).status);
+  fac.faults.settle = null;
+  const qOk = await send({ ...(await paymentFor(buyerC)).headers, ...xff('10.0.0.20') }, fq.url);
+  record(g, 'facilitator 5xx three times for one payer from one IP -> 502 each, never 429 (facilitator errors count against no one); the next payment -> 200 (Hermes r2 #7)',
+    q.join() === '502,502,502' && qOk.status === 200 && paymentStats(fq.app).failedSettle === 0 && paymentStats(fq.app).facilitatorErrors === 3,
+    `${q.join(',')} then ${qOk.status}, failedSettle ${paymentStats(fq.app).failedSettle}`);
 
   // Hermes #3: per-IP limits with the defaults (X-Forwarded-For from loopback = Caddy's client IP).
-  const rl = await makeApp({ limits: { ...DEFAULT_LIMITS } });
+  const L = DEFAULT_LIMITS;
+  const rl = await makeApp({ limits: { ...L } });
   const statuses = [];
-  for (let i = 0; i < DEFAULT_LIMITS.unpaidPerMin; i += 1) statuses.push((await fetch(`${rl.url}/health`, { headers: xff('10.1.1.1') })).status);
+  for (let i = 0; i < L.unpaidPerMin; i += 1) statuses.push((await fetch(`${rl.url}/health`, { headers: xff('10.1.1.1') })).status);
   const over = await send(xff('10.1.1.1'), rl.url, '/health');
   const otherIp = (await fetch(`${rl.url}/health`, { headers: xff('10.1.1.2') })).status;
-  record(g, `${DEFAULT_LIMITS.unpaidPerMin} unpaid requests a minute per IP, the next -> 429 RATE_LIMITED + Retry-After (1..60 s); another IP unaffected (Hermes #3)`,
+  record(g, `${L.unpaidPerMin} unpaid requests a minute per IP, the next -> 429 RATE_LIMITED + Retry-After (1..60 s); another IP unaffected (Hermes #3)`,
     statuses.every((s) => s === 200) && over.status === 429 && over.body.error === 'RATE_LIMITED' && Number(over.retryAfter) >= 1 && Number(over.retryAfter) <= 60 && otherIp === 200,
     `${statuses.length} x 200, then ${over.status} Retry-After ${over.retryAfter}, other IP ${otherIp}`);
   const paidSt = [];
-  for (let i = 0; i < DEFAULT_LIMITS.paidPerMin; i += 1) paidSt.push((await send({ 'PAYMENT-SIGNATURE': 'garbage', ...xff('10.1.1.3') }, rl.url)).status);
+  for (let i = 0; i < L.paidPerMin; i += 1) paidSt.push((await send({ 'PAYMENT-SIGNATURE': 'garbage', ...xff('10.1.1.3') }, rl.url)).status);
   const paidOver = await send({ 'PAYMENT-SIGNATURE': 'garbage', ...xff('10.1.1.3') }, rl.url);
-  record(g, `${DEFAULT_LIMITS.paidPerMin} requests with a payment a minute per IP, the next -> 429 RATE_LIMITED before the payment is looked at (Hermes #3)`,
+  record(g, `${L.paidPerMin} requests with a payment a minute per IP, the next -> 429 RATE_LIMITED before the payment is looked at (Hermes #3)`,
     paidSt.every((s) => s === 402) && paidOver.status === 429 && paidOver.body.error === 'RATE_LIMITED' && Number(paidOver.retryAfter) > 0, `${paidSt.join(',')} then ${paidOver.status}`);
 
-  // Hermes #3: at most verifyInFlight paid requests in flight -> 429 BUSY for the next, not verified.
-  const cap = await makeApp({ chainCtx: slowCtx, limits: { ...fast, verifyInFlight: 1 } });
-  const payX = await paymentFor(buyerA);
-  const payY = await paymentFor(buyerB);
-  const vx = fac.stats.verify;
-  const first = send(payX.headers, cap.url);
-  await waitFor(() => fac.stats.verify === vx + 1, 10_000, 10);
-  const second = await send(payY.headers, cap.url);
-  const vAfter = fac.stats.verify;
-  const firstR = await first;
-  record(g, 'verifyInFlight 1: a second paid request while one is in flight -> 429 BUSY + Retry-After, not verified; the first -> 200 (Hermes #3)',
-    second.status === 429 && second.body.error === 'BUSY' && Number(second.retryAfter) > 0 && vAfter === vx + 1 && firstR.status === 200, `${second.status} ${second.body.error} / ${firstR.status}`);
+  // Hermes r2 #5, with the default limits: paid requests in flight per IP and in all. A facilitator whose verify waits
+  // on a gate keeps them in flight; the gate then answers "invalid", so nothing is settled.
+  let openGate = () => {};
+  const gate = new Promise((r) => { openGate = r; });
+  let gatedVerifies = 0;
+  const gated = {
+    getSupported: () => appArgs.facilitator.getSupported(),
+    verify: async () => { gatedVerifies += 1; await gate; return { isValid: false, invalidReason: 'gated_test' }; },
+    settle: async () => { throw new Error('never settled here'); },
+  };
+  const lim = await makeApp({ facilitator: gated, settleFacilitator: gated, limits: { ...L } });
+  const pays = [];
+  for (let i = 0; i < L.verifyInFlight + 2; i += 1) pays.push(await paymentFor([buyerA, buyerB, buyerC][i % 3]));
+  const flying = [];
+  for (let i = 0; i < L.verifyInFlightPerIp; i += 1) flying.push(send({ ...pays[i].headers, ...xff('10.3.0.1') }, lim.url));
+  await waitFor(() => gatedVerifies === L.verifyInFlightPerIp, 5000, 5);
+  const perIp = await send({ ...pays[L.verifyInFlightPerIp].headers, ...xff('10.3.0.1') }, lim.url);
+  for (let i = L.verifyInFlightPerIp + 1; i <= L.verifyInFlight; i += 1) {
+    flying.push(send({ ...pays[i].headers, ...xff(`10.3.1.${Math.floor(i / L.verifyInFlightPerIp)}`) }, lim.url));
+  }
+  await waitFor(() => gatedVerifies === L.verifyInFlight, 5000, 5);
+  const full = paymentStats(lim.app);
+  const globalR = await send({ ...pays[L.verifyInFlight + 1].headers, ...xff('10.3.9.9') }, lim.url);
+  openGate();
+  const answers = await Promise.all(flying);
+  const drained = await waitFor(() => { const x = paymentStats(lim.app); return x.inFlight === 0 && x.held === 0 && x.ipsInFlight === 0; }, 3000, 5);
+  const afterGate = await send({ ...(await paymentFor(buyerC)).headers, ...xff('10.3.0.1') }, lim.url);
+  record(g, `defaults: ${L.verifyInFlightPerIp} paid requests in flight per IP (the next from it -> 429 BUSY), ${L.verifyInFlight} in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5)`,
+    perIp.status === 429 && perIp.body.error === 'BUSY' && Number(perIp.retryAfter) > 0 && globalR.status === 429 && globalR.body.error === 'BUSY'
+      && full.inFlight === L.verifyInFlight && full.held === L.verifyInFlight && answers.every((x) => x.status === 402) && drained && afterGate.status === 402 && gatedVerifies === L.verifyInFlight + 1,
+    `per IP ${perIp.status} ${perIp.body.error}, global ${globalR.status} ${globalR.body.error}, at full ${full.inFlight} in flight / ${full.held} held, then ${answers.length} x ${[...new Set(answers.map((x) => x.status))]}, drained ${drained}, after ${afterGate.status}`);
 
-  // Hermes #1: at most maxHeld authorizations held -> 429 HOLDS_FULL.
-  const hc = await makeApp({ chainCtx: slowCtx, limits: { ...fast, maxHeld: 1 } });
-  const payM = await paymentFor(buyerB);
-  const payN = await paymentFor(buyerC);
-  const holdFirst = send(payM.headers, hc.url);
-  await waitFor(() => heldSize(hc.app) === 1, 5000, 10);
-  const holdSecond = await send(payN.headers, hc.url);
-  const holdFirstR = await holdFirst;
-  record(g, 'maxHeld 1: another payer while one authorization is held -> 429 HOLDS_FULL + Retry-After; the held one -> 200; none left after (Hermes #1)',
-    holdSecond.status === 429 && holdSecond.body.error === 'HOLDS_FULL' && Number(holdSecond.retryAfter) > 0 && holdFirstR.status === 200 && heldSize(hc.app) === 0,
-    `${holdSecond.status} ${holdSecond.body.error} / ${holdFirstR.status}`);
+  // Hermes r2 #4: verify is bounded and abandoned when the buyer goes; the chain read is bounded.
+  let hangingVerifies = 0;
+  const hang = {
+    getSupported: () => appArgs.facilitator.getSupported(),
+    verify: () => { hangingVerifies += 1; return new Promise(() => {}); },
+    settle: async () => { throw new Error('never settled here'); },
+  };
+  const vt = await makeApp({ facilitator: hang, settleFacilitator: hang, limits: { ...fast, verifyTimeoutMs: 600 } });
+  const payVT = await paymentFor(buyerA);
+  const tVT = Date.now();
+  const vtR = await send(payVT.headers, vt.url, PATH, { signal: AbortSignal.timeout(10_000) });
+  const msVT = Date.now() - tVT;
+  const vtFreed = await waitFor(() => heldSize(vt.app) === 0 && paymentStats(vt.app).inFlight === 0, 2000, 10);
+  record(g, 'verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7)',
+    vtR.status === 502 && /^FACILITATOR_TIMEOUT/.test(vtR.body.error ?? '') && msVT < 3000 && paymentStats(vt.app).failedSettle === 0
+      && events('facilitator_unhealthy').some((l) => l.op === 'verify' && l.cause === 'timeout') && vtFreed,
+    `${vtR.status} ${vtR.body.error} in ${msVT} ms, freed ${vtFreed}`);
+  let chainReads = 0;
+  const va = await makeApp({ facilitator: hang, settleFacilitator: hang, chainCtx: () => { chainReads += 1; return appArgs.chainCtx(); }, limits: fast });
+  const payVA = await paymentFor(buyerA);
+  const acV = new AbortController();
+  const hv0 = hangingVerifies;
+  const vaP = fetch(va.url + PATH, { headers: payVA.headers, signal: acV.signal }).then(() => 'answered', (e) => e.name);
+  const inVerify = await waitFor(() => hangingVerifies === hv0 + 1, 5000, 5);
+  const tVA = Date.now();
+  acV.abort();
+  const vaHow = await vaP;
+  const vaFreed = await waitFor(() => heldSize(va.app) === 0 && paymentStats(va.app).inFlight === 0 && paymentStats(va.app).verifyAbandoned === 1, 2000, 5);
+  const msVA = Date.now() - tVA;
+  await sleep(300);
+  record(g, `buyer leaves during verify -> the verify is abandoned at once (not after its ${L.verifyTimeoutMs / 1000} s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4)`,
+    inVerify && vaHow === 'AbortError' && vaFreed && msVA < 1000 && chainReads === 0 && events('verify_abandoned').length >= 1,
+    `${vaHow} freed ${vaFreed} in ${msVA} ms, chain reads ${chainReads}`);
+  const ht = await makeApp({ chainCtx: slowCtx, limits: { ...fast, handlerTimeoutMs: 1000 } });
+  const payHT = await paymentFor(buyerB);
+  const stHT = fac.stats.settle;
+  const htR = await send(payHT.headers, ht.url);
+  record(g, 'chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4)',
+    htR.status === 503 && htR.body.error === 'CHAIN_TIMEOUT' && fac.stats.settle === stHT && events('preflight_timeout').length >= 1 && heldSize(ht.app) === 0,
+    `${htR.status} ${htR.body.error}`);
+
+  // Hermes r2 #6: rate windows are bounded (oldest dropped first), and X-Forwarded-For counts only from the loopback
+  // proxy (Caddy). From any other peer it is ignored and the peer's own address is the IP.
+  const wc = await makeApp({ limits: { ...fast, maxWindows: 50 } });
+  for (let i = 0; i < 120; i += 1) await fetch(`${wc.url}/health`, { headers: xff(`10.4.0.${i}`) });
+  record(g, 'rate windows bounded: 120 client IPs with maxWindows 50 -> 50 windows kept (Hermes r2 #6)', paymentStats(wc.app).windows === 50, `${paymentStats(wc.app).windows} windows`);
+  const peerApp = createApp({ ...appArgs, limits: { ...appArgs.limits, unpaidPerMin: 3 } });
+  const outside = http.createServer((req, res) => {
+    Object.defineProperty(req.socket, 'remoteAddress', { value: '203.0.113.7', configurable: true });
+    peerApp(req, res);
+  });
+  await new Promise((r) => outside.listen(0, '127.0.0.1', r));
+  cleanup.push(() => new Promise((r) => { outside.close(r); outside.closeAllConnections(); }));
+  const outUrl = `http://127.0.0.1:${outside.address().port}`;
+  const outSt = [];
+  for (let i = 0; i < 4; i += 1) outSt.push((await fetch(`${outUrl}/health`, { headers: xff(`198.51.100.${i}`) })).status);
+  const inLoop = await makeApp({ limits: { ...appArgs.limits, unpaidPerMin: 3 } });
+  const inSt = [];
+  for (let i = 0; i < 4; i += 1) inSt.push((await fetch(`${inLoop.url}/health`, { headers: xff(`198.51.100.${i}`) })).status);
+  record(g, 'X-Forwarded-For from a non-loopback peer is ignored: 4 requests with 4 forged client IPs -> the 4th is 429 (all one IP); through loopback (Caddy) they are 4 IPs (Hermes r2 #6)',
+    outSt.join() === '200,200,200,429' && inSt.join() === '200,200,200,200', `outside ${outSt.join(',')} / loopback ${inSt.join(',')}`);
+
+  // Hermes r2 #8: the answer cache is a file in the state directory; a restart keeps the paid answers.
+  const sdir = mkdtempSync(join(tmpdir(), 'server-state-'));
+  cleanup.push(async () => rmSync(sdir, { recursive: true, force: true }));
+  const sp = join(sdir, STATE_FILE);
+  const p1 = await makeApp({ statePath: sp, limits: fast });
+  const payP1 = await paymentFor(buyerB);
+  const first1 = await send(payP1.headers, p1.url);
+  const fileText = existsSync(sp) ? readFileSync(sp, 'utf8') : '';
+  outputs.push(fileText);
+  const fileMode = existsSync(sp) ? statSync(sp).mode & 0o777 : 0;
+  const leftovers = readdirSync(sdir).filter((f) => f !== STATE_FILE);
+  const vP = fac.stats.verify; const stP = fac.stats.settle;
+  const p2 = await makeApp({ statePath: sp, limits: fast }); // what a restarted process does: load the same file
+  const again1 = await send(payP1.headers, p2.url);
+  record(g, 'answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8)',
+    first1.status === 200 && fileText.includes(nonceOf(payP1)) && !fileText.includes(payP1.payload.payload.signature.slice(2)) && fileMode === 0o600 && leftovers.length === 0
+      && paymentStats(p2.app).stateLoaded === 1 && again1.status === 200 && again1.text === first1.text && again1.settleRaw === first1.settleRaw && fac.stats.verify === vP && fac.stats.settle === stP,
+    `${first1.status} file ${fileText.length} bytes mode ${fileMode.toString(8)} leftovers ${leftovers.length} loaded ${paymentStats(p2.app).stateLoaded} replay ${again1.status} same ${again1.text === first1.text}`);
+  writeFileSync(sp, '{"version":1,"entries":[["broken');
+  const p3 = await makeApp({ statePath: sp, limits: fast });
+  const p3r = await send((await paymentFor(buyerC)).headers, p3.url);
+  let fixed = {};
+  try { fixed = JSON.parse(readFileSync(sp, 'utf8')); } catch { /* kept */ }
+  record(g, 'a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8)',
+    events('state_load_failed').length >= 1 && p3r.status === 200 && fixed.version === 1 && fixed.entries?.length === 1, `${p3r.status} entries ${fixed.entries?.length}`);
+  const mdPath = join(sdir, 'maxdone.json');
+  const md = await makeApp({ statePath: mdPath, limits: { ...fast, maxDone: 2 } });
+  const mdPays = [await paymentFor(buyerA), await paymentFor(buyerB), await paymentFor(buyerC)];
+  const mdR = [];
+  for (const x of mdPays) mdR.push((await send(x.headers, md.url)).status);
+  let mdFile = {};
+  try { mdFile = JSON.parse(readFileSync(mdPath, 'utf8')); } catch { /* kept */ }
+  const firstAgain = await send(mdPays[0].headers, md.url);
+  record(g, 'maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8)',
+    mdR.join() === '200,200,200' && paymentStats(md.app).cached === 2 && mdFile.entries?.length === 2 && !mdFile.entries.some(([k]) => k.endsWith(nonceOf(mdPays[0]))) && firstAgain.status === 402,
+    `${mdR.join(',')} cached ${paymentStats(md.app).cached} file ${mdFile.entries?.length} oldest again ${firstAgain.status}`);
 
   // Hermes #1: hold expiry = min(validBefore, now + maxTimeoutSeconds + 30).
   const t = 1_800_000_000;
@@ -656,10 +922,10 @@ async function faultPaths() {
     holdUntil(String(t + 10 ** 9), t, 120) === t + 150 && holdUntil(String(t + 40), t, 120) === t + 40 && holdUntil('not a number', t, 120) === t + 150 && holdUntil(String(t + 10), t, 600) === t + 10,
     `${holdUntil(String(t + 10 ** 9), t, 120) - t} ${holdUntil(String(t + 40), t, 120) - t}`);
 
-  // Hermes #15: the server start() uses.
+  // Hermes #15, r2 #9: the server start() uses.
   const sl = (await listen(createApp(appArgs))).server;
-  record(g, `serve(): requestTimeout ${SERVER_LIMITS.requestTimeout}, headersTimeout ${SERVER_LIMITS.headersTimeout}, keepAliveTimeout ${SERVER_LIMITS.keepAliveTimeout}, maxConnections ${SERVER_LIMITS.maxConnections} (Hermes #15)`,
-    sl.requestTimeout === 10_000 && sl.headersTimeout === 10_000 && sl.keepAliveTimeout === 5_000 && sl.maxConnections === 256,
+  record(g, `serve(): requestTimeout ${SERVER_LIMITS.requestTimeout}, headersTimeout ${SERVER_LIMITS.headersTimeout}, keepAliveTimeout ${SERVER_LIMITS.keepAliveTimeout}, maxConnections ${SERVER_LIMITS.maxConnections} (Hermes #15, r2 #9)`,
+    sl.requestTimeout === 10_000 && sl.headersTimeout === 5_000 && sl.keepAliveTimeout === 5_000 && sl.maxConnections === 1_024,
     `${sl.requestTimeout} ${sl.headersTimeout} ${sl.keepAliveTimeout} ${sl.maxConnections}`);
 }
 
@@ -774,6 +1040,11 @@ async function processPaths() {
   let msg = '';
   try { facilitatorFrom({ kind: 'cdp', envFile, keyIdVar: 'CDP_API_KEY_ID', secretVar: 'NOPE' }); } catch (e) { msg = e.message; }
   record(g, 'missing CDP secret -> refuses, message names the variable only', /NOPE nggak ada/.test(msg) && !msg.includes(secret), msg);
+  const urlClient = facilitatorFrom({ kind: 'url', url: fac.url });
+  const settleClient = facilitatorFrom({ kind: 'url', url: fac.url }, { timeoutMs: DEFAULT_LIMITS.settleTimeoutMs });
+  record(g, `facilitator clients: ${FACILITATOR_TIMEOUT_MS} ms per request for verify and /supported (CDP and url), ${DEFAULT_LIMITS.settleTimeoutMs} ms for the settle client (Hermes r2 #4)`,
+    client.timeoutMs === FACILITATOR_TIMEOUT_MS && envClient.timeoutMs === FACILITATOR_TIMEOUT_MS && urlClient.timeoutMs === 5_000 && settleClient.timeoutMs === DEFAULT_LIMITS.settleTimeoutMs,
+    `cdp ${client.timeoutMs} url ${urlClient.timeoutMs} settle ${settleClient.timeoutMs}`);
 
   // T5: IPv4 is forced by server.mjs itself (a child with no NODE_OPTIONS), by the npm scripts, and by the unit.
   const env = { ...process.env };
@@ -789,6 +1060,11 @@ async function processPaths() {
   const v4 = ['start', 'server:check', 'test:server'].filter((k) => scripts[k]?.startsWith('NODE_OPTIONS=--dns-result-order=ipv4first node '));
   const unit = readFileSync(`${ROOT}deploy/stocksmaxxing-preflight.service`, 'utf8');
   const unitOk = /^Environment=NODE_OPTIONS=--dns-result-order=ipv4first$/m.test(unit) && /^ExecStart=\/usr\/bin\/node \S*server\.mjs \S+/m.test(unit) && /^Restart=always$/m.test(unit);
+  const nofile = Number(unit.match(/^LimitNOFILE=(\d+)$/m)?.[1] ?? 0);
+  record(g, `the unit keeps the answer cache in StateDirectory=stocksmaxxing (start() reads $STATE_DIRECTORY) and allows more files than maxConnections ${SERVER_LIMITS.maxConnections} (Hermes r2 #8, #9)`,
+    /^StateDirectory=stocksmaxxing$/m.test(unit) && nofile > SERVER_LIMITS.maxConnections + 256 && statePathFor({}, { STATE_DIRECTORY: '/var/lib/stocksmaxxing' }) === `/var/lib/stocksmaxxing/${STATE_FILE}`
+      && statePathFor({ stateDir: '/tmp/x' }, {}) === `/tmp/x/${STATE_FILE}` && statePathFor({}, {}) === null,
+    `StateDirectory ${/^StateDirectory=stocksmaxxing$/m.test(unit)} LimitNOFILE ${nofile}`);
   let installed = 'not installed or not readable';
   try { installed = readFileSync('/etc/systemd/system/stocksmaxxing-preflight.service', 'utf8') === unit ? 'same as the repo copy' : 'DIFFERENT from the repo copy'; } catch { /* kept */ }
   record(g, 'IPv4: a child importing server.mjs with no NODE_OPTIONS gets ipv4first + no IPv6 fallback (a bare child does not); npm scripts and the systemd unit pass NODE_OPTIONS (T5)',

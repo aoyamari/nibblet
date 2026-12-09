@@ -1,20 +1,20 @@
 {
- "at": "2026-12-08T18:13:32.693Z",
+ "at": "2026-12-09T02:26:11.619Z",
  "rpc": "default public Base RPC (URL not recorded)",
- "passed": 77,
+ "passed": 97,
  "failed": 0,
  "info": {
-  "baseBlock": "67815889",
+  "baseBlock": "67963594",
   "fixtureBlock": "67700000",
   "times": {
-   "open": "1796832000",
+   "open": "1796918400",
    "saturday": "1797091200"
   },
   "paymentRequired": {
    "x402Version": 2,
    "error": "Payment required",
    "resource": {
-    "url": "http://127.0.0.1:39323/preflight?token=NVDAc&usd=0.5",
+    "url": "http://127.0.0.1:41063/preflight?token=NVDAc&usd=0.5",
     "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault's own buy() simulates successfully from its agent at the same block (budget, cap, minimum, deviation are the vault's).",
     "mimeType": "application/json"
    },
@@ -24,7 +24,7 @@
      "network": "eip155:8453",
      "amount": "10000",
      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-     "payTo": "0x32c4590ADadBEc8418a0C60Dd96d8398Aa6239a3",
+     "payTo": "0x7AC1E74A5A23d6484eA264f5Ba516520f211B01F",
      "maxTimeoutSeconds": 120,
      "extra": {
       "name": "USD Coin",
@@ -130,10 +130,11 @@
    }
   },
   "facilitator": {
-   "verify": 28,
-   "settle": 18,
-   "settled": 13,
-   "failedSettle": 0
+   "verify": 42,
+   "settle": 30,
+   "settled": 20,
+   "failedSettle": 6,
+   "submitted": 2
   }
  },
  "results": [
@@ -147,7 +148,7 @@
    "group": "A free",
    "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01), maxTimeoutSeconds 120 (T7)",
    "pass": true,
-   "detail": "exact eip155:8453 payTo 0x32c4590ADadBEc8418a0C60Dd96d8398Aa6239a3 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 120"
+   "detail": "exact eip155:8453 payTo 0x7AC1E74A5A23d6484eA264f5Ba516520f211B01F asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 120"
   },
   {
    "group": "A free",
@@ -165,13 +166,13 @@
    "group": "A free",
    "case": "behind the loopback proxy (Caddy): the 402 resource URL takes the forwarded https scheme; direct stays http (T7)",
    "pass": true,
-   "detail": "https://127.0.0.1:39323/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:39323/preflight?token=NVDAc&usd=0.5"
+   "detail": "https://127.0.0.1:41063/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:41063/preflight?token=NVDAc&usd=0.5"
   },
   {
    "group": "A free",
    "case": "/health is free: payTo, asset, minUsd from the vault, market state (open + New York time), no-store (Hermes #12)",
    "pass": true,
-   "detail": "minUsd 0.5 market {\"open\":true,\"why\":\"OPEN\",\"newYork\":\"2026-12-08 Tue 13:12\",\"note\":\"free hint from the server clock; the paid verdict uses the block time and is charged when the market is closed too (NO_GO MARKET_CLOSED)\"}"
+   "detail": "minUsd 0.5 market {\"open\":false,\"why\":\"AFTER_CLOSE\",\"newYork\":\"2026-12-08 Tue 21:24\",\"note\":\"free hint from the server clock; the paid verdict uses the block time and is charged when the market is closed too (NO_GO MARKET_CLOSED)\"}"
   },
   {
    "group": "A free",
@@ -213,7 +214,7 @@
    "group": "A free",
    "case": "request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7)",
    "pass": true,
-   "detail": "[{\"at\":\"2026-12-08T18:12:34.737Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":400,\"ms\":0,\"token\":null,\"usd\":null,\"code\":\"BAD_INPUT\"},{\"at\":\"2026-12-08T18:12:34.741Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"other\",\"status\":404,\"ms\":3,\"token\":null,\"usd\":null}]"
+   "detail": "[{\"at\":\"2026-12-09T02:24:55.467Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":400,\"ms\":1,\"token\":null,\"usd\":null,\"code\":\"BAD_INPUT\"},{\"at\":\"2026-12-09T02:24:55.470Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"other\",\"status\":404,\"ms\":2,\"token\":null,\"usd\":null}]"
   },
   {
    "group": "B paid",
@@ -265,9 +266,21 @@
   },
   {
    "group": "B paid",
-   "case": "same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After; verify === v+1, one settlement (T2, Hermes #4)",
+   "case": "no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10)",
    "pass": true,
-   "detail": "200 GO / 409 PAYMENT_IN_FLIGHT verify +1"
+   "detail": "etag null / retries 200 200 / new 200 GO"
+  },
+  {
+   "group": "B paid",
+   "case": "the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd \"0.5\" (Hermes r2 #11)",
+   "pass": true,
+   "detail": "200 200 usd 0.5"
+  },
+  {
+   "group": "B paid",
+   "case": "same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After within the time its first request can still take (verify + chain read + settle bounds); verify === v+1, one settlement (T2, Hermes #4, r2 #12)",
+   "pass": true,
+   "detail": "200 GO / 409 PAYMENT_IN_FLIGHT Retry-After 35 verify +1"
   },
   {
    "group": "B paid",
@@ -367,13 +380,13 @@
   },
   {
    "group": "B paid",
-   "case": "exactly 5 settlements so far: A, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7)",
+   "case": "exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7)",
    "pass": true,
-   "detail": "settled 5"
+   "detail": "settled 6"
   },
   {
    "group": "B paid",
-   "case": "vault balance after all settlements = 5 x price",
+   "case": "vault balance after all settlements = 6 x price",
    "pass": true,
    "detail": ""
   },
@@ -381,7 +394,7 @@
    "group": "B paid",
    "case": "request log: one JSON line per request, no payment header content; no hold left behind",
    "pass": true,
-   "detail": "59 request lines, e.g. {\"at\":\"2026-12-08T18:12:35.262Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":200,\"ms\":511,\"token\":\"NVDAc\",\"usd\":\"0.5\",\"verdict\":\"GO\"}"
+   "detail": "65 request lines, e.g. {\"at\":\"2026-12-09T02:24:55.902Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":200,\"ms\":423,\"token\":\"NVDAc\",\"usd\":\"0.5\",\"verdict\":\"GO\"}"
   },
   {
    "group": "C faults",
@@ -391,7 +404,7 @@
   },
   {
    "group": "C faults",
-   "case": "buyer aborts mid-read -> hold released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5)",
+   "case": "buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5)",
    "pass": true,
    "detail": "held true AbortError released true client_closed true settle +0"
   },
@@ -403,9 +416,21 @@
   },
   {
    "group": "C faults",
+   "case": "buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12)",
+   "pass": true,
+   "detail": "AbortError / 409 PAYMENT_IN_FLIGHT Retry-After 8 slot true held 1 landed true freed true"
+  },
+  {
+   "group": "C faults",
+   "case": "the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1)",
+   "pass": true,
+   "detail": "200 GO same true settle +1 verify +1"
+  },
+  {
+   "group": "C faults",
    "case": "settle answer lost after settling -> chain says paid -> 200 + PAYMENT-RESPONSE with the real tx; settle_unknown logged (Hermes #9)",
    "pass": true,
-   "detail": "200 tx 0x7f603edd28 log error/paid"
+   "detail": "200 tx 0xec4e842b05 log error/paid"
   },
   {
    "group": "C faults",
@@ -433,13 +458,37 @@
   },
   {
    "group": "C faults",
-   "case": "settle fails with nothing on chain -> 402 settle_failed (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13)",
+   "case": "fail after broadcast (nonce still unused when asked) -> 502 SETTLEMENT_PENDING, not 402; a retry before it lands -> 502 PENDING + Retry-After, no new verify or settle; failedSettle 0 (Hermes r2 #3, #7)",
    "pass": true,
-   "detail": "402 undefined failedSettle 1"
+   "detail": "502 SETTLEMENT_PENDING: retry with the same payment, do not pay again / early 502 Retry-After 15 probe unused landed true"
   },
   {
    "group": "C faults",
-   "case": "the same authorization after the failed settle -> 200, settled once (nonce still unused)",
+   "case": "once that transfer lands, the retry -> 200 + the receipt of that one transaction; settled once, no second payment asked",
+   "pass": true,
+   "detail": "200 tx 0xf11ca24054 settled +1"
+  },
+  {
+   "group": "C faults",
+   "case": "facilitator 5xx on settle, nothing sent -> 502 SETTLEMENT_PENDING (no facilitator text), facilitator_unhealthy logged, failedSettle 0; retry while still valid -> 502 PENDING + Retry-After, no new verify or settle (Hermes r2 #3, #7)",
+   "pass": true,
+   "detail": "502 SETTLEMENT_PENDING: retry with the same payment, do not pay again / 502 Retry-After 12 unhealthy settle/error"
+  },
+  {
+   "group": "C faults",
+   "case": "once validBefore has passed at the latest block with the nonce unused -> 402 authorization_expired (it can never be used: paying again is safe); nothing settled (Hermes r2 #3)",
+   "pass": true,
+   "detail": "402 authorization_expired settled +0"
+  },
+  {
+   "group": "C faults",
+   "case": "settle transaction mined and reverted, nonce unused -> 402 settle_failed with that tx in PAYMENT-RESPONSE (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13, r2 #7)",
+   "pass": true,
+   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"settle_failed\",\"transaction\":\"0x2444e22c0103642e6faa71c8b59a5c5d4959827052fe88cada62dd1a0e3c8de4\",\"network\":\"eip155:845 failedSettle 1"
+  },
+  {
+   "group": "C faults",
+   "case": "the same authorization after the reverted settle -> 200, settled once (nonce still unused)",
    "pass": true,
    "detail": "200"
   },
@@ -451,15 +500,33 @@
   },
   {
    "group": "C faults",
-   "case": "payer with 2 failed settles (from 2 IPs) -> 429 SETTLE_FAILURES + Retry-After from a third IP, not verified (Hermes #13)",
+   "case": "payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1)",
+   "pass": true,
+   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"authorization_used_elsewhere\",\"transaction\":\"\",\"network\":\"eip155:8453\",\"payer\":\"0xf3C73A814d41A6903EC2f4449BB41ff60DAC4 failedSettle 1"
+  },
+  {
+   "group": "C faults",
+   "case": "settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3)",
+   "pass": true,
+   "detail": "used_elsewhere used_elsewhere paid unused/final unused/final unused/open"
+  },
+  {
+   "group": "C faults",
+   "case": "payer with 2 reverted settles (from 2 IPs) -> 429 SETTLE_FAILURES + Retry-After from a third IP, not verified (Hermes #13)",
    "pass": true,
    "detail": "402 402 429 SETTLE_FAILURES"
   },
   {
    "group": "C faults",
-   "case": "IP with 2 failed settles (2 payers) -> 429 SETTLE_FAILURES for its next paid request, not verified (Hermes #13)",
+   "case": "IP with 2 reverted settles (2 payers) -> 429 SETTLE_FAILURES for its next paid request, not verified (Hermes #13)",
    "pass": true,
    "detail": "402 402 429"
+  },
+  {
+   "group": "C faults",
+   "case": "facilitator 5xx three times for one payer from one IP -> 502 each, never 429 (facilitator errors count against no one); the next payment -> 200 (Hermes r2 #7)",
+   "pass": true,
+   "detail": "502,502,502 then 200, failedSettle 0"
   },
   {
    "group": "C faults",
@@ -475,15 +542,57 @@
   },
   {
    "group": "C faults",
-   "case": "verifyInFlight 1: a second paid request while one is in flight -> 429 BUSY + Retry-After, not verified; the first -> 200 (Hermes #3)",
+   "case": "defaults: 4 paid requests in flight per IP (the next from it -> 429 BUSY), 20 in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5)",
    "pass": true,
-   "detail": "429 BUSY / 200"
+   "detail": "per IP 429 BUSY, global 429 BUSY, at full 20 in flight / 20 held, then 20 x 402, drained true, after 402"
   },
   {
    "group": "C faults",
-   "case": "maxHeld 1: another payer while one authorization is held -> 429 HOLDS_FULL + Retry-After; the held one -> 200; none left after (Hermes #1)",
+   "case": "verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7)",
    "pass": true,
-   "detail": "429 HOLDS_FULL / 200"
+   "detail": "502 FACILITATOR_TIMEOUT: not charged, retry in 604 ms, freed true"
+  },
+  {
+   "group": "C faults",
+   "case": "buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4)",
+   "pass": true,
+   "detail": "AbortError freed true in 5 ms, chain reads 0"
+  },
+  {
+   "group": "C faults",
+   "case": "chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4)",
+   "pass": true,
+   "detail": "503 CHAIN_TIMEOUT"
+  },
+  {
+   "group": "C faults",
+   "case": "rate windows bounded: 120 client IPs with maxWindows 50 -> 50 windows kept (Hermes r2 #6)",
+   "pass": true,
+   "detail": "50 windows"
+  },
+  {
+   "group": "C faults",
+   "case": "X-Forwarded-For from a non-loopback peer is ignored: 4 requests with 4 forged client IPs -> the 4th is 429 (all one IP); through loopback (Caddy) they are 4 IPs (Hermes r2 #6)",
+   "pass": true,
+   "detail": "outside 200,200,200,429 / loopback 200,200,200,200"
+  },
+  {
+   "group": "C faults",
+   "case": "answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8)",
+   "pass": true,
+   "detail": "200 file 2394 bytes mode 600 leftovers 0 loaded 1 replay 200 same true"
+  },
+  {
+   "group": "C faults",
+   "case": "a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8)",
+   "pass": true,
+   "detail": "200 entries 1"
+  },
+  {
+   "group": "C faults",
+   "case": "maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8)",
+   "pass": true,
+   "detail": "200,200,200 cached 2 file 2 oldest again 402"
   },
   {
    "group": "C faults",
@@ -493,39 +602,39 @@
   },
   {
    "group": "C faults",
-   "case": "serve(): requestTimeout 10000, headersTimeout 10000, keepAliveTimeout 5000, maxConnections 256 (Hermes #15)",
+   "case": "serve(): requestTimeout 10000, headersTimeout 5000, keepAliveTimeout 5000, maxConnections 1024 (Hermes #15, r2 #9)",
    "pass": true,
-   "detail": "10000 10000 5000 256"
+   "detail": "10000 5000 5000 1024"
   },
   {
    "group": "D process",
    "case": "port 4199 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-PExSa2/cfg-164d49fa4afe.json: port 4199 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-keLE9C/cfg-341979e12c5d1.json: port 4199 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "D process",
    "case": "port 20128 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-PExSa2/cfg-5aac6efc2b2ff.json: port 20128 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-keLE9C/cfg-e1aca445d326e.json: port 20128 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "D process",
    "case": "port already in use -> start exits 1 before any chain read; `check` says FAIL port (T1)",
    "pass": true,
-   "detail": "server not started: port 42801 on [url] is already in use | PASS config | /tmp/server-test-PExSa2/cfg-5d020ac7718e5.json: port 42801 (not 4199/20128), price 0.01 USDC, maxTimeoutSeconds 120"
+   "detail": "server not started: port 45481 on [url] is already in use | PASS config | /tmp/server-test-keLE9C/cfg-0b72ebdef2647.json: port 45481 (not 4199/20128), price 0.01 USDC, maxTimeoutSeconds 120"
   },
   {
    "group": "D process",
    "case": "no deploy record -> refuses to start (payTo only from deployments/)",
    "pass": true,
-   "detail": "server not started: /tmp/server-test-PExSa2/missing.json nggak ada: vault belum dideploy di base"
+   "detail": "server not started: /tmp/server-test-keLE9C/missing.json nggak ada: vault belum dideploy di base"
   },
   {
    "group": "D process",
    "case": "`server.mjs check`: config, port, RPC chainId, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
    "pass": true,
-   "detail": "PASS config; PASS port 42407 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
+   "detail": "PASS config; PASS port 45801 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
   },
   {
    "group": "D process",
@@ -543,7 +652,7 @@
    "group": "D process",
    "case": "maxTimeoutSeconds: \"120\", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8)",
    "pass": true,
-   "detail": "\"120\":refused 0:refused 601:refused 1.5:refused 120:120 absent:120 | app refused true | FAIL config | config /tmp/server-test-PExSa2/cfg-4cc8ff4c34881.json: maxTimeoutSeconds \"120\" must be an integer from 1 to 600"
+   "detail": "\"120\":refused 0:refused 601:refused 1.5:refused 120:120 absent:120 | app refused true | FAIL config | config /tmp/server-test-keLE9C/cfg-7d5aba7de9ff4.json: maxTimeoutSeconds \"120\" must be an integer from 1 to 600"
   },
   {
    "group": "D process",
@@ -567,7 +676,19 @@
    "group": "D process",
    "case": "missing CDP secret -> refuses, message names the variable only",
    "pass": true,
-   "detail": "NOPE nggak ada di /tmp/server-test-PExSa2/.env.cdp-test"
+   "detail": "NOPE nggak ada di /tmp/server-test-keLE9C/.env.cdp-test"
+  },
+  {
+   "group": "D process",
+   "case": "facilitator clients: 5000 ms per request for verify and /supported (CDP and url), 15000 ms for the settle client (Hermes r2 #4)",
+   "pass": true,
+   "detail": "cdp 5000 url 5000 settle 15000"
+  },
+  {
+   "group": "D process",
+   "case": "the unit keeps the answer cache in StateDirectory=stocksmaxxing (start() reads $STATE_DIRECTORY) and allows more files than maxConnections 1024 (Hermes r2 #8, #9)",
+   "pass": true,
+   "detail": "StateDirectory true LimitNOFILE 4096"
   },
   {
    "group": "D process",
@@ -597,7 +718,7 @@
    "group": "E leaks",
    "case": "no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key or the CDP secret",
    "pass": true,
-   "detail": "336 texts checked"
+   "detail": "642 texts checked"
   }
  ]
 }

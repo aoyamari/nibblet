@@ -19,13 +19,16 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
  *
  * faults.settle (test only, for the server's settle error handling): null = normal | 'fail' = answer 500, settle
  * nothing | 'error-after' = settle, then answer 500 (the answer is lost) | 'hang-after' = settle, then never answer |
- * 'delay-before' = wait faults.delayMs, then settle and answer normally.
+ * 'delay-before' = wait faults.delayMs, then settle and answer normally | 'fail-after-broadcast' = answer 500 at once,
+ * then settle faults.delayMs later (broadcast, mined after the answer) | 'revert' = answer success:false with the hash
+ * of a mined transaction that reverted, nothing settled.
+ * submit({ to, data }) lands any call from the relayer (test only: e.g. the payer spending a nonce elsewhere).
  */
 export async function startSimFacilitator({ pub, block, baseBlocks, network = 'eip155:8453' }) {
   const relayer = privateKeyToAccount(generatePrivateKey()).address;
   const history = []; // one block per settled transferWithAuthorization
   const receipts = new Map();
-  const stats = { verify: 0, settle: 0, settled: 0, failedSettle: 0 };
+  const stats = { verify: 0, settle: 0, settled: 0, failedSettle: 0, submitted: 0 };
   const faults = { settle: null, delayMs: 0 };
 
   async function simulate(calls) {
@@ -97,6 +100,17 @@ export async function startSimFacilitator({ pub, block, baseBlocks, network = 'e
     const mode = faults.settle;
     try {
       if (mode === 'fail') return res.status(500).json({ error: 'sim fault: settle failed, nothing sent' });
+      if (mode === 'fail-after-broadcast') {
+        const { paymentPayload, paymentRequirements } = req.body;
+        setTimeout(() => facilitator.settle(paymentPayload, paymentRequirements).catch(() => {}), faults.delayMs);
+        return res.status(500).json({ error: 'sim fault: broadcast, then the facilitator failed' });
+      }
+      if (mode === 'revert') {
+        const hash = keccak256(toHex(`sim revert ${receipts.size} ${Date.now()}`));
+        receipts.set(hash, { status: 'reverted', logs: [], reason: 'sim fault: reverted' });
+        stats.failedSettle += 1;
+        return res.json({ success: false, errorReason: 'transaction_reverted', transaction: hash, network, payer: req.body.paymentPayload?.payload?.authorization?.from });
+      }
       if (mode === 'delay-before') await new Promise((r) => setTimeout(r, faults.delayMs));
       const out = await facilitator.settle(req.body.paymentPayload, req.body.paymentRequirements);
       if (mode === 'error-after') return res.status(500).json({ error: 'sim fault: settled, then the answer was lost' });
@@ -107,9 +121,19 @@ export async function startSimFacilitator({ pub, block, baseBlocks, network = 'e
     }
   });
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  async function submit({ to, data }) {
+    const call = { from: relayer, to, data };
+    const [c] = (await simulate([call])).calls;
+    const hash = keccak256(concat([data, toHex(receipts.size, { size: 32 })]));
+    if (c.status !== '0x1') throw new Error(`sim facilitator: submitted call reverted: ${reason(c)}`);
+    history.push({ calls: [call] });
+    stats.submitted += 1;
+    receipts.set(hash, { status: 'success', logs: c.logs ?? [] });
+    return hash;
+  }
   return {
     url: `http://127.0.0.1:${server.address().port}`,
-    stats, history, receipts, simulate, relayer, faults,
+    stats, history, receipts, simulate, relayer, faults, submit,
     close: () => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }),
   };
 }

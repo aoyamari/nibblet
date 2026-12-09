@@ -5,6 +5,10 @@
 # credentials come from a root-only EnvironmentFile that holds nothing else (no wallet key). IPv4 is forced because
 # the CDP key's IP allowlist has the VPS IPv4 only (server.mjs does the same in code).
 #
+# StateDirectory: /var/lib/stocksmaxxing (systemd sets $STATE_DIRECTORY), where server.mjs keeps the cache of paid
+# answers (answers.json, mode 600, atomic writes) so a restart does not lose an answer someone paid for. LimitNOFILE
+# sits above server.mjs's maxConnections (1024) plus its outbound sockets.
+#
 # Network: config/server.base-sepolia.json until the mainnet vault exists (deployments/base.json); then switch the
 # config argument to config/server.base.json and restart this unit. Caddy needs no change for that.
 
@@ -24,6 +28,9 @@ Environment=NODE_OPTIONS=--dns-result-order=ipv4first
 ExecStart=/usr/bin/node /srv/stocksmaxxing/server.mjs config/server.base-sepolia.json
 Restart=always
 RestartSec=3
+StateDirectory=stocksmaxxing
+StateDirectoryMode=0700
+LimitNOFILE=4096
 
 NoNewPrivileges=yes
 ProtectSystem=strict

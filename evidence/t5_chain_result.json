@@ -1,5 +1,5 @@
 {
- "at": "2026-12-08T17:51:35.953Z",
+ "at": "2026-12-09T02:27:52.190Z",
  "rpc": "default public Base RPC (URL not recorded)",
  "passed": 87,
  "failed": 0,
@@ -11,16 +11,16 @@
    "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "67809489",
-   "amountOut": "381688",
-   "feedAnswer": "13087986760",
-   "feedExpected": "382029",
-   "deviationBps": -8
+   "block": "67964391",
+   "amountOut": "384336",
+   "feedAnswer": "13009494559",
+   "feedExpected": "384334",
+   "deviationBps": 0
   },
   "times": {
-   "open": "1796832000",
+   "open": "1796918400",
    "saturday": "1797091200",
-   "newYork": "2026-12-09 Wed 11:00"
+   "newYork": "2026-12-10 Thu 11:00"
   },
   "calibratedAnswer": "13387741113",
   "buyGas": {
@@ -274,13 +274,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 67809489, head 67809492..67809492"
+   "detail": "pinned 67964391, head 67964394..67964394"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 381688 vs feed 382029 (-8 bps)"
+   "detail": "out 384336 vs feed 384334 (0 bps)"
   },
   {
    "group": "C live smoke",
@@ -352,7 +352,7 @@
    "group": "D vault in simulation",
    "case": "time is the block timestamp of the pinned block + prelude (Hermes #12)",
    "pass": true,
-   "detail": "block 67700000, time 1796832000"
+   "detail": "block 67700000, time 1796918400"
   },
   {
    "group": "D vault in simulation",
@@ -364,7 +364,7 @@
    "group": "D vault in simulation",
    "case": "a `now` argument is ignored: still GO at the block time (Hermes #12)",
    "pass": true,
-   "detail": "got [\"GO\",\"1796832000\"]"
+   "detail": "got [\"GO\",\"1796918400\"]"
   },
   {
    "group": "D vault in simulation",
