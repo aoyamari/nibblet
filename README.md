@@ -4,7 +4,7 @@
 through right now, as an x402 paid call ($0.01 in USDC). The money goes to the vault contract (`payTo`), whose own
 `buy()` enforces the same checks on chain. `server.mjs` serves it; `lib/chain.mjs` computes the verdict.
 
-Live (Base Sepolia until the mainnet vault exists): `https://preflight.147-135-78-16.sslip.io`
+Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.147-135-78-16.sslip.io`
 
 ## Endpoints
 
@@ -150,6 +150,48 @@ mainnet deploy. The previous one is retired, and `deploy.mjs` refuses it in any 
   - It then deletes `AGENT_PRIVATE_KEY` from its environment, and does so even without an `agent` block.
   - Only the address is printed.
   - The server holds the key but signs nothing with it yet.
+
+## Mainnet money: revenue, seed, evidence
+
+The vault is `0x66e05A882AB4C08E404c59E56399b74EE9A5626B` on Base mainnet:
+- deploy tx `0xcea3780d3a28104f42cf9c4e1ed31e37240f0ce2b5b2fe184ad61026c9bb06b3`, block 68131665;
+- Sourcify exact match;
+- evidence in `evidence/mainnet_deploy.json`.
+
+Two kinds of money go into the vault, and they are kept apart.
+
+| Money in | Amount | Revenue? | Evidence |
+|---|---|---|---|
+| x402 payments | $0.01: one paid `/preflight` call, made by the vault owner to test the payment path (the gate) | **test, not traction**: a self-payment | `evidence/mainnet_gate.json`, settle tx `0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e` |
+| Builder seed | 2.10 USDC, one plain USDC transfer, separate from x402 (decided 9 Dec 2026) | **builder seed, not revenue** | `evidence/seed.json`, written by `node lab/seed_check.mjs` once the transfer has landed |
+
+**Why a seed exists.** The vault cannot make a first purchase from $0.01.
+- `MIN_BUY = 500_000` ($0.50) is a constant in the contract (`contracts/Vault.sol:138`). No one can lower it, the owner
+  included.
+- The per-token cap is 40% of the cumulative invest budget (`contracts/Vault.sol:137`, `:336`). A first $0.50 buy
+  therefore needs an invest budget of at least $1.25.
+- $0.01 allocates to $0.003 reserve, $0.001 opex and $0.006 invest. Reaching $1.25 that way would take about 207 more
+  paid calls.
+- The seed plus the $0.01 is 2.11 USDC of inflow. It allocates to:
+  - reserve $0.633;
+  - opex $0.20, the daily cap;
+  - invest $1.277, enough for $0.50 buys of two tokens.
+
+**What stays locked.** About $1.91 of the 2.11 stays in the vault for good: the 30% reserve, the shares bought and any
+unspent budget. The vault has no withdraw path. Only the opex ($0.20) leaves, to the opexWallet.
+
+**How the agent sees the seed.** A plain transfer has no `AuthorizationUsed` before its `Transfer`, so `agent.mjs`
+allocates it as unattributed inflow. It accepts that from any sender (`agent.mjs:306-318`). The `Allocated` event lists
+only the x402 payments as refs, so on chain the seed shows as inflow without a payment.
+
+A seed sent through an EIP-3009 wallet would be read as a payment and claimed as one. It has to be a plain `transfer`.
+
+`lab/seed_check.mjs` is read-only:
+- it lists every USDC transfer to the vault since its deploy block, other than the gate tx, with sender, amount, tx and
+  class (plain or payment);
+- base.org reads each one from its own receipt;
+- both providers' vault balance must equal all USDC in minus all USDC out;
+- `--from <address>` counts only that sender as seed.
 
 ## Agent
 
