@@ -1,0 +1,54 @@
+# node deploy.mjs check config/vault.base.json, 2026-12-09T08:19:02Z (read-only + eth_simulateV1, nothing sent). opexWallet replaced 9 Dec 2026; RPC URL replaced by [rpc].
+check base (chain 8453) via [rpc]
+
+PASS bytecode = bytecode yang lulus suite T3 | suite 182 pass / 0 fail (2026-12-09T06:47:48.129Z), hash sama
+PASS RPC chainId == config | 8453
+PASS agent di config | 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd
+PASS opexWallet di config | 0x9599063056DF994490b919afC26b396879c8C38d
+PASS deployer di config, key cocok | 0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE (P4_PRIVATE_KEY di .env.p4)
+PASS agent == alamat key AGENT_PRIVATE_KEY di /etc/stocksmaxxing/server.env | 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd (key nggak ditampilin)
+PASS opexWallet bukan agent, deployer, atau owner (key-nya nggak dipegang VPS) | 0x9599063056DF994490b919afC26b396879c8C38d
+PASS opexWallet belum pernah kirim tx (nonce 0, nggak ada pending) | nonce 0, pending 0
+PASS opexWallet EOA polos (nggak ada kode atau delegasi EIP-7702) | kode kosong
+PASS opexWallet saldo 0 (wallet bersih) | ETH 0, USDC 0
+INFO alamat vault yang diprediksi | 0x66e05A882AB4C08E404c59E56399b74EE9A5626B (nonce deployer 2, blok 68069666)
+PASS factory == Aerodrome CL factory yang di-pin | 0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef
+PASS NVDAc pool == factory.getPool(USDC, token, 10) | 0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9, token B20
+PASS NVDAc router.factory() == factory | 0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef
+PASS NVDAc feed | answer 12924518471 (8 dec, per token mentah), umur 46.4 menit
+PASS NVDAc policy B20 nerima vault, pool, router | 3 scope
+PASS AAPLc pool == factory.getPool(USDC, token, 10) | 0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0, token B20
+PASS AAPLc router.factory() == factory | 0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef
+WARN AAPLc feed | answer 35289149481 (8 dec, per token mentah), umur 542.6 menit: basi sekarang, beli bakal StalePrice
+PASS AAPLc policy B20 nerima vault, pool, router | 3 scope
+PASS GOOGLc pool == factory.getPool(USDC, token, 10) | 0xB1987CAD1682841b4b641d50E520777eC5Ab5542, token B20
+PASS GOOGLc router.factory() == factory | 0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef
+WARN GOOGLc feed | answer 28238752617 (8 dec, per token mentah), umur 336.1 menit: basi sekarang, beli bakal StalePrice
+PASS GOOGLc policy B20 nerima vault, pool, router | 3 scope
+PASS TSLAc pool == factory.getPool(USDC, token, 10) | 0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB, token B20
+PASS TSLAc router.factory() == factory | 0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef
+PASS TSLAc feed | answer 35819403580 (8 dec, per token mentah), umur 174.9 menit
+PASS TSLAc policy B20 nerima vault, pool, router | 3 scope
+PASS harness: slot saldo USDC = 9
+PASS simulasi deploy | gas 2097145
+PASS simulasi: usdc == config | 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913
+PASS simulasi: clFactory == config factory | 0xf8f2eB4940CFE7d13603DDDD87f123820Fc061Ef
+PASS simulasi: owner == deployer | 0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE
+PASS simulasi: agent == config | 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd
+PASS simulasi: opexWallet == config | 0x9599063056DF994490b919afC26b396879c8C38d
+PASS simulasi: deployBlock == blok deploy | 68069668 vs 68069668
+PASS simulasi: tokens() == urutan config | 0xb20000000000000000000078ee7ce2fE4908108C,0xb200000000000000000000C2e324d24d7eEcd1fb,0xb2000000000000000000002D0BA3164cc74f58B7,0xb2000000000000000000001e800a7f5189430cD0
+PASS simulasi: konstanta (30/10/60, cap 40%, min $0,50, feed 4 jam, deviasi 2%)
+PASS simulasi: routes(NVDAc) == config | feed 0x04689a41629776563E6822F76f2e57D148d28513, router 0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F, pool 0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9, ts 10, dec 8/8
+PASS simulasi: routes(AAPLc) == config | feed 0x787f13dEa48Db0897CbCDD985de77809D837F988, router 0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F, pool 0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0, ts 10, dec 8/8
+PASS simulasi: routes(GOOGLc) == config | feed 0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2, router 0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F, pool 0xB1987CAD1682841b4b641d50E520777eC5Ab5542, ts 10, dec 8/8
+PASS simulasi: routes(TSLAc) == config | feed 0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4, router 0x698Cb2b6dd822994581fEa6eA4Fc755d1363A92F, pool 0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB, ts 10, dec 8/8
+PASS simulasi allocate $5 (agent, 1 ref) | gas 265192
+PASS NVDAc simulasi buy $0.5 lewat pool | received 387687 raw vs feed 386861 (0.214%), gas 322201
+WARN AAPLc simulasi buy $0.5 lewat pool | revert StalePrice: rute belum kebukti, ulang pas feed segar
+WARN GOOGLc simulasi buy $0.5 lewat pool | revert StalePrice: rute belum kebukti, ulang pas feed segar
+PASS TSLAc simulasi buy $0.5 lewat pool | received 139362 raw vs feed 139589 (-0.163%), gas 304845
+PASS gas agent buat 10x (allocate + buy NVDAc, buy termahal) | allocate 265192 gas, buy 322201 gas, base fee 0.005 gwei + tip 0.001, L1 0.00000000238759561 ETH per pasang | 10x sekarang 0.0000352674559561 ETH, isi ±0.0001763372797805 ETH (x5) | agent punya 0.001
+PASS saldo ETH deployer cukup buat deploy | punya 0.000498393275063674, butuh ±0.000032715456
+
+SIAP DEPLOY: 0 FAIL, 4 WARN | nothing was sent

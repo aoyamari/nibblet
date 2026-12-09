@@ -1,10 +1,10 @@
-// Mutation check for all four suites. Each mutant is one source file with one deliberate bug, run through its
+// Mutation check for all five suites. Each mutant is one source file with one deliberate bug, run through its
 // unchanged suite in a throwaway copy of the project. SIMULATION / READ ONLY, like the suites themselves.
 //
-//   node test/mutants.mjs [vault|chain|server|agent ...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
+//   node test/mutants.mjs [vault|chain|server|agent|deploy ...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
 //     writes evidence/t3_mutation_result.txt; exit 0 only if every mutant run is caught
 //
-// Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER], [AGENT]) and no
+// Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER], [AGENT], [DEPLOY]) and no
 // [HARNESS] failure. A mutant that does not compile, or a harness failure, counts as INVALID (not caught), so a
 // broken patch can never pass for a kill. Every patch text must occur exactly once in the current source.
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -19,6 +19,7 @@ const TARGETS = {
   chain: { file: 'lib/chain.mjs', suite: 'test/chain.sim.mjs', tag: 'CHAIN' },
   server: { file: 'server.mjs', suite: 'test/server.sim.mjs', tag: 'SERVER' },
   agent: { file: 'agent.mjs', suite: 'test/agent.sim.mjs', tag: 'AGENT' },
+  deploy: { file: 'deploy.mjs', suite: 'test/deploy.sim.mjs', tag: 'DEPLOY' },
 };
 
 const STALE = `        (, int256 answer,, uint256 updatedAt,) = IFeed(r.feed).latestRoundData();
@@ -148,6 +149,17 @@ const MUTANTS = [
   ['agent', 'key-vault-unchecked', 'a key that is not vault.agent() runs the cycle', [['      agentMatchesVault(account, params.agent);\n', '']]],
   ['agent', 'block-stale-ignored', 'a lagging pinned block is used', [["    if (lag > chain.MAX_BLOCK_LAG) return stop('BLOCK_STALE', { lagSec: lag });\n", '']]],
   ['agent', 'no-redact', 'cycle errors go to the evidence unredacted (RPC URL included)', [['{ detail: chain.redact(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 300) }', '{ detail: String(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 300) }']]],
+  // deploy.mjs: the mainnet opexWallet rules (9 Dec 2026, receive-only wallet replaced).
+  ['deploy', 'retired-allowed', 'a retired role address (the old opexWallet) is accepted in a config', [["  for (const r of ['agent', 'opexWallet']) if (retired(cfg[r])) bad.push", "  for (const r of []) if (retired(cfg[r])) bad.push"]]],
+  ['deploy', 'opex-checksum', 'an opexWallet without EIP-55 checksum is accepted', [["for (const r of ['agent', 'opexWallet']) if (cfg[r] !== null && (typeof cfg[r] !== 'string' || !isAddress(cfg[r], { strict: false }) || getAddress(cfg[r]) !== cfg[r]))", "for (const r of ['agent']) if (cfg[r] !== null && (typeof cfg[r] !== 'string' || !isAddress(cfg[r], { strict: false }) || getAddress(cfg[r]) !== cfg[r]))"]]],
+  ['deploy', 'clash-no-agent', 'opexWallet = agent is not a clash', [["  return [['agent', cfg.agent], ['deployer', deployer], ['owner', deployer]]", "  return [['deployer', deployer], ['owner', deployer]]"]]],
+  ['deploy', 'clash-no-deployer', 'opexWallet = deployer/owner is not a clash', [["  return [['agent', cfg.agent], ['deployer', deployer], ['owner', deployer]]", "  return [['agent', cfg.agent]]"]]],
+  ['deploy', 'nonce-ignored', 'an opexWallet that sent a tx (nonce > 0) passes', [["[nonce === 0 && pending === 0 ? 'PASS' : 'FAIL'", "[pending === 0 ? 'PASS' : 'FAIL'"]]],
+  ['deploy', 'pending-ignored', 'an opexWallet with a pending tx passes', [["[nonce === 0 && pending === 0 ? 'PASS' : 'FAIL'", "[nonce === 0 ? 'PASS' : 'FAIL'"]]],
+  ['deploy', 'code-ignored', 'an opexWallet with code (contract or EIP-7702 delegation) passes', [["[hasCode ? 'FAIL' : 'PASS'", "['PASS'"]]],
+  ['deploy', 'balance-ignored', 'an opexWallet holding ETH or USDC is reported clean', [["[eth === 0n && usdc === 0n ? 'PASS' : 'WARN'", "['PASS'"]]],
+  ['deploy', 'clean-rows-skipped', 'check never reads the opexWallet chain state', [['    for (const r of opexCleanRows(await opexState(pub, cfg, bn))) row(...r);\n', '']]],
+  ['deploy', 'roles-skipped', 'check skips every mainnet opexWallet row', [['  if (cfg.chainId === 8453 && cfg.opexWallet) {', '  if (false) {']]],
 ];
 
 const args = process.argv.slice(2);
@@ -176,7 +188,7 @@ if (args.includes('--dry')) {
 function runOne({ target, name, what, code }) {
   const T = TARGETS[target];
   const dir = mkdtempSync(join(tmpdir(), `mutant-${target}-${name}-`));
-  for (const p of ['contracts', 'lib', 'test', 'config', 'deploy', 'package.json', 'server.mjs', 'agent.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
+  for (const p of ['contracts', 'lib', 'test', 'config', 'deploy', 'package.json', 'server.mjs', 'agent.mjs', 'deploy.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
   cpSync(`${ROOT}evidence`, join(dir, 'evidence'), { recursive: true, filter: (s) => !s.includes('base-std') });
   symlinkSync(`${ROOT}node_modules`, join(dir, 'node_modules'));
   writeFileSync(join(dir, T.file), code);

@@ -120,6 +120,7 @@ npm run test:sim          # vault (simulation, Base mainnet state)
 npm run test:chain        # lib/chain.mjs
 npm run test:server       # server.mjs end to end against a simulated facilitator
 npm run test:agent        # agent.mjs: dry-run and send cycles inside eth_simulateV1, read-only Base Sepolia
+npm run test:deploy       # deploy.mjs mainnet role rules: opexWallet distinct, never sent a tx, no code (read only)
 npm run test:mutants      # every suite must catch every deliberate bug
 npm run agent:dry-run     # one agent cycle on Base mainnet, planned and simulated only
 ```
@@ -133,13 +134,16 @@ are never printed. Logs are one JSON line per request with parsed values only, a
 |---|---|---|
 | owner (deployer) | `0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE` | P4 wallet |
 | agent (may call `allocate` and `buy`) | `0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd` | generated on the VPS, only in `/etc/stocksmaxxing/server.env` (root, 600) |
-| opexWallet (receives opex) | `0x1E965fBd9bC21d93ef24D0C25a1069f45E506FEc` | none on the VPS, receive-only |
+| opexWallet (receives opex) | `0x9599063056DF994490b919afC26b396879c8C38d` | none on the VPS, receive-only |
 
-Both the agent and the opexWallet are immutable in the vault.
+Both the agent and the opexWallet are immutable in the vault. The opexWallet was replaced on 9 Dec 2026, before the
+mainnet deploy. The previous one is retired, and `deploy.mjs` refuses it in any config (`RETIRED_ROLE_ADDRESSES`).
 
 - **Deploy check.** `node deploy.mjs check config/vault.base.json` proves:
   - the agent key derives the configured agent;
-  - opexWallet is neither the agent nor the deployer;
+  - opexWallet is neither the agent, the deployer nor the owner;
+  - opexWallet has never sent a transaction (nonce 0, nothing pending) and has no code (no contract, no EIP-7702
+    delegation); a balance is a WARN, since the vault pays opex there after deploy;
   - the agent's gas for 10 × (allocate + buy).
 - **Server.** With an `agent` block in its config, the server loads the key at start. The key must derive that address
   and equal `vault.agent()`, otherwise the server does not start.

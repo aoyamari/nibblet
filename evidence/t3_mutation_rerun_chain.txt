@@ -1,0 +1,72 @@
+Mutation check, 2026-12-09T09:39:19.406Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+
+== chain/default-go: CAUGHT (exit 1, 82/87 pass) | a failed read answers GO
+FAIL [CHAIN] C live smoke | non-vault address (getters revert) -> NO_GO unavailable DATA_UNAVAILABLE | got ["GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC down -> NO_GO unavailable, never GO | got ["GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["GO",true,["WRONG_CHAIN"]], want ["NO_GO",true,["WRONG_CHAIN"]]
+FAIL [CHAIN] D vault in simulation | vault limits out of range -> NO_GO unavailable VAULT_PARAMS_INVALID (Hermes #6) | got ["DEVIATION_BPS 1001:GO/true/VAULT_PARAMS_INVALID","MIN_BUY 0:GO/true/VAULT_PARAMS_INVALID","CAP_BPS 10001:GO/true/VAULT_PARAMS_INVALID","MAX_FEED_AGE 60s:GO/true/VAULT_PARAMS_I
+FAIL [CHAIN] D vault in simulation | fault injection: the GO run makes 13 requests; failing any one of them -> NO_GO + unavailable | 1:GO/unavailable 2:GO/unavailable 3:GO/unavailable 4:GO/unavailable 5:GO/unavailable 6:GO/unavailable 7:GO/unavailable 8:GO/unavailable 9:GO/unavailable 10:GO/unavaila
+
+== chain/dev-const: CAUGHT (exit 1, 86/87 pass) | deviation limit hard-coded 200 instead of the vault getter
+FAIL [CHAIN] D vault in simulation | vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION + vault Deviation (GO on the real vault) | got [["NO_GO","GO","NO_GO",[],["Deviation"]],"100"], want [["NO_GO","NO_GO","NO_GO",["DEVIATION"],["Deviation"]],"100"]
+
+== chain/age-const: CAUGHT (exit 1, 86/87 pass) | feed age hard-coded 4h instead of the vault getter
+FAIL [CHAIN] D vault in simulation | vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + StalePrice | got [["NO_GO","GO","NO_GO",[],["StalePrice"]],"3600"], want [["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]],"3600"]
+
+== chain/no-chain: CAUGHT (exit 1, 86/87 pass) | no chainId check
+FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["NO_GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["WRONG_CHAIN"]]
+
+== chain/exec-ignored: CAUGHT (exit 1, 83/87 pass) | verdict = market verdict only (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO | got ["GO","GO","NO_GO",[],["ExceedsBudget"]], want ["NO_GO","GO","NO_GO",[],["ExceedsBudget"]]
+FAIL [CHAIN] D vault in simulation | $0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50) | got ["GO",["BelowMinimum"]], want ["NO_GO",["BelowMinimum"]]
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10) | got [["GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true], want [["NO_GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+FAIL [CHAIN] D vault in simulation | gas limit 300k (buy needs ~390k with buffer) -> executable GAS_TOO_HIGH (Hermes #11) | got ["GO","GO","NO_GO",[],["GAS_TOO_HIGH"]], want ["NO_GO","GO","NO_GO",[],["GAS_TOO_HIGH"]]
+
+== chain/no-delta: CAUGHT (exit 1, 85/87 pass) | a successful buy() is trusted without the USDC delta (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1) | got [false,["BUY_TOKEN_DELTA","BUY_NO_EVENT"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA","BUY_NO_EVENT"]]
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing (and logs a matching Purchased) -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA (Hermes #1) | got [false,["BUY_TOKEN_DELTA"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA"]]
+
+== chain/no-event: CAUGHT (exit 1, 86/87 pass) | a successful buy() is trusted without Purchased (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1) | got [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA","BUY_NO_EVENT"]]
+
+== chain/zero-dev: CAUGHT (exit 1, 86/87 pass) | deviationVerdict accepts zero amounts (undoes Hermes #3)
+FAIL [CHAIN] A pure | deviation needs expected > 0 and received > 0: (0,0) (1,0) (0,500000) all fail (Hermes #3) | got [true,false,false], want [false,false,false]
+
+== chain/no-expected-zero: CAUGHT (exit 1, 86/87 pass) | a zero expected amount is reported as plain DEVIATION (undoes Hermes #3)
+FAIL [CHAIN] D vault in simulation | feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3) | got ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["ZeroAmount"]], want ["NO_GO","NO_GO","NO_GO",["EXPECTED_ZERO"],["ZeroAmount"]]
+
+== chain/cal-jul5: CAUGHT (exit 1, 85/87 pass) | 2027-07-05 (Independence Day observed) missing (undoes Hermes #4)
+FAIL [CHAIN] A pure | NYSE table in lib/chain.mjs == the published 2026 + 2027 calendar, exactly | got {"2026":{"holidays":["2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25"],"early":["2026-11-27","2026-12-24"]},"2027":{
+FAIL [CHAIN] A pure | every 2026/2027 holiday (20) closed all day as HOLIDAY, incl. 2027-01-01, 07-05, 11-25, 12-24 | got ["2026-01-01:HOLIDAY","2026-01-19:HOLIDAY","2026-02-16:HOLIDAY","2026-04-03:HOLIDAY","2026-05-25:HOLIDAY","2026-06-19:HOLIDAY","2026-07-03:HOLIDAY","2026-09-07:HOLIDAY","2026-11-
+
+== chain/cal-fail-open: CAUGHT (exit 1, 86/87 pass) | a year outside the calendar trades as normal (undoes Hermes #4)
+FAIL [CHAIN] A pure | years outside the calendar are closed (fail-closed): Wed 31 Dec 2025, Mon 3 Jan 2028 | got ["OPEN","OPEN"], want ["CALENDAR_UNKNOWN","CALENDAR_UNKNOWN"]
+
+== chain/no-early: CAUGHT (exit 1, 86/87 pass) | early closes ignored (undoes Hermes #4)
+FAIL [CHAIN] A pure | every early close (2026-11-27, 2026-12-24, 2027-11-26): 12:59 ET open, 13:00 ET EARLY_CLOSE | got ["OPEN/OPEN","OPEN/OPEN","OPEN/OPEN"], want ["OPEN/EARLY_CLOSE","OPEN/EARLY_CLOSE","OPEN/EARLY_CLOSE"]
+
+== chain/no-dst: CAUGHT (exit 1, 86/87 pass) | New York fixed at UTC-5, no DST (undoes Hermes #4)
+FAIL [CHAIN] A pure | market DST 2026: Fri 6 Mar EST opens 14:30Z; Mon 9 Mar EDT opens 13:30Z and closes 20:00Z; Mon 2 Nov EST again 14:30Z | got [false,true,false,false,true,true,false,true], want [false,true,false,true,true,false,false,true]
+
+== chain/no-lag: CAUGHT (exit 1, 86/87 pass) | a stale block is used (undoes Hermes #5)
+FAIL [CHAIN] D vault in simulation | block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used | got [false,["MARKET_CLOSED"],false,false], want [true,["BLOCK_STALE"],false,false]
+
+== chain/no-caller: CAUGHT (exit 1, 86/87 pass) | any caller is simulated (undoes Hermes #10)
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10) | got [["NO_GO","GO","NO_GO",[],["NotOwner"]],null], want [["NO_GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+
+== chain/no-redact: CAUGHT (exit 1, 84/87 pass) | redact returns the text unchanged, URL and key included (undoes Hermes #15)
+FAIL [CHAIN] A pure | redact: whole URLs incl. host, scheme-less host/path and IP:port, registered RPC hosts anywhere; file names kept (Hermes #15, server #6) | got ["HTTP request failed.\nURL: [url] viem@2.21.0","[url]","no url
+FAIL [CHAIN] C live smoke | RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not | raw has key: true, result has key: true, internal "RPC: HTTP request failed.
+FAIL [CHAIN] E leaks | neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6) | 86 lines checked
+
+== chain/redact-host-kept: CAUGHT (exit 1, 85/87 pass) | URLs cut to scheme://host:port again, host kept (undoes Hermes server #6)
+FAIL [CHAIN] A pure | redact: whole URLs incl. host, scheme-less host/path and IP:port, registered RPC hosts anywhere; file names kept (Hermes #15, server #6) | got ["HTTP request failed.\nURL: http://[url]\nVersion: viem@2.21.0","[url]","no url here","fetch [url] failed","at [u
+FAIL [CHAIN] C live smoke | RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not | raw has key: true, result has key: false, internal "RPC: HTTP request failed.
+
+Result: all 17 mutants caught.

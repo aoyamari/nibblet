@@ -11,7 +11,7 @@
     "keyVar": "P4_PRIVATE_KEY"
   },
   "agent": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd",
-  "opexWallet": "0x1E965fBd9bC21d93ef24D0C25a1069f45E506FEc",
+  "opexWallet": "0x9599063056DF994490b919afC26b396879c8C38d",
   "agentKey": {
     "envFile": "/etc/stocksmaxxing/server.env",
     "keyVar": "AGENT_PRIVATE_KEY"

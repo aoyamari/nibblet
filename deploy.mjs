@@ -7,9 +7,11 @@
 //
 // config.deployer = { address, envFile, keyVar }: the key is read inside this process, must derive deployer.address,
 // and is never printed. Bytecode comes from lib/build.mjs and must be the bytecode the last green T3 suite tested.
-// config.agent and config.opexWallet are immutable in the vault, so they must be EIP-55 checksummed. With
-// config.agentKey = { envFile, keyVar } (T10: the server's key, /etc/stocksmaxxing/server.env), check proves that key
-// derives config.agent, and on mainnet that opexWallet is neither the agent nor the deployer (no key for it here).
+// config.agent and config.opexWallet are immutable in the vault, so they must be EIP-55 checksummed, and an address in
+// RETIRED_ROLE_ADDRESSES is refused. With config.agentKey = { envFile, keyVar } (T10: the server's key,
+// /etc/stocksmaxxing/server.env), check proves that key derives config.agent. On mainnet the opexWallet (receive-only,
+// no key here) must not be the agent, the deployer or the owner, must never have sent a transaction (nonce 0, nothing
+// pending) and must have no code (no contract, no EIP-7702 delegation); a balance is a WARN (the vault pays opex there).
 // check also prices the agent's gas for AGENT_TXS buys, each after an allocate (L2 execution + L1 data fee).
 //
 // Exit codes: 0 ready / done | 1 a check failed | 2 usage or refusal (nothing was sent)
@@ -57,11 +59,55 @@ const fresh = () => privateKeyToAccount(generatePrivateKey()).address;
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && isAddress(a) && isAddress(b) && getAddress(a) === getAddress(b);
 const json = (v) => JSON.stringify(v, (k, x) => (typeof x === 'bigint' ? x.toString() : x), 2);
 
+// ------------------------------------------------------------------ roles: opexWallet (receive-only, no key here)
+
+// Addresses that held a role and must never be configured again (9 Dec 2026: the builder replaced the opexWallet).
+export const RETIRED_ROLE_ADDRESSES = Object.freeze({ '0x1E965fBd9bC21d93ef24D0C25a1069f45E506FEc': 'opexWallet sampai 9 Des 2026, diganti' });
+const retired = (a) => Object.keys(RETIRED_ROLE_ADDRESSES).find((r) => same(r, a));
+
+/** The roles opexWallet must not share on mainnet: agent, deployer and owner (the vault's owner is its deployer). */
+export function opexClashes(cfg, deployer) {
+  return [['agent', cfg.agent], ['deployer', deployer], ['owner', deployer]].filter(([, a]) => same(a, cfg.opexWallet)).map(([n]) => n);
+}
+
+/**
+ * [status, what, detail] rows for the opexWallet's chain state: it never sent a transaction (nonce 0, nothing pending),
+ * it has no code (no contract, no EIP-7702 delegation: either would mean a key signs for it), and its balance (WARN,
+ * not FAIL: once the vault exists it pays opex there).
+ */
+export function opexCleanRows({ nonce, pending, eth, usdc, code }) {
+  const hasCode = typeof code === 'string' && code !== '' && code !== '0x';
+  return [
+    [nonce === 0 && pending === 0 ? 'PASS' : 'FAIL', 'opexWallet belum pernah kirim tx (nonce 0, nggak ada pending)', `nonce ${nonce}, pending ${pending}`],
+    [hasCode ? 'FAIL' : 'PASS', 'opexWallet EOA polos (nggak ada kode atau delegasi EIP-7702)', hasCode ? `kode ${code.slice(0, 10)}...` : 'kode kosong'],
+    [eth === 0n && usdc === 0n ? 'PASS' : 'WARN', 'opexWallet saldo 0 (wallet bersih)', `ETH ${formatEther(eth)}, USDC ${formatUnits(usdc, 6)}${eth === 0n && usdc === 0n ? '' : ' (wajar kalau vault udah bayar opex ke sini)'}`],
+  ];
+}
+
+/** opexWallet's state: nonce, balances and code at block bn; the pending nonce is the node's current view. */
+export async function opexState(pub, cfg, bn) {
+  const [nonce, pending, eth, usdc, code] = await Promise.all([
+    pub.getTransactionCount({ address: cfg.opexWallet, blockNumber: bn }),
+    pub.getTransactionCount({ address: cfg.opexWallet, blockTag: 'pending' }),
+    pub.getBalance({ address: cfg.opexWallet, blockNumber: bn }),
+    pub.readContract({ address: cfg.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [cfg.opexWallet], blockNumber: bn }),
+    pub.getCode({ address: cfg.opexWallet, blockNumber: bn }),
+  ]);
+  return { nonce, pending, eth, usdc, code: code ?? '0x' };
+}
+
 // ------------------------------------------------------------------ config
 
 function loadConfig(path) {
   if (!path || !existsSync(path)) refuse(`config nggak ketemu: ${path}`);
   const cfg = JSON.parse(readFileSync(path, 'utf8'));
+  const bad = configProblems(cfg);
+  if (bad.length) refuse(`config ${path} nggak valid: ${bad.join(', ')}`);
+  return cfg;
+}
+
+/** What is wrong with a vault config (empty: valid). */
+export function configProblems(cfg) {
   const bad = [];
   const addr = (v, label) => { if (typeof v !== 'string' || !isAddress(v)) bad.push(label); };
   if (!Number.isInteger(cfg.chainId)) bad.push('chainId');
@@ -80,13 +126,13 @@ function loadConfig(path) {
   }
   // Immutable roles: a typo here is forever, so only an EIP-55 checksummed address is accepted.
   for (const r of ['agent', 'opexWallet']) if (cfg[r] !== null && (typeof cfg[r] !== 'string' || !isAddress(cfg[r], { strict: false }) || getAddress(cfg[r]) !== cfg[r])) bad.push(`${r} (EIP-55 checksum)`);
+  for (const r of ['agent', 'opexWallet']) if (retired(cfg[r])) bad.push(`${r} ${cfg[r]} udah pensiun (${RETIRED_ROLE_ADDRESSES[retired(cfg[r])]})`);
   if (cfg.agentKey !== undefined && (cfg.agent === null || typeof cfg.agentKey?.envFile !== 'string' || typeof cfg.agentKey?.keyVar !== 'string')) bad.push('agentKey {envFile, keyVar} (with agent)');
   if (cfg.deployer !== null) {
     addr(cfg.deployer?.address, 'deployer.address');
     if (typeof cfg.deployer?.envFile !== 'string' || typeof cfg.deployer?.keyVar !== 'string') bad.push('deployer.envFile/keyVar');
   }
-  if (bad.length) refuse(`config ${path} nggak valid: ${bad.join(', ')}`);
-  return cfg;
+  return bad;
 }
 
 const chainOf = (cfg) => defineChain({
@@ -192,8 +238,9 @@ async function check(cfg) {
     row(keyAddr && same(keyAddr, cfg.agent) ? 'PASS' : 'FAIL', `agent == alamat key ${cfg.agentKey.keyVar} di ${cfg.agentKey.envFile}`, keyAddr ? `${keyAddr} (key nggak ditampilin)` : err);
   }
   if (cfg.chainId === 8453 && cfg.opexWallet) {
-    const clash = [['agent', cfg.agent], ['deployer', from]].filter(([, a]) => same(a, cfg.opexWallet)).map(([n]) => n);
-    row(clash.length ? 'FAIL' : 'PASS', 'opexWallet bukan agent atau deployer (key-nya nggak dipegang VPS)', clash.length ? `sama dengan ${clash.join(', ')}` : cfg.opexWallet);
+    const clash = opexClashes(cfg, from);
+    row(clash.length ? 'FAIL' : 'PASS', 'opexWallet bukan agent, deployer, atau owner (key-nya nggak dipegang VPS)', clash.length ? `sama dengan ${clash.join(', ')}` : cfg.opexWallet);
+    for (const r of opexCleanRows(await opexState(pub, cfg, bn))) row(...r);
   }
   const nonce = await pub.getTransactionCount({ address: from, blockNumber: bn });
   const vault = getContractAddress({ from, nonce: BigInt(nonce) });
@@ -443,12 +490,15 @@ async function verify(cfg) {
 
 // ------------------------------------------------------------------ main
 
-const [cmd, cfgPath, ...rest] = process.argv.slice(2);
-const flags = new Set(rest);
-if (!['check', 'deploy', 'verify'].includes(cmd)) refuse('pakai: node deploy.mjs check|deploy|verify <config.json> [--send] [--mainnet]');
-const cfg = loadConfig(cfgPath);
-console.log(`${cmd} ${cfg.network} (chain ${cfg.chainId}) via ${cfg.rpc}\n`);
-if (cmd === 'check') await check(cfg);
-else if (cmd === 'deploy') await deploy(cfg, flags);
-else await verify(cfg);
-process.exit(failed() ? 1 : 0);
+// Only when run as a script: test/deploy.sim.mjs imports the role rules above.
+if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {
+  const [cmd, cfgPath, ...rest] = process.argv.slice(2);
+  const flags = new Set(rest);
+  if (!['check', 'deploy', 'verify'].includes(cmd)) refuse('pakai: node deploy.mjs check|deploy|verify <config.json> [--send] [--mainnet]');
+  const cfg = loadConfig(cfgPath);
+  console.log(`${cmd} ${cfg.network} (chain ${cfg.chainId}) via ${cfg.rpc}\n`);
+  if (cmd === 'check') await check(cfg);
+  else if (cmd === 'deploy') await deploy(cfg, flags);
+  else await verify(cfg);
+  process.exit(failed() ? 1 : 0);
+}

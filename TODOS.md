@@ -32,7 +32,7 @@
 
 **Why:** Agent yang manggil `allocate` dan `buy`. Saldonya sekarang 0, jadi pembelian vault pertama bakal gagal di mempool.
 
-**Context:** Builder yang ngisi. Jangan pakai wallet opex (`0x1E96…6FEc`, receive-only). Gas per tx dari simulasi `eth_simulateV1` di vault baru: allocate 1 ref 265.192 gas, buy NVDAc 366.884 gas, base fee 0,005 gwei. L1 data fee ±0,0000000014 ETH per pasang, jadi bisa diabaikan.
+**Context:** Builder yang ngisi. Jangan pakai wallet opex (`0x9599…C38d`, receive-only). Gas per tx dari simulasi `eth_simulateV1` di vault baru: allocate 1 ref 265.192 gas, buy NVDAc 366.884 gas, base fee 0,005 gwei. L1 data fee ±0,0000000014 ETH per pasang, jadi bisa diabaikan.
 
 **Effort:** S
 **Priority:** P1

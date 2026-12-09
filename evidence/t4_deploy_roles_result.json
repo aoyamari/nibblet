@@ -1,0 +1,149 @@
+{
+ "at": "2026-12-09T08:24:41.804Z",
+ "passed": 22,
+ "failed": 0,
+ "info": {
+  "opexAtHead": {
+   "block": "68071497",
+   "nonce": 0,
+   "pending": 0,
+   "eth": "0",
+   "usdc": "0",
+   "code": "0x"
+  }
+ },
+ "results": [
+  {
+   "group": "A config",
+   "case": "mainnet vault config: opexWallet, agent and deployer are the README roles; the config is valid",
+   "pass": true,
+   "detail": "got [\"0x9599063056DF994490b919afC26b396879c8C38d\",\"0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd\",\"0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE\",[]]"
+  },
+  {
+   "group": "A config",
+   "case": "opexWallet is EIP-55 as written and differs from agent, deployer and owner",
+   "pass": true,
+   "detail": "got [true,[]]"
+  },
+  {
+   "group": "A config",
+   "case": "no config file holds a retired role address (the old opexWallet)",
+   "pass": true,
+   "detail": "got [true,[]]"
+  },
+  {
+   "group": "A config",
+   "case": "a retired address is refused as opexWallet and as agent",
+   "pass": true,
+   "detail": "got [true,true]"
+  },
+  {
+   "group": "A config",
+   "case": "an opexWallet that is not EIP-55 (all lower case) is refused",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "A config",
+   "case": "opexWallet = agent / = deployer (also owner) / = agent in lower case -> named clashes",
+   "pass": true,
+   "detail": "got [[\"agent\"],[\"deployer\",\"owner\"],[\"agent\"]]"
+  },
+  {
+   "group": "A config",
+   "case": "the server and agent configs name the same agent as the vault config",
+   "pass": true,
+   "detail": "got [\"0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd\"]"
+  },
+  {
+   "group": "B clean rules",
+   "case": "clean wallet: nonce 0, nothing pending, no code, no balance -> PASS PASS PASS",
+   "pass": true,
+   "detail": "got [\"PASS\",\"PASS\",\"PASS\"]"
+  },
+  {
+   "group": "B clean rules",
+   "case": "a sent tx (nonce 1) -> FAIL",
+   "pass": true,
+   "detail": "got \"FAIL\""
+  },
+  {
+   "group": "B clean rules",
+   "case": "a pending tx (pending 1) -> FAIL",
+   "pass": true,
+   "detail": "got \"FAIL\""
+  },
+  {
+   "group": "B clean rules",
+   "case": "contract code -> FAIL; an EIP-7702 delegation (0xef0100 + address) -> FAIL; empty code read as \"\" -> PASS",
+   "pass": true,
+   "detail": "got [\"FAIL\",\"FAIL\",\"PASS\"]"
+  },
+  {
+   "group": "B clean rules",
+   "case": "any ETH or USDC -> WARN (reported; the vault pays opex there after deploy), never FAIL",
+   "pass": true,
+   "detail": "got [[\"PASS\",\"PASS\",\"WARN\"],[\"PASS\",\"PASS\",\"WARN\"]]"
+  },
+  {
+   "group": "C chain",
+   "case": "opexWallet at the pinned block 67700000: nonce 0, no code, ETH 0, USDC 0 -> all PASS",
+   "pass": true,
+   "detail": "got [0,\"0x\",\"0\",\"0\",[\"PASS\",\"PASS\",\"PASS\"]]"
+  },
+  {
+   "group": "C chain",
+   "case": "opexWallet now (head - 3): never sent a tx, no code (balances are reported, not asserted: opex arrives after deploy)",
+   "pass": true,
+   "detail": "block 68071497: PASS nonce 0, pending 0; PASS kode kosong; PASS ETH 0, USDC 0"
+  },
+  {
+   "group": "C chain",
+   "case": "the deployer as opexWallet -> FAIL (it has sent txs); the USDC contract -> FAIL (code)",
+   "pass": true,
+   "detail": "got [\"FAIL\",\"FAIL\"]"
+  },
+  {
+   "group": "D check CLI",
+   "case": "the old opexWallet in a config -> refused (exit 2) before any key or RPC",
+   "pass": true,
+   "detail": "got [2,true,false]"
+  },
+  {
+   "group": "D check CLI",
+   "case": "an opexWallet without checksum -> refused (exit 2)",
+   "pass": true,
+   "detail": "got [2,true]"
+  },
+  {
+   "group": "D check CLI",
+   "case": "mainnet check: opexWallet role row PASS, never-sent and no-code rows PASS (only the missing deployer FAILs)",
+   "pass": true,
+   "detail": "got [1,[\"PASS\",\"PASS\",\"PASS\"],[\"FAIL deployer di config\"]]"
+  },
+  {
+   "group": "D check CLI",
+   "case": "mainnet check: the opexWallet balance row is there (PASS or WARN, never FAIL)",
+   "pass": true,
+   "detail": "PASS opexWallet saldo 0 (wallet bersih) | ETH 0, USDC 0"
+  },
+  {
+   "group": "D check CLI",
+   "case": "mainnet check: the simulated vault has opexWallet == config (the new address)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "L leaks",
+   "case": "no private key (3 checked) in 23 printed outputs",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "L leaks",
+   "case": "no RPC host in the evidence file",
+   "pass": true,
+   "detail": ""
+  }
+ ]
+}
