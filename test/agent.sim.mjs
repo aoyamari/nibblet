@@ -6,24 +6,29 @@
 //   node test/agent.sim.mjs            (RPC=<url> to change the Base endpoint)
 //
 // Groups: A pure rules | B one vault through dry-run and send cycles (allocate, buys, budget, cap) | C market closed
-// and closing | D preflight NO_GO per token | E allocate and key fail-closed | F send faults (nonce gap, gas cap, ETH,
-// rejected, pending, lost answer, revert, foreign nonce, foreign journal) | G RPC failures | H CLI and live Sepolia
-// (read only) | L leaks over everything printed and written.
+// and closing | D preflight NO_GO per token | E allocate, key and journal fail-closed | F send faults (nonce gap, gas
+// cap, ETH, rejected, pending, lost answer, revert, foreign nonce, foreign journal, fee and nonce change before
+// signing, another hash, a landed event with other refs) | G RPC failures | I lock (in process, and two agent
+// processes on one lock) | J second RPC disagrees | H CLI and live Sepolia (read only) | L leaks over everything
+// printed and written.
+//   node test/agent.sim.mjs --lock-child <json>   one agent process for group I (started by this suite)
 //
 // Exit codes: 0 all pass | 1 an agent.mjs assertion failed | 2 harness failure (RPC, a prelude that did not run).
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
-  encodeDeployData, encodeFunctionData, getContractAddress, getAddress, keccak256, parseAbi, parseEventLogs, parseGwei, parseSignature,
-  parseTransaction, recoverTransactionAddress, toHex,
+  decodeEventLog, encodeAbiParameters, encodeDeployData, encodeFunctionData, getAbiItem, getContractAddress, getAddress, keccak256, parseAbi,
+  parseEventLogs, parseGwei, parseSignature, parseTransaction, recoverTransactionAddress, toEventSelector, toHex,
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { compileWithMocks } from '../lib/build.mjs';
 import * as chain from '../lib/chain.mjs';
 import * as S from './sim-vault.mjs';
-import { runCycle, modeFrom, loadAgentConfig, errorName, liveIo, vaultAgentAbi, MAINNET, CLOSE_MARGIN } from '../agent.mjs';
+import {
+  runCycle, runAgent, acquireLock, modeFrom, loadAgentConfig, errorName, liveIo, vaultAgentAbi, MAINNET, CLOSE_MARGIN_DEFAULT, DRY_RUN_LABEL,
+} from '../agent.mjs';
 import { vaultFromDeployment } from '../server.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -40,6 +45,12 @@ const SEPOLIA_PAID_TX = '0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910af
 // deployments/base-sepolia.json, pinned: the mutation runner's copy has no deployments/ (checked against it when present).
 const SEPOLIA_VAULT = '0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52';
 const USDC_PAUSE_SLOT = '0x0000000000000000000000000000000000000000000000000000000000000001';
+const configOf = (f) => JSON.parse(readFileSync(`${ROOT}${f}`, 'utf8'));
+// Second RPCs come from the configs (no RPC host is written in this file); they must never reach an output either.
+const CROSS_HOSTS = [MAINNET_CFG, SEPOLIA_CFG].map((f) => new URL(configOf(f).crossRpc).host);
+const providerOf = (url) => new URL(url).hostname.toLowerCase().split('.').slice(-2).join('.');
+const ALLOCATED = getAbiItem({ abi: vaultAgentAbi, name: 'Allocated' });
+const ALLOCATED_TOPIC = toEventSelector(ALLOCATED);
 
 const usdcAbi = parseAbi([
   'function name() view returns (string)', 'function version() view returns (string)',
@@ -55,6 +66,15 @@ const TWA = {
 const show = (v) => chain.toJson(v);
 const same = (a, b) => getAddress(a) === getAddress(b);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(fn, ms, what) {
+  const t0 = Date.now();
+  while (!fn()) {
+    if (Date.now() - t0 > ms) throw new Error(`timed out waiting for ${what}`);
+    await sleep(20);
+  }
+}
+const modeOf = (file) => (existsSync(file) ? statSync(file).mode & 0o777 : null);
+const readOr = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null);
 
 // ------------------------------------------------------------------ results
 
@@ -68,6 +88,7 @@ const record = (group, name, pass, detail = '') => {
 };
 const eq = (group, name, got, want) => record(group, name, show(got) === show(want), `got ${show(got)}${show(got) === show(want) ? '' : `, want ${show(want)}`}`);
 const TMP = mkdtempSync(join(tmpdir(), 'agent-sim-'));
+const CFG_DIR = mkdtempSync(join(tmpdir(), 'agent-cfg-')); // configs name RPC URLs: kept apart from the leak scan of TMP
 const EV_DIR = join(TMP, 'evidence');
 const secrets = []; // [label, hex body] of every key that must never be written
 const throwaway = (label) => { const k = generatePrivateKey(); secrets.push([label, k.slice(2).toLowerCase()]); return k; };
@@ -77,6 +98,7 @@ function finish(code, note) {
   const failed = results.filter((r) => !r.pass).length;
   say(`\n${results.length - failed}/${results.length} pass${note ? ` | ${note}` : ''} | written to evidence/t10_agent_result.json`);
   rmSync(TMP, { recursive: true, force: true });
+  rmSync(CFG_DIR, { recursive: true, force: true });
   process.exit(code);
 }
 const harness = (msg) => {
@@ -86,7 +108,7 @@ const harness = (msg) => {
 
 // ------------------------------------------------------------------ the vault inside a simulation
 
-let C; let pub; let T; let TOKENS; let CAL; let usdcDomain;
+let C; let pub; let T; let TOKENS; let CAL; let usdcDomain; let FIX_HASH;
 const RELAYER = S.fresh();
 
 /** Prelude at `time`: one MockFeed per token (8 decimals) and a vault on the real routes of the first three tokens. */
@@ -130,12 +152,24 @@ async function runBlocks(blocks) {
   return pub.request({ method: 'eth_simulateV1', params: [{ blockStateCalls: blocks, validation: false }, toHex(FIX)] });
 }
 
+/** An Allocated log with the nonce of its first ref changed (a vault, or an RPC, that reports other refs). */
+function tamperAllocated(l) {
+  const { args } = decodeEventLog({ abi: vaultAgentAbi, data: l.data, topics: l.topics });
+  const refs = args.refs.map((r, i) => (i === 0 ? { ...r, nonce: keccak256(r.nonce) } : r));
+  return { ...l, data: encodeAbiParameters(ALLOCATED.inputs.filter((x) => !x.indexed), [refs, args.inflow, args.opex, args.reserve, args.investFrom, args.investTo]) };
+}
+const isAllocated = (l, vault) => same(l.address, vault) && l.topics?.[0] === ALLOCATED_TOPIC;
+
 /**
  * The test chain: base blocks (prelude, payments) plus a history of landed blocks, all re-run inside eth_simulateV1
  * on every read. Implements agent.mjs's io. f = faults: queue of broadcast modes ('ok' | 'reject' = the node refuses,
  * nothing lands | 'pending' = in the mempool, not mined | 'lost' = lands, the answer is lost | 'blackout' = the owner
- * blacks the token out first, then it lands), pendingExtra (a foreign pending tx), fees, balance, l1, ctxThrows,
- * ctxDownFrom (the n-th ctx and later read through a dead RPC), onBroadcast (called with the hash before landing).
+ * blacks the token out first, then it lands | 'otherhash' = lands, but the node answers another hash and knows the tx
+ * only by that one | 'tamper' = lands, its receipt's Allocated names other refs), pendingExtra (a foreign pending tx),
+ * fees, balance, l1, ctxThrows, ctxDownFrom (the n-th ctx and later read through a dead RPC), onBroadcast (called with
+ * the hash before landing), feeSpikeAt / spike (the n-th fees() answers spike), foreignAt (from the n-th nonce read on,
+ * a foreign tx is pending), tamperAllocated (every simulation reports other refs in Allocated), and for the second
+ * RPC: crossExtra (blocks only it has), crossHash (the hash it reports for the pinned block).
  */
 function simChain({ base, agent, owner, vault }) {
   const history = [];
@@ -144,13 +178,24 @@ function simChain({ base, agent, owner, vault }) {
   const f = {
     queue: [], pendingExtra: 0, balance: 10n ** 16n, l1: 30_000_000_000n, ctxThrows: false, ctxDownFrom: 0, onBroadcast: null,
     fees: { baseFeePerGas: 5_000_000n, maxFeePerGas: 11_000_000n, maxPriorityFeePerGas: 1_000_000n },
+    feeSpikeAt: 0, spike: 0n, foreignAt: 0, tamperAllocated: false, crossExtra: [], crossHash: null,
   };
-  const stats = { sendRaw: 0, landed: 0, ctx: 0, nonces: [] };
+  const stats = { sendRaw: 0, landed: 0, ctx: 0, crossCtx: 0, nonces: [], nonceCalls: 0, feesCalls: 0, lookups: 0, signed: 0 };
   let mined = 0;
   const all = () => [...base, ...history];
   const downPub = {
     chain: pub.chain, getChainId: () => pub.getChainId(), getBlockNumber: () => pub.getBlockNumber(),
     request: async () => { throw new Error(`HTTP request failed.\n\nURL: ${FAKE_RPC}\nRequest body: {"method":"eth_simulateV1"}\nDetails: down`); },
+  };
+  const simPub = {
+    chain: pub.chain, getChainId: () => pub.getChainId(), getBlockNumber: () => pub.getBlockNumber(),
+    async request(args) {
+      const out = await pub.request(args);
+      if (f.tamperAllocated && args.method === 'eth_simulateV1') {
+        for (const b of out) for (const c of b.calls) c.logs = (c.logs ?? []).map((l) => (isAllocated(l, vault) ? tamperAllocated(l) : l));
+      }
+      return out;
+    },
   };
   async function landCalls(calls) {
     history.push({ calls });
@@ -172,8 +217,16 @@ function simChain({ base, agent, owner, vault }) {
     async ctx({ prelude: extra } = {}) {
       stats.ctx += 1;
       if (f.ctxThrows) throw new Error(`HTTP request failed.\n\nURL: ${FAKE_RPC}\nDetails: fetch failed`);
-      const p = f.ctxDownFrom && stats.ctx >= f.ctxDownFrom ? downPub : pub;
+      const p = f.ctxDownFrom && stats.ctx >= f.ctxDownFrom ? downPub : simPub;
       return chain.context(p, { block: FIX, prelude: [...all(), ...(extra ?? [])], tip: FIX + BigInt(all().length) });
+    },
+    blockHash: async () => FIX_HASH,
+    cross: {
+      async ctx({ prelude: extra } = {}) {
+        stats.crossCtx += 1;
+        return chain.context(simPub, { block: FIX, prelude: [...all(), ...f.crossExtra, ...(extra ?? [])], tip: FIX + BigInt(all().length) });
+      },
+      blockHash: async () => f.crossHash ?? FIX_HASH,
     },
     async logs({ address, abi, eventName, args = {}, fromBlock, toBlock }) {
       const out = await runBlocks(all());
@@ -181,14 +234,23 @@ function simChain({ base, agent, owner, vault }) {
       return parseEventLogs({ abi, logs: raw, eventName, strict: true }).filter((l) => same(l.address, address) && l.blockNumber >= fromBlock && l.blockNumber <= toBlock
         && Object.entries(args).every(([k, v]) => [v].flat().some((x) => same(x, l.args[k]))));
     },
-    receipt: async (hash) => receipts.get(hash) ?? null,
-    tx: async (hash) => (mempool.has(hash) ? { hash } : null),
+    receipt: async (hash) => { stats.lookups += 1; return receipts.get(hash) ?? null; },
+    tx: async (hash) => { stats.lookups += 1; return mempool.has(hash) ? { hash } : null; },
     async nonce(address, tag) {
+      stats.nonceCalls += 1;
+      if (f.foreignAt && stats.nonceCalls >= f.foreignAt) {
+        f.foreignAt = 0;
+        f.pendingExtra = 1;
+      }
       if (!same(address, agent)) return 0;
       return tag === 'pending' ? mined + mempool.size + f.pendingExtra : mined;
     },
     balance: async () => f.balance,
-    fees: async () => ({ ...f.fees }),
+    async fees() {
+      stats.feesCalls += 1;
+      if (f.feeSpikeAt && stats.feesCalls === f.feeSpikeAt) return { ...f.fees, maxFeePerGas: f.spike };
+      return { ...f.fees };
+    },
     l1Fee: async () => f.l1,
     async sendRaw(signed) {
       stats.sendRaw += 1;
@@ -207,7 +269,16 @@ function simChain({ base, agent, owner, vault }) {
         const [token] = tx.data ? [`0x${tx.data.slice(34, 74)}`] : [];
         await landCalls([{ from: owner, to: vault, data: encodeFunctionData({ abi: C.Vault.abi, functionName: 'setBlackout', args: [getAddress(token), T.open + DAY] }) }]);
       }
+      if (mode === 'otherhash') {
+        const other = keccak256(toHex(`another hash for ${hash}`));
+        await landTx(other, from, tx);
+        return other;
+      }
       await landTx(hash, from, tx);
+      if (mode === 'tamper') {
+        const r = receipts.get(hash);
+        r.logs = r.logs.map((l) => (isAllocated(l, vault) ? tamperAllocated(l) : l));
+      }
       if (mode === 'lost') throw new Error(`HTTP request failed.\n\nURL: ${FAKE_RPC}\nDetails: socket hang up`);
       return hash;
     },
@@ -230,17 +301,18 @@ function simChain({ base, agent, owner, vault }) {
   };
 }
 
-/** A fresh vault (fresh roles, fresh agent key) with base = prelude + one payment block. */
+/** A fresh vault (fresh roles, fresh agent key) with base = prelude + one payment block. sim.stats.signed counts signatures. */
 async function scenario({ time = T.open, answers, updatedAts, pays, extraBase = () => [] }) {
-  const agentAcct = privateKeyToAccount(throwaway('a throwaway agent key of this run'));
-  const roles = { owner: S.fresh(), agent: agentAcct.address, opex: S.fresh() };
+  const signer = privateKeyToAccount(throwaway('a throwaway agent key of this run'));
+  const roles = { owner: S.fresh(), agent: signer.address, opex: S.fresh() };
   const p = prelude({ ...roles, time, answers, updatedAts });
   const base = [...p.blocks];
   if (pays) base.push(await payBlock(p.vault, pays));
   base.push(...extraBase(p));
   const out = await runBlocks(base);
   out.forEach((b, i) => { if (fail(b) >= 0) harness(`scenario prelude block ${i} call ${fail(b)} failed`); });
-  const sim = simChain({ base, agent: agentAcct.address, owner: roles.owner, vault: p.vault });
+  const sim = simChain({ base, agent: signer.address, owner: roles.owner, vault: p.vault });
+  const agentAcct = { address: signer.address, async signTransaction(tx) { sim.stats.signed += 1; return signer.signTransaction(tx); } };
   return { ...p, ...roles, agentAcct, sim };
 }
 
@@ -249,7 +321,7 @@ function simCfg(over = {}) {
   cfgSeq += 1;
   return {
     path: '(test)', server: { network: 'base', chainId: MAINNET }, agent: null, maxBuy: USD, maxFeeWei: parseGwei('0.05'),
-    receiptTimeoutSec: 1, dropAfterSec: 600, logChunk: 10_000n, evidenceDir: EV_DIR, journal: join(TMP, `journal-${cfgSeq}.json`), ...over,
+    crossRpc: '(test: the simulated second RPC)', closeMargin: BigInt(CLOSE_MARGIN_DEFAULT), receiptTimeoutSec: 1, dropAfterSec: 600, logChunk: 10_000n, evidenceDir: EV_DIR, journal: join(TMP, `journal-${cfgSeq}.json`), ...over,
   };
 }
 const SEND = { send: true, every: 0 };
@@ -275,16 +347,34 @@ function pure() {
   const sel = (n) => keccak256(toHex(`${n}()`)).slice(0, 10);
   eq(g, 'errorName decodes every vault error, Error(string), Panic and empty data', [...chain.VAULT_ERRORS.map((n) => errorName(`${sel(n)}`)), errorName('0x08c379a0aa'), errorName('0x4e487b71aa'), errorName('0x'), errorName(null)],
     [...chain.VAULT_ERRORS, 'EXTERNAL_REVERT', 'PANIC', 'REVERT_NO_DATA', 'REVERT_NO_DATA']);
-  const cfgFile = (o) => { const p = join(TMP, `cfg-${Math.random()}.json`); writeFileSync(p, JSON.stringify({ server: 'config/server.base-sepolia.json', ...o })); return p; };
+  const cross = configOf(SEPOLIA_CFG).crossRpc;
+  const cfgFile = (o) => { const p = join(CFG_DIR, `cfg-${Math.random()}.json`); writeFileSync(p, JSON.stringify({ server: 'config/server.base-sepolia.json', crossRpc: cross, ...o })); return p; };
+  const K = { keyVar: 'K', address: '0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b' };
   eq(g, 'config: maxBuyUsd must be whole cents, agent address EIP-55, server path present', [
-    throws(() => loadAgentConfig(cfgFile({ maxBuyUsd: '0.505', agent: { keyVar: 'K', address: '0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b' } })), /whole cents/),
+    throws(() => loadAgentConfig(cfgFile({ maxBuyUsd: '0.505', agent: K })), /whole cents/),
     throws(() => loadAgentConfig(cfgFile({ agent: { keyVar: 'K', address: '0xfb2594f5b5514b862abce8e5fbcdc3774150584b' } })), /EIP-55/),
     throws(() => loadAgentConfig(cfgFile({ server: undefined })), /server/),
-    throws(() => loadAgentConfig(cfgFile({ maxFeeGwei: '0', agent: { keyVar: 'K', address: '0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b' } })), /above 0/),
+    throws(() => loadAgentConfig(cfgFile({ maxFeeGwei: '0', agent: K })), /above 0/),
   ], [true, true, true, true]);
+  // Another endpoint of the server RPC's own provider (built at run time: no RPC host is written in this file).
+  const sameProvider = `https://another-endpoint.${providerOf(configOf('config/server.base-sepolia.json').rpc)}`;
+  eq(g, 'config (Hermes #4): crossRpc missing, not https, or on the server RPC provider -> refused', [
+    throws(() => loadAgentConfig(cfgFile({ agent: K, crossRpc: undefined })), /crossRpc must be a second https RPC/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, crossRpc: cross.replace('https:', 'http:') })), /crossRpc must be a second https RPC/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, crossRpc: sameProvider })), /same provider/),
+  ], [true, true, true]);
+  const d = loadAgentConfig(cfgFile({ agent: K }));
+  eq(g, 'config (Hermes #6, #7): close margin 900 s by default, settable, never under 300 s; dropAfterSec never under 300 s', [
+    d.closeMargin, d.dropAfterSec, loadAgentConfig(cfgFile({ agent: K, closeMarginSec: 300 })).closeMargin,
+    throws(() => loadAgentConfig(cfgFile({ agent: K, closeMarginSec: 299 })), /closeMarginSec must be an integer 300\.\.3600/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, dropAfterSec: 299 })), /dropAfterSec must be an integer 300\.\./),
+    loadAgentConfig(cfgFile({ agent: K, dropAfterSec: 300 })).dropAfterSec,
+  ], [900n, 600, 300n, true, true, 300]);
   const m = loadAgentConfig(MAINNET_CFG);
   eq(g, 'mainnet agent config: chain 8453, agent = the T10 agent from the server config, key from the root-only env file', [m.server.chainId, m.agent.address, m.agent.envFile, m.agent.keyVar],
     [8453, '0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd', '/etc/stocksmaxxing/server.env', 'AGENT_PRIVATE_KEY']);
+  eq(g, 'mainnet and Sepolia agent configs: crossRpc on another provider than the server RPC, close margin 900 s', [MAINNET_CFG, SEPOLIA_CFG].map((f) => { const c = loadAgentConfig(f); return [providerOf(c.crossRpc) !== providerOf(c.server.rpc), c.closeMargin]; }),
+    [[true, 900n], [true, 900n]]);
 }
 
 // ------------------------------------------------------------------ B one vault, dry-run then send
@@ -309,6 +399,10 @@ async function mainFlow() {
     [['GO', 'GO', 'GO', []], ['GO', 'GO', 'GO', []]]);
   eq(g, 'dry-run: nothing signed or broadcast, chain unchanged, no journal file', [sc.sim.stats.sendRaw, sc.sim.history.length, existsSync(cfg.journal), dry.ev.sent], [0, 0, false, []]);
   eq(g, 'dry-run: the evidence file is the cycle record', readFileSync(dry.ev.file, 'utf8').trim() === chain.toJson(dry.ev, 2), true);
+  eq(g, 'dry-run evidence (Hermes #2, #4): labelled "dry-run, belum on-chain" as its first field, file mode 600', [Object.keys(JSON.parse(readFileSync(dry.ev.file, 'utf8')))[0], dry.ev.label, modeOf(dry.ev.file)],
+    ['label', DRY_RUN_LABEL, 0o600]);
+  eq(g, 'dry-run (Hermes #4): block hash and vault state, the allocate simulation, the state for the buys and each planned buy agree on the second RPC', dry.ev.cross.map((x) => [x.step, x.ok]),
+    [['state', true], ['allocate', true], ['buys', true], [`buy ${t1}`, true], [`buy ${t2}`, true]]);
 
   const before = [];
   sc.sim.f.onBroadcast = (hash) => { before.push(existsSync(cfg.journal) && journalOf(cfg).pending.some((e) => e.hash === hash)); };
@@ -321,6 +415,8 @@ async function mainFlow() {
     [0, [['allocate', 'success', 0], ['buy', 'success', 1], ['buy', 'success', 2]]]);
   eq(g, 'send: vault state = investTotal $1.34, spent $1.00, $0.50 per bought token', [await sc.sim.read('investTotal'), await sc.sim.read('spentTotal'), await sc.sim.read('spent', [t1]), await sc.sim.read('spent', [t3])],
     [1_340_000n, 1_000_000n, USD, 0n]);
+  eq(g, 'send: label "send", evidence and journal files mode 600, no temp file left (Hermes #2)', [s1.ev.label, modeOf(s1.ev.file), modeOf(cfg.journal), readdirSync(TMP, { recursive: true }).filter((n) => /\.tmp$/.test(n)).length, sc.sim.stats.signed],
+    ['send', 0o600, 0o600, 0, 3]);
   eq(g, 'send: tx gas = simulated gas x 1.25 (buy gas from preflight, under the 600k cap)', j.done.every((e) => BigInt(e.gas) > 0n && BigInt(e.gas) <= chain.GAS.limit * 5n) && s1.ev.buys.slice(0, 2).every((b) => b.verdict?.gas != null && BigInt(b.verdict.gas) <= chain.GAS.limit), true);
 
   const s2 = await cycle(sc, cfg, SEND);
@@ -347,14 +443,17 @@ async function marketHours() {
   eq(g, 'Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned', [r.code, r.ev.allocate?.decision, decisions(r.ev).map((d) => d[2] + (d[3] ? ` ${d[3]}` : '')), r.ev.buys.map((b) => reasonsOf(b).includes('MARKET_CLOSED'))],
     [0, 'planned', ['skip NO_GO', 'skip NO_GO', 'skip NO_GO'], [true, true, true]]);
   eq(g, 'Saturday: the vault itself would have bought (executable GO), so the market rule alone stopped it', r.ev.buys.map((b) => b.verdict?.executableVerdict), ['GO', 'GO', 'GO']);
-  // 2 minutes before the 16:00 ET close on the same trading day.
+  // 10 minutes before the 16:00 ET close on the same trading day.
   const close = T.open + 5n * 3600n;
-  const soon = close - 120n;
-  if (!chain.marketStatus(soon).open || chain.marketStatus(soon + CLOSE_MARGIN).open) harness(`close-soon time ${soon} is not 2 min before a close`);
+  const soon = close - 600n;
+  if (!chain.marketStatus(soon + 300n).open || chain.marketStatus(soon + BigInt(CLOSE_MARGIN_DEFAULT)).open) harness(`close-soon time ${soon} is not 10 min before a close`);
   const cs = await scenario({ time: soon, pays });
   const c = await cycle(cs, simCfg(), DRY);
-  eq(g, '2 min before the close: preflight GO, but no buy (closed within the 5 min margin)', [c.code, c.ev.buys.map((b) => [b.verdict?.verdict, b.decision, b.why])],
+  eq(g, '10 min before the close, default margin 15 min (Hermes #6): preflight GO, but no buy', [c.code, c.ev.buys.map((b) => [b.verdict?.verdict, b.decision, b.why])],
     [0, [['GO', 'skip', 'MARKET_CLOSING'], ['GO', 'skip', 'MARKET_CLOSING'], ['GO', 'skip', 'MARKET_CLOSING']]]);
+  const c5 = await cycle(cs, simCfg({ closeMargin: 300n }), DRY);
+  eq(g, 'same block with closeMarginSec 300: the buys are planned', [c5.code, c5.ev.buys.map((b) => [b.decision, b.why ?? null])],
+    [0, [['planned', null], ['planned', null], ['planned', null]]]);
 }
 
 // ------------------------------------------------------------------ D preflight NO_GO per token
@@ -398,6 +497,33 @@ async function allocateChecks() {
 
   const st = await cycle(ok, simCfg(), DRY, { now: () => new Date(Number(T.open + 600n) * 1000) });
   eq(g, 'pinned block 10 min behind the clock -> stop BLOCK_STALE', [st.code, st.ev.stopped?.why, st.ev.allocate], [1, 'BLOCK_STALE', null]);
+
+  // Hermes #9: the simulated Allocated (on both RPCs alike) names the same count and inflow but another nonce.
+  const two = [{ acct: privateKeyToAccount(generatePrivateKey()), value: 1_000_000n }, { acct: privateKeyToAccount(generatePrivateKey()), value: 1_000_000n }];
+  const tz = await scenario({ pays: two });
+  tz.sim.f.tamperAllocated = true;
+  const tcfg = simCfg();
+  const t = await cycle(tz, tcfg, SEND);
+  eq(g, 'simulated Allocated with the right count and inflow but one ref changed -> stop ALLOCATE_SIM_MISMATCH, nothing signed (Hermes #9)',
+    [t.code, t.ev.stopped?.why, t.ev.allocate?.decision ?? null, t.ev.buys.length, tz.sim.stats.signed, tz.sim.stats.sendRaw], [1, 'ALLOCATE_SIM_MISMATCH', null, 0, 0, 0]);
+
+  // Hermes #10: a journal that cannot be trusted stops the cycle and is left exactly as it is.
+  const ccfg = simCfg();
+  const broken = '{"version":1,"agent":"0x';
+  writeFileSync(ccfg.journal, broken);
+  const ctx0 = ok.sim.stats.ctx;
+  const cj = [];
+  for (const m of [SEND, DRY]) {
+    const r = await cycle(ok, ccfg, m);
+    cj.push([r.code, r.ev.stopped?.why, (r.ev.stopped?.detail ?? '').includes(ccfg.journal), /left as it is/.test(r.ev.stopped?.detail ?? '')]);
+  }
+  eq(g, 'journal file that is not JSON -> stop JOURNAL_CORRUPT in send and dry-run, the message names the file; file unchanged, no chain read, nothing sent (Hermes #10)',
+    [cj, readFileSync(ccfg.journal, 'utf8') === broken, ok.sim.stats.ctx - ctx0, ok.sim.stats.sendRaw], [[[1, 'JOURNAL_CORRUPT', true, true], [1, 'JOURNAL_CORRUPT', true, true]], true, 0, 0]);
+  const noHash = chain.toJson({ version: 1, agent: ok.agentAcct.address, chainId: MAINNET, pending: [{ nonce: 0, kind: 'buy', sentAt: 1 }], done: [] });
+  writeFileSync(ccfg.journal, noHash);
+  const nh = await cycle(ok, ccfg, SEND);
+  eq(g, 'journal with a pending entry that has no hash -> stop JOURNAL_CORRUPT, file unchanged, nothing sent', [nh.code, nh.ev.stopped?.why, readFileSync(ccfg.journal, 'utf8') === noHash, ok.sim.stats.sendRaw],
+    [1, 'JOURNAL_CORRUPT', true, 0]);
 }
 
 // ------------------------------------------------------------------ F send faults
@@ -416,7 +542,7 @@ async function sendFaults() {
 
   f.fees.maxFeePerGas = cfg.maxFeeWei + 1n;
   r = await cycle(sc, cfg, SEND);
-  eq(g, 'maxFeePerGas over the cap -> stop GAS_PRICE_OVER_CAP, nothing signed', [r.code, r.ev.stopped?.why, stats.sendRaw], [1, 'GAS_PRICE_OVER_CAP', 0]);
+  eq(g, 'maxFeePerGas over the cap -> stop GAS_PRICE_OVER_CAP at the first fee read (before the L1 fee and balance reads), nothing signed', [r.code, r.ev.stopped?.why, r.ev.allocate?.tx?.at ?? null, stats.sendRaw], [1, 'GAS_PRICE_OVER_CAP', null, 0]);
   f.fees.maxFeePerGas = 11_000_000n;
 
   const bal = f.balance;
@@ -436,7 +562,10 @@ async function sendFaults() {
 
   f.fees.maxPriorityFeePerGas += 1n; // so the new signature differs from the dropped one
   f.queue.push('pending');
-  r = await cycle(sc, { ...cfg, dropAfterSec: 0 }, SEND);
+  const aged = journalOf(cfg);
+  if (aged.pending[0]) aged.pending[0].sentAt -= cfg.dropAfterSec + 1; // sent longer ago than dropAfterSec (the minimum is 300 s)
+  writeFileSync(cfg.journal, chain.toJson(aged, 2));
+  r = await cycle(sc, cfg, SEND);
   const h2 = r.ev.stopped?.hash;
   eq(g, 'after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN', [r.code, r.ev.journal.map((e) => e.status), r.ev.stopped?.why, stats.sendRaw, h2 !== h1, stats.nonces],
     [1, ['dropped'], 'TX_UNKNOWN', 2, true, [0, 0]]);
@@ -446,9 +575,10 @@ async function sendFaults() {
 
   await sc.sim.mine();
   const jText = readFileSync(cfg.journal, 'utf8');
+  const look0 = stats.lookups;
   const d = await cycle(sc, cfg, DRY);
-  eq(g, 'dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing', [d.ev.journal.map((e) => e.status), readFileSync(cfg.journal, 'utf8') === jText, stats.sendRaw],
-    [['success'], true, 2]);
+  eq(g, 'dry-run with an open journal entry (mined meanwhile): not resolved (no receipt or mempool lookup), journal untouched, stop JOURNAL_PENDING (Hermes #5)',
+    [d.code, d.ev.stopped?.why, d.ev.journal.map((e) => [e.hash === h2, e.status]), stats.lookups - look0, readFileSync(cfg.journal, 'utf8') === jText, stats.sendRaw], [1, 'JOURNAL_PENDING', [[true, 'pending']], 0, true, 2]);
   f.queue.push('lost');
   r = await cycle(sc, cfg, SEND);
   eq(g, 'mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched', [r.code, r.ev.journal.map((e) => [e.kind, e.status]), r.ev.allocate, r.ev.stopped?.why, r.ev.buys.length, (await sc.sim.events('Allocated')).length, stats.sendRaw],
@@ -473,7 +603,43 @@ async function sendFaults() {
 
   const other = privateKeyToAccount(throwaway('a non-agent key'));
   r = await runCycle({ cfg, mode: SEND, io: sc.sim.io, account: other, vault: sc.vault });
-  eq(g, "another agent's journal file -> stop, nothing read or sent", [r.code, r.ev.stopped?.why, /another agent/.test(r.ev.stopped?.detail ?? ''), stats.sendRaw], [1, 'UNAVAILABLE', true, 6]);
+  eq(g, "another agent's journal file -> stop JOURNAL_FOREIGN naming the file, nothing read or sent", [r.code, r.ev.stopped?.why, (r.ev.stopped?.detail ?? '').includes(cfg.journal), stats.sendRaw], [1, 'JOURNAL_FOREIGN', true, 6]);
+}
+
+/** Hermes #8, #1, #3, #9: the last look before signing, a node that answers another hash, a landed event with other refs. */
+async function sendGuards() {
+  const g = 'F send faults';
+  const pays = () => [{ acct: privateKeyToAccount(generatePrivateKey()), value: 10_000_000n }];
+  const sc = await scenario({ pays: pays() });
+  const { f, stats } = sc.sim;
+  const cfg = simCfg();
+  f.spike = cfg.maxFeeWei + 1n;
+  f.feeSpikeAt = stats.feesCalls + 2; // the first read passes the cap, the read right before signing is over it
+  let r = await cycle(sc, cfg, SEND);
+  eq(g, 'fees over the cap at the last read before signing -> stop GAS_PRICE_OVER_CAP (at sign), nothing signed or sent, no journal (Hermes #8)',
+    [r.code, r.ev.stopped?.why, r.ev.allocate?.tx?.at, stats.signed, stats.sendRaw, existsSync(cfg.journal)], [1, 'GAS_PRICE_OVER_CAP', 'sign', 0, 0, false]);
+  f.foreignAt = stats.nonceCalls + 3; // the first nonce pair is clean; a foreign tx is pending at the re-read
+  r = await cycle(sc, cfg, SEND);
+  eq(g, 'a foreign tx appears between the first nonce read and the re-read right before signing -> stop NONCE_CHANGED, nothing signed or sent (Hermes #1)',
+    [r.code, r.ev.stopped?.why, r.ev.allocate?.tx?.pendingNow, stats.signed, stats.sendRaw], [1, 'NONCE_CHANGED', 1, 0, 0]);
+  f.pendingExtra = 0;
+
+  const oh = await scenario({ pays: pays() });
+  const ocfg = simCfg();
+  oh.sim.f.queue.push('otherhash');
+  r = await cycle(oh, ocfg, SEND);
+  const j = journalOf(ocfg).pending[0];
+  eq(g, 'node answers another hash -> stop TX_UNKNOWN; the journal keeps both hashes (Hermes #3)', [r.code, r.ev.stopped?.why, r.ev.allocate?.tx?.otherHash === j?.otherHash, /^0x[0-9a-f]{64}$/.test(j?.hash) && /^0x[0-9a-f]{64}$/.test(j?.otherHash) && j?.hash !== j?.otherHash],
+    [1, 'TX_UNKNOWN', true, true]);
+  r = await cycle(oh, ocfg, SEND);
+  eq(g, 'next cycle: the tx is known only by the other hash -> resolved as success from its receipt, no second allocate, the buys go on (Hermes #3)',
+    [r.code, r.ev.journal.map((e) => [e.kind, e.status, e.hash === j?.otherHash]), journalOf(ocfg).done[0]?.landedHash === j?.otherHash, (await oh.sim.events('Allocated')).length, decisions(r.ev).map((x) => x[2])],
+    [0, [['allocate', 'success', true]], true, 1, ['sent', 'sent', 'sent']]);
+
+  const tl = await scenario({ pays: pays() });
+  tl.sim.f.queue.push('tamper');
+  r = await cycle(tl, simCfg(), SEND);
+  eq(g, 'landed Allocated names a ref other than the one sent -> stop ALLOCATE_EVENT_MISMATCH, no buy (Hermes #9)', [r.code, r.ev.stopped?.why, r.ev.buys.length, tl.sim.stats.sendRaw], [1, 'ALLOCATE_EVENT_MISMATCH', 0, 1]);
 }
 
 // ------------------------------------------------------------------ G RPC failures
@@ -492,6 +658,136 @@ async function rpcFailures() {
   const p = await cycle(sc, simCfg(), DRY);
   const ptext = readFileSync(p.ev.file, 'utf8');
   eq(g, 'preflight unavailable for token 1 -> the cycle stops (no skip to the next token)', [p.code, p.ev.stopped?.why, p.ev.stopped?.step, p.ev.buys.length, p.ev.buys[0]?.verdict?.unavailable, ptext.includes('FAKEKEY')], [1, 'UNAVAILABLE', 'buy', 1, true, false]);
+}
+
+// ------------------------------------------------------------------ J second RPC (Hermes #4)
+
+async function crossChecks() {
+  const g = 'J cross';
+  const sc = await scenario({ pays: [{ acct: privateKeyToAccount(generatePrivateKey()), value: 10_000_000n }] });
+  const { f, stats } = sc.sim;
+  const t1 = TOKENS[0].token;
+  f.crossHash = keccak256(toHex('a block of another chain'));
+  let r = await cycle(sc, simCfg(), DRY);
+  eq(g, 'second RPC reports another hash for the pinned block -> stop RPC_MISMATCH (state, block) before any allocate or buy', [r.code, r.ev.stopped?.why, r.ev.stopped?.step, r.ev.stopped?.mismatch, r.ev.allocate, r.ev.buys.length],
+    [1, 'RPC_MISMATCH', 'state', 'block', null, 0]);
+  f.crossHash = null;
+
+  f.crossExtra = [{ stateOverrides: { [USDC]: { stateDiff: { [S.slotOf(sc.vault)]: toHex(10_000_001n, { size: 32 }) } } }, calls: [] }];
+  r = await cycle(sc, simCfg(), DRY);
+  eq(g, 'second RPC sees one more USDC unit on the vault -> stop RPC_MISMATCH (state, balance): the inflow is not trusted', [r.code, r.ev.stopped?.why, r.ev.stopped?.step, r.ev.stopped?.mismatch, r.ev.allocate],
+    [1, 'RPC_MISMATCH', 'state', 'balance', null]);
+
+  f.crossExtra = [{ stateOverrides: { [USDC]: { stateDiff: { [USDC_PAUSE_SLOT]: toHex(1n << 160n, { size: 32 }) } } }, calls: [] }];
+  r = await cycle(sc, simCfg(), SEND);
+  eq(g, 'allocate succeeds in the primary simulation and reverts on the second RPC -> stop RPC_MISMATCH (allocate), nothing signed or sent', [r.code, r.ev.stopped?.why, r.ev.stopped?.step, stats.signed, stats.sendRaw],
+    [1, 'RPC_MISMATCH', 'allocate', 0, 0]);
+
+  f.crossExtra = [{ calls: [{ from: sc.owner, to: sc.vault, data: encodeFunctionData({ abi: C.Vault.abi, functionName: 'setBlackout', args: [t1, T.open + DAY] }) }] }];
+  r = await cycle(sc, simCfg(), DRY);
+  eq(g, 'token 1 buy GO on the primary but Blackout on the second RPC -> stop RPC_MISMATCH (buy, token 1), that buy not planned', [r.code, r.ev.stopped?.why, r.ev.stopped?.step, r.ev.stopped?.token, r.ev.allocate?.decision, r.ev.buys[0]?.decision ?? null],
+    [1, 'RPC_MISMATCH', 'buy', t1, 'planned', null]);
+
+  f.crossExtra = [];
+  r = await cycle(sc, simCfg(), DRY);
+  eq(g, 'both RPCs agree again -> the same vault runs, every cross step ok', [r.code, r.ev.cross.every((x) => x.ok), r.ev.cross.length, decisions(r.ev).map((x) => x[2])], [0, true, 6, ['planned', 'planned', 'planned']]);
+}
+
+// ------------------------------------------------------------------ I lock (Hermes #1)
+
+const BOOT = () => readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+const startOfPid = (pid) => { const t = readFileSync(`/proc/${pid}/stat`, 'utf8'); return t.slice(t.lastIndexOf(')') + 2).split(' ')[19]; };
+
+async function lockTests() {
+  const g = 'I lock';
+  const dir = join(TMP, 'locks');
+  mkdirSync(dir, { recursive: true });
+  const L = (n) => join(dir, `agent-${n}.lock`);
+  const a = acquireLock(L(1), { agent: 'test' });
+  const b = acquireLock(L(1));
+  eq(g, 'first acquire takes the lock (file mode 600, names this pid); a second acquire while it is held -> held by this pid', [typeof a.release, modeOf(L(1)), JSON.parse(readOr(L(1)) ?? '{}').pid, typeof b.release, b.held?.pid],
+    ['function', 0o600, process.pid, 'undefined', process.pid]);
+  a.release();
+  const gone = !existsSync(L(1));
+  const c = acquireLock(L(1));
+  eq(g, 'release removes the lock file; it can then be taken again', [gone, typeof c.release], [true, 'function']);
+  c.release();
+
+  const boot = BOOT();
+  const deadPid = spawnSync(process.execPath, ['-e', '']).pid;
+  const put = (n, h) => writeFileSync(L(n), typeof h === 'string' ? h : JSON.stringify({ at: 'planted', ...h }));
+  put(2, { pid: deadPid, start: '1', boot });
+  put(3, { pid: process.pid, start: '1', boot }); // this pid with another start time: the pid was reused
+  put(4, { pid: process.pid, start: startOfPid(process.pid), boot: 'an-earlier-boot' });
+  const stale = [2, 3, 4].map((n) => { const x = acquireLock(L(n)); const taken = JSON.parse(readOr(L(n)) ?? '{"at":"planted"}').at !== 'planted'; x.release?.(); return [typeof x.release, taken]; });
+  eq(g, 'a lock whose holder no longer runs (dead pid, pid reused, earlier boot) is removed and taken: the lock goes when its process dies', stale,
+    [['function', true], ['function', true], ['function', true]]);
+
+  const live = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)']);
+  const exited = new Promise((res) => live.on('exit', res));
+  await waitFor(() => existsSync(`/proc/${live.pid}/stat`), 10_000, 'a live process');
+  put(5, 'not json');
+  put(6, { pid: live.pid, start: startOfPid(live.pid), boot });
+  put(7, { pid: deadPid, start: '1', boot });
+  writeFileSync(`${L(7)}.break`, '1'); // another starter is removing it right now
+  const before = [5, 6, 7].map((n) => readOr(L(n)));
+  const held = [5, 6, 7].map((n, i) => { const x = acquireLock(L(n)); const kept = readOr(L(n)) === before[i]; x.release?.(); return [typeof x.release, kept]; });
+  eq(g, 'an unreadable lock, a holder that still runs (another process), a stale lock being removed by another starter -> held, file untouched', held,
+    [['undefined', true], ['undefined', true], ['undefined', true]]);
+  live.kill();
+  await exited;
+  const after = acquireLock(L(6));
+  eq(g, 'once that process has exited, its lock is taken', typeof after.release, 'function');
+  after.release?.();
+
+  // Two agent processes, same lock, started together (each its own simulated vault, so a missing lock shows as two signers).
+  const lock = join(dir, 'two.lock');
+  const go = join(dir, 'go');
+  const kids = [0, 1].map((i) => {
+    const arg = {
+      lock, go, ready: join(dir, `ready-${i}`), journal: join(TMP, `journal-kid-${i}.json`), evDir: EV_DIR,
+      T: Object.fromEntries(Object.entries(T).map(([k, v]) => [k, String(v)])), cal: CAL.map(String), domain: usdcDomain, fixHash: FIX_HASH,
+    };
+    const child = spawn(process.execPath, [`${ROOT}test/agent.sim.mjs`, '--lock-child', JSON.stringify(arg)], { cwd: ROOT, env: { ...process.env, NODE_OPTIONS: '--dns-result-order=ipv4first' } });
+    let out = '';
+    child.stdout.on('data', (x) => { out += x; });
+    child.stderr.on('data', (x) => { out += x; });
+    return { ready: arg.ready, done: new Promise((res) => child.on('close', (code) => res({ code, out }))) };
+  });
+  try {
+    await waitFor(() => kids.every((k) => existsSync(k.ready)), 600_000, 'both agent processes ready');
+  } catch (e) {
+    const res = await Promise.race([Promise.all(kids.map((k) => k.done)), sleep(1_000).then(() => [])]);
+    harness(`${e.message}: ${res.map((x) => x.out.slice(-300)).join(' | ')}`);
+  }
+  writeFileSync(go, '1');
+  const res = await Promise.all(kids.map((k) => k.done));
+  printed.push(...res.map((x) => x.out));
+  if (res.some((x) => x.code === 3)) harness(`lock child: ${res.map((x) => x.out.slice(-300)).join(' | ')}`);
+  const got = res.map((x) => { const l = x.out.split('\n').find((y) => y.startsWith('LOCK-CHILD ')); return l ? JSON.parse(l.slice(11)) : { code: x.code, signed: null }; });
+  const [w, l] = got[0].signed > 0 ? got : [got[1], got[0]];
+  eq(g, 'two agent processes on one lock: exactly one signs and sends (exit 0); the other exits 2 at once, refused, nothing signed or sent, done first',
+    [got.map((x) => x.code).sort(), got.filter((x) => x.signed > 0).length, w.sendRaw > 0, l.signed, l.sendRaw, l.refused, l.ms < w.ms], [[0, 2], 1, true, 0, 0, true, true]);
+  eq(g, 'after both have exited the lock file is gone (released by its holder)', existsSync(lock), false);
+  info.lockChildren = got;
+}
+
+/** One agent process for group I: its own simulated vault and one payment, then runAgent in send mode once `go` exists. */
+async function lockChild(arg) {
+  C = compileWithMocks();
+  pub = chain.client(RPC, MAINNET);
+  T = Object.fromEntries(Object.entries(arg.T).map(([k, v]) => [k, BigInt(v)]));
+  TOKENS = JSON.parse(readFileSync(`${ROOT}config/vault.base.json`, 'utf8')).tokens.slice(0, 3);
+  CAL = arg.cal.map(BigInt);
+  usdcDomain = arg.domain;
+  FIX_HASH = arg.fixHash;
+  const sc = await scenario({ pays: [{ acct: privateKeyToAccount(generatePrivateKey()), value: 10_000_000n }] });
+  writeFileSync(arg.ready, '1');
+  await waitFor(() => existsSync(arg.go), 600_000, 'go');
+  const lines = [];
+  const t0 = Date.now();
+  const code = await runAgent({ cfg: simCfg({ journal: arg.journal, evidenceDir: arg.evDir }), mode: SEND, io: sc.sim.io, account: sc.agentAcct, vault: sc.vault, lockPath: arg.lock, log: (x) => lines.push(x) });
+  console.log(`LOCK-CHILD ${chain.toJson({ code, signed: sc.sim.stats.signed, sendRaw: sc.sim.stats.sendRaw, ms: Date.now() - t0, refused: lines.some((x) => /another agent instance holds/.test(x)) })}`);
 }
 
 // ------------------------------------------------------------------ H CLI and live Sepolia (read only)
@@ -528,12 +824,15 @@ async function cliAndSepolia() {
   const agentAddr = scfg.agent.address;
   const n0 = await Promise.all([spub.getTransactionCount({ address: agentAddr }), spub.getTransactionCount({ address: agentAddr, blockTag: 'pending' })]);
   const cfg = { ...scfg, evidenceDir: EV_DIR, journal: join(TMP, 'journal-sepolia.json') };
-  const live = await runCycle({ cfg, mode: DRY, io: liveIo(spub, scfg.server.chainId), account: { address: agentAddr }, vault });
+  const sio = liveIo(spub, scfg.server.chainId, { cross: chain.client(scfg.crossRpc, scfg.server.chainId) });
+  const live = await runCycle({ cfg, mode: DRY, io: sio, account: { address: agentAddr }, vault });
   const n1 = await Promise.all([spub.getTransactionCount({ address: agentAddr }), spub.getTransactionCount({ address: agentAddr, blockTag: 'pending' })]);
   const a = live.ev.allocate;
-  info.sepolia = { vault, block: live.ev.state?.block, inflow: a?.inflow ?? 0n, refs: a?.refs?.map((x) => x.tx), buys: decisions(live.ev), stopped: live.ev.stopped };
+  info.sepolia = { vault, block: live.ev.state?.block, inflow: a?.inflow ?? 0n, refs: a?.refs?.map((x) => x.tx), buys: decisions(live.ev), cross: live.ev.cross, stopped: live.ev.stopped };
   record('H Sepolia', 'live Sepolia dry-run (read only): cycle completes, nothing sent, agent nonce unchanged (latest and pending), no journal written',
     live.code === 0 && live.ev.sent.length === 0 && show(n0) === show(n1) && !existsSync(cfg.journal), `code ${live.code}, nonce ${show(n0)} -> ${show(n1)}, stopped ${show(live.ev.stopped)}`);
+  record('H Sepolia', 'live Sepolia: the second RPC (another provider) agrees on the block hash and the vault state at the pinned block (Hermes #4)',
+    live.ev.cross.length > 0 && live.ev.cross.every((x) => x.ok), show(live.ev.cross));
   if (a) {
     record('H Sepolia', 'live Sepolia: every planned ref is a real AuthorizationUsed + Transfer to the vault; refs = inflow when no plain transfer', a.transfersIn === a.inflow && a.refs.every((x) => /^0x[0-9a-f]{64}$/.test(x.tx)) && a.simulated?.ok === true,
       `inflow ${a.inflow}, refs ${a.refs.length} (${a.refs.map((x) => x.tx.slice(0, 10)).join(', ')}), T10 payment ${a.refs.some((x) => x.tx === SEPOLIA_PAID_TX) ? 'found' : 'not in this window (already allocated?)'}`);
@@ -543,12 +842,12 @@ async function cliAndSepolia() {
 
   // The full CLI path with the testnet key file, dry-run. The mutation runner's copy has no .env: then it is skipped.
   if (existsSync(`${ROOT}.env`)) {
-    const tcfg = join(TMP, 'agent.sepolia.json');
-    writeFileSync(tcfg, JSON.stringify({ ...JSON.parse(readFileSync(`${ROOT}${SEPOLIA_CFG}`, 'utf8')), evidenceDir: EV_DIR, journal: join(TMP, 'journal-cli.json') }));
+    const tcfg = join(CFG_DIR, 'agent.sepolia.json');
+    writeFileSync(tcfg, JSON.stringify({ ...configOf(SEPOLIA_CFG), evidenceDir: EV_DIR, journal: join(TMP, 'journal-cli.json') }));
     const c0 = await Promise.all([spub.getTransactionCount({ address: agentAddr }), spub.getTransactionCount({ address: agentAddr, blockTag: 'pending' })]);
     r = cli([tcfg]);
     const c1 = await Promise.all([spub.getTransactionCount({ address: agentAddr }), spub.getTransactionCount({ address: agentAddr, blockTag: 'pending' })]);
-    record(g, 'CLI dry-run on live Sepolia with the testnet key from .env: exit 0, one summary line, agent nonce unchanged, no journal', r.code === 0 && /^dry-run base-sepolia vault /m.test(r.out) && show(c0) === show(c1) && !existsSync(join(TMP, 'journal-cli.json')), `${r.out.split('\n')[0].slice(0, 140)} | nonce ${show(c0)} -> ${show(c1)}`);
+    record(g, 'CLI dry-run on live Sepolia with the testnet key from .env: exit 0, one summary line labelled "dry-run, belum on-chain", agent nonce unchanged, no journal, no lock', r.code === 0 && /^dry-run, belum on-chain \| base-sepolia vault /m.test(r.out) && show(c0) === show(c1) && !existsSync(join(TMP, 'journal-cli.json')) && !(existsSync(`${ROOT}state`) && readdirSync(`${ROOT}state`).some((x) => /\.lock$/.test(x))), `${r.out.split('\n')[0].slice(0, 140)} | nonce ${show(c0)} -> ${show(c1)}`);
   } else {
     record(g, 'CLI dry-run on live Sepolia with the testnet key: skipped (no .env in this copy)', true, 'skipped');
   }
@@ -561,16 +860,30 @@ function leaks() {
   const texts = [...printed, ...files.map((p) => readFileSync(p, 'utf8'))].map((t) => t.toLowerCase());
   const found = secrets.filter(([, hex]) => hex && texts.some((t) => t.includes(hex)));
   record('L leaks', `no private key (${secrets.length}: throwaway agent keys, the real agent key, the testnet key) in ${printed.length} printed lines or ${files.length} evidence/journal files`, found.length === 0, found.map(([l]) => l).join(', '));
-  const hosts = texts.filter((t) => t.includes('fakekey') || t.includes('127.0.0.1:9') || t.includes(RPC_HOST) || t.includes(SEPOLIA_HOST));
-  record('L leaks', 'no RPC URL (fake or real) in any output or file', hosts.length === 0, `${hosts.length} hits`);
+  const hosts = texts.filter((t) => t.includes('fakekey') || t.includes('127.0.0.1:9') || [RPC_HOST, SEPOLIA_HOST, ...CROSS_HOSTS].some((h) => t.includes(h.toLowerCase())));
+  record('L leaks', 'no RPC URL (fake, primary or second RPC) in any output or file', hosts.length === 0, `${hosts.length} hits`);
 }
 
 // ------------------------------------------------------------------ main
+
+if (process.argv[2] === '--lock-child') {
+  let code = 0;
+  try {
+    await lockChild(JSON.parse(process.argv[3]));
+  } catch (e) {
+    console.log(`LOCK-CHILD-HARNESS ${chain.redact(e?.stack ?? e?.message ?? String(e)).slice(0, 600)}`);
+    code = 3;
+  }
+  rmSync(TMP, { recursive: true, force: true });
+  rmSync(CFG_DIR, { recursive: true, force: true });
+  process.exit(code);
+}
 
 try {
   C = compileWithMocks();
   pub = chain.client(RPC, MAINNET);
   T = S.times();
+  FIX_HASH = (await pub.getBlock({ blockNumber: FIX })).hash;
   info.fixtureBlock = FIX;
   info.times = T;
   TOKENS = JSON.parse(readFileSync(`${ROOT}config/vault.base.json`, 'utf8')).tokens.slice(0, 3);
@@ -606,7 +919,10 @@ try {
   await noGo();
   await allocateChecks();
   await sendFaults();
+  await sendGuards();
   await rpcFailures();
+  await crossChecks();
+  await lockTests();
   await cliAndSepolia();
   leaks();
 } catch (e) {

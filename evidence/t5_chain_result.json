@@ -1,5 +1,5 @@
 {
- "at": "2026-12-09T08:22:24.007Z",
+ "at": "2026-12-09T10:51:03.680Z",
  "rpc": "default public Base RPC (URL not recorded)",
  "passed": 87,
  "failed": 0,
@@ -8,14 +8,14 @@
   "fixtureQuote": {
    "ok": true,
    "amountOut": "373476",
-   "gasUsed": "206547"
+   "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "68070743",
-   "amountOut": "387687",
-   "feedAnswer": "12924518471",
-   "feedExpected": "386861",
-   "deviationBps": 21
+   "block": "68115346",
+   "amountOut": "389713",
+   "feedAnswer": "12798881323",
+   "feedExpected": "390659",
+   "deviationBps": -24
   },
   "times": {
    "open": "1796918400",
@@ -274,13 +274,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 68070743, head 68070746..68070746"
+   "detail": "pinned 68115346, head 68115349..68115349"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 387687 vs feed 386861 (21 bps)"
+   "detail": "out 389713 vs feed 390659 (-24 bps)"
   },
   {
    "group": "C live smoke",

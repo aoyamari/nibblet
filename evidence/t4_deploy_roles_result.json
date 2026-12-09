@@ -1,10 +1,10 @@
 {
- "at": "2026-12-09T08:24:41.804Z",
+ "at": "2026-12-09T10:53:39.293Z",
  "passed": 22,
  "failed": 0,
  "info": {
   "opexAtHead": {
-   "block": "68071497",
+   "block": "68116185",
    "nonce": 0,
    "pending": 0,
    "eth": "0",
@@ -95,7 +95,7 @@
    "group": "C chain",
    "case": "opexWallet now (head - 3): never sent a tx, no code (balances are reported, not asserted: opex arrives after deploy)",
    "pass": true,
-   "detail": "block 68071497: PASS nonce 0, pending 0; PASS kode kosong; PASS ETH 0, USDC 0"
+   "detail": "block 68116185: PASS nonce 0, pending 0; PASS kode kosong; PASS ETH 0, USDC 0"
   },
   {
    "group": "C chain",

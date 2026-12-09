@@ -12,24 +12,31 @@
 //      (budget, cap, minimum, deviation as the vault itself checks them). NO_GO skips that token.
 // Fail-closed: a read that fails, a block that lags, a nonce gap, gas over the cap, too little ETH, a simulation that
 // reverts, a receipt that reverts, a transaction whose fate is unknown -> the cycle stops (exit 1), sends nothing more.
+// Second RPC (crossRpc, another provider): the block hash, the vault state (so the inflow), the allocate simulation and
+// every buy simulation are read again from it at the same block; any difference stops the cycle (RPC_MISMATCH).
 //
 //   node agent.mjs <agent-config> [--dry-run]            default: plans and simulates, signs and sends nothing
 //   node agent.mjs <agent-config> --send --mainnet       sends; only with --mainnet AND a Base mainnet config (8453)
 //   add --every <seconds> (>= 60) to repeat cycles; a cycle that stops ends the loop
 //
 // Dry-run judges each planned buy after the allocate and buys it would have sent (ctx.prelude), so the plan is the one
-// a send would follow at that block. Send mode signs locally with an explicit nonce (pending must equal latest),
-// gas = simulated gas + 25%, maxFeePerGas under maxFeeGwei, and ETH for gas + 2x the L1 fee; the journal entry is
-// written before the broadcast, and the cycle waits for the receipt before the next step.
+// a send would follow at that block. It is read-only: no lock, no journal write, and a journal with open transactions
+// stops it (JOURNAL_PENDING) instead of being resolved; its evidence says "dry-run, belum on-chain".
+// Send mode holds an exclusive lock per agent and chain (state/agent-<chainId>-<address>.lock; a second instance exits
+// 2 at once) and signs locally with an explicit nonce (pending must equal latest), gas = simulated gas + 25%,
+// maxFeePerGas under maxFeeGwei, and ETH for gas + 2x the L1 fee. Right before signing, the fees and the nonce are
+// read again. The journal entry is written before the broadcast, and the cycle waits for the receipt before the next
+// step. A journal that cannot be read or trusted stops everything (JOURNAL_CORRUPT); it is never reset.
 //
 // The key: the agent block of the agent config, else of its server config, loaded by server.mjs agentFrom() (the
 // environment, else the root-only env file); never printed or logged, and it must be vault.agent(). Output, the
-// evidence (one JSON file per cycle) and the journal carry addresses, hashes and numbers only. Errors go through
-// lib/chain.mjs redact (RPC URLs cut to [url]).
+// evidence (one JSON file per cycle, mode 600) and the journal (mode 600) carry addresses, hashes and numbers only.
+// Errors go through lib/chain.mjs redact (RPC URLs cut to [url]).
 //
-// Exit: 0 cycle done (possibly nothing to do) | 1 stopped, fail-closed | 2 refused before any chain write
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
+// Exit: 0 cycle done (possibly nothing to do) | 1 stopped, fail-closed | 2 refused before any chain write (also: lock held)
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, linkSync, unlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import {
   encodeFunctionData, getAddress, isAddress, keccak256, parseAbi, parseEventLogs, parseGwei, serializeTransaction, toFunctionSelector,
   formatGwei, getAbiItem, toHex,
@@ -43,7 +50,11 @@ const CENT = 10_000n;
 const JOURNAL_KEEP = 200;
 export const MAX_REFS = 200; // payments per allocate; more -> stop and look (at $0.01 a call that is $2 of fees)
 export const ALLOCATE_GAS_CAP = 3_000_000n; // simulated allocate gas x 1.25 must fit
-export const CLOSE_MARGIN = 300n; // no buy when the market is closed 5 minutes after the pinned block
+export const CLOSE_MARGIN_DEFAULT = 900; // seconds: no buy when the market is closed this long after the pinned block
+export const CLOSE_MARGIN_MIN = 300; // closeMarginSec may not go below 5 minutes
+export const DROP_AFTER_MIN = 300; // dropAfterSec may not go below 5 minutes
+export const DRY_RUN_LABEL = 'dry-run, belum on-chain';
+const HASH_RE = /^0x[0-9a-f]{64}$/;
 let evidenceSeq = 0;
 const GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000000F'; // OP Stack predeploy (Base, Base Sepolia)
 
@@ -78,13 +89,29 @@ const revertData = (call) => (call.returnData && call.returnData !== '0x' ? call
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const min = (...xs) => xs.reduce((a, b) => (b < a ? b : a));
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && isAddress(a) && isAddress(b) && getAddress(a) === getAddress(b);
+/** The provider part of an RPC host (its last two labels): two endpoints of one provider share it. */
+const providerOf = (url) => new URL(url).hostname.toLowerCase().split('.').slice(-2).join('.');
+
+/** text -> file atomically (a fresh temp file, mode 600 from its creation, renamed over the file). */
+function writePrivate(file, text) {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  try {
+    writeFileSync(tmp, text, { mode: 0o600, flag: 'wx' });
+    renameSync(tmp, file);
+  } catch (e) {
+    try { unlinkSync(tmp); } catch { /* never created */ }
+    throw e;
+  }
+}
 
 // ------------------------------------------------------------------ config and mode
 
 /**
- * An agent config: { server: <server config path>, agent?: { keyVar, address, envFile? }, maxBuyUsd, maxFeeGwei,
- * receiptTimeoutSec, dropAfterSec, evidenceDir, journal, logChunk }. The server config gives network, RPC and the
- * deploy record (the vault); its agent block is used unless this config has its own.
+ * An agent config: { server: <server config path>, crossRpc, agent?: { keyVar, address, envFile? }, maxBuyUsd,
+ * maxFeeGwei, closeMarginSec, receiptTimeoutSec, dropAfterSec, evidenceDir, journal, logChunk }. The server config
+ * gives network, RPC and the deploy record (the vault); its agent block is used unless this config has its own.
+ * crossRpc is a second https RPC from another provider than the server's.
  */
 export function loadAgentConfig(path) {
   const file = path.startsWith('/') ? path : `${ROOT}${path}`;
@@ -103,10 +130,15 @@ export function loadAgentConfig(path) {
   try { maxFeeWei = parseGwei(String(a.maxFeeGwei ?? '0.05')); } catch { bad('maxFeeGwei must be a decimal'); }
   if (!(maxFeeWei > 0n)) bad('maxFeeGwei must be above 0');
   const int = (k, d, lo, hi) => { const v = a[k] ?? d; if (!Number.isInteger(v) || v < lo || v > hi) bad(`${k} must be an integer ${lo}..${hi}`); return v; };
+  let crossOk = false;
+  try { crossOk = typeof a.crossRpc === 'string' && new URL(a.crossRpc).protocol === 'https:'; } catch { /* not a URL */ }
+  if (!crossOk) bad('crossRpc must be a second https RPC (another provider than the server RPC)');
+  if (providerOf(a.crossRpc) === providerOf(server.rpc)) bad('crossRpc is on the same provider as the server RPC; it must be another one');
   return {
-    path, server, agent, maxBuy, maxFeeWei,
+    path, server, agent, maxBuy, maxFeeWei, crossRpc: a.crossRpc,
+    closeMargin: BigInt(int('closeMarginSec', CLOSE_MARGIN_DEFAULT, CLOSE_MARGIN_MIN, 3_600)),
     receiptTimeoutSec: int('receiptTimeoutSec', 120, 1, 900),
-    dropAfterSec: int('dropAfterSec', 600, 0, 86_400),
+    dropAfterSec: int('dropAfterSec', 600, DROP_AFTER_MIN, 86_400),
     logChunk: BigInt(int('logChunk', 10_000, 100, 100_000)),
     evidenceDir: a.evidenceDir ?? 'evidence/agent',
     journal: a.journal ?? `state/agent-${server.chainId}.json`,
@@ -138,9 +170,19 @@ export function modeFrom(flags, chainId) {
 
 // ------------------------------------------------------------------ chain access (live); the tests pass their own
 
-/** Everything a cycle needs from the chain. The tests give runCycle an object of the same shape on a simulated chain. */
-export function liveIo(pub, chainId, { pollMs = 2_000 } = {}) {
+/**
+ * Everything a cycle needs from the chain. The tests give runCycle an object of the same shape on a simulated chain.
+ * cross: the second RPC (another provider), read at the primary's pinned blocks.
+ */
+export function liveIo(pub, chainId, { pollMs = 2_000, cross } = {}) {
   const missing = (e) => /not be found|not found/i.test(e?.shortMessage ?? e?.message ?? '');
+  const reach = async (p, block) => {
+    for (let i = 0; i < 30; i += 1) {
+      if (await p.getBlockNumber() >= block) return;
+      await sleep(2_000);
+    }
+    throw new chain.ChainError('DATA_UNAVAILABLE', `the second RPC head did not reach block ${block}`);
+  };
   return {
     chainId, pollMs,
     /** A context pinned at head - 3, at or after minBlock (waits up to a minute for the RPC to get there). */
@@ -177,6 +219,15 @@ export function liveIo(pub, chainId, { pollMs = 2_000 } = {}) {
     },
     l1Fee: (unsigned) => pub.readContract({ address: GAS_PRICE_ORACLE, abi: oracleAbi, functionName: 'getL1Fee', args: [unsigned] }),
     sendRaw: (serializedTransaction) => pub.sendRawTransaction({ serializedTransaction }),
+    blockHash: async (blockNumber) => (await pub.getBlock({ blockNumber })).hash,
+    cross: cross ? {
+      /** A context on the second RPC at the primary's block (waits up to a minute for it to get there). */
+      async ctx({ block, prelude }) {
+        await reach(cross, block);
+        return chain.context(cross, { block, tip: block, ...(prelude?.length ? { prelude } : {}) });
+      },
+      blockHash: async (blockNumber) => (await cross.getBlock({ blockNumber })).hash,
+    } : null,
     /** Revert data of a mined, reverted tx: the same call replayed on the block before it (best effort, may be null). */
     async revertData({ from, to, data }, receipt) {
       try {
@@ -193,24 +244,37 @@ export function liveIo(pub, chainId, { pollMs = 2_000 } = {}) {
 
 // ------------------------------------------------------------------ journal
 
-/** persist false (dry-run): entries are still resolved from the chain for the report, but the file is never written. */
+const pendingOk = (e) => !!e && typeof e === 'object' && HASH_RE.test(e.hash) && (e.otherHash == null || HASH_RE.test(e.otherHash))
+  && Number.isInteger(e.nonce) && e.nonce >= 0 && typeof e.kind === 'string' && Number.isInteger(e.sentAt);
+
+/**
+ * The journal file, or an empty one when there is none yet. A file that cannot be read or trusted is never replaced:
+ * the cycle stops JOURNAL_CORRUPT naming the file, because an empty journal forgets transactions in flight and the
+ * next cycle could sign the same step twice. persist false (dry-run): the file is never written.
+ */
 function loadJournal(path, account, chainId, persist) {
   const file = path.startsWith('/') ? path : `${ROOT}${path}`;
   const empty = { version: 1, agent: account.address, chainId, pending: [], done: [] };
   if (!existsSync(file)) return { file, persist, data: empty };
-  const data = JSON.parse(readFileSync(file, 'utf8'));
-  if (data.version !== 1 || !same(data.agent, account.address) || data.chainId !== chainId || !Array.isArray(data.pending) || !Array.isArray(data.done)) {
-    throw new Error(`journal ${path} belongs to another agent or chain, or is malformed`);
+  const corrupt = (what) => new chain.ChainError('JOURNAL_CORRUPT', `journal ${file} ${what}. Nothing was read from the chain or sent, and the file is left as it is: an empty journal could sign a step twice. Check its transactions on chain, then repair or move the file by hand`);
+  let data;
+  try {
+    data = JSON.parse(readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw corrupt(e instanceof SyntaxError ? 'is not valid JSON' : `cannot be read (${e.code ?? e.name})`);
+  }
+  if (!data || data.version !== 1 || !Array.isArray(data.pending) || !Array.isArray(data.done)) throw corrupt('is malformed (version, pending or done)');
+  const bad = data.pending.findIndex((e) => !pendingOk(e));
+  if (bad >= 0) throw corrupt(`has a malformed pending entry (#${bad}: hash, nonce, kind, sentAt)`);
+  if (!same(data.agent, account.address) || data.chainId !== chainId) {
+    throw new chain.ChainError('JOURNAL_FOREIGN', `journal ${file} belongs to agent ${data.agent} on chain ${data.chainId}, not ${account.address} on chain ${chainId}`);
   }
   return { file, persist, data };
 }
 function saveJournal(j) {
   if (!j.persist) return;
-  mkdirSync(dirname(j.file), { recursive: true });
   j.data.done = j.data.done.slice(-JOURNAL_KEEP);
-  const tmp = `${j.file}.tmp`;
-  writeFileSync(tmp, `${chain.toJson(j.data, 2)}\n`, { mode: 0o600 });
-  renameSync(tmp, j.file);
+  writePrivate(j.file, `${chain.toJson(j.data, 2)}\n`);
 }
 
 // ------------------------------------------------------------------ reads
@@ -297,6 +361,14 @@ async function sendTx(io, cfg, account, journal, { kind, to, data, gas, meta }) 
   const need = gas * fees.maxFeePerGas + 2n * l1;
   const have = await io.balance(from);
   if (have < need) return { ok: false, why: 'AGENT_ETH_LOW', haveWei: have, needWei: need };
+  // Last look, right before signing (Hermes #8, #1): the fee cap on a fresh fee read and on the tx itself, then the
+  // nonce again, since another signer of this key may have sent in the meantime.
+  const feesNow = await io.fees();
+  if (feesNow.maxFeePerGas > cfg.maxFeeWei || tx.maxFeePerGas > cfg.maxFeeWei) {
+    return { ok: false, why: 'GAS_PRICE_OVER_CAP', at: 'sign', maxFeeGwei: formatGwei(feesNow.maxFeePerGas), capGwei: formatGwei(cfg.maxFeeWei) };
+  }
+  const [latestNow, pendingNow] = await Promise.all([io.nonce(from, 'latest'), io.nonce(from, 'pending')]);
+  if (latestNow !== latest || pendingNow !== latest) return { ok: false, why: 'NONCE_CHANGED', latest, latestNow, pendingNow };
   const signed = await account.signTransaction(tx);
   const hash = keccak256(signed);
   const entry = { hash, nonce: Number(latest), kind, to, ...meta, gas, maxFeePerGas: fees.maxFeePerGas, sentAt: Math.floor(Date.now() / 1000) };
@@ -304,7 +376,13 @@ async function sendTx(io, cfg, account, journal, { kind, to, data, gas, meta }) 
   saveJournal(journal); // before the broadcast: a crash or a lost answer still leaves the hash to look up
   try {
     const got = await io.sendRaw(signed);
-    if (got !== hash) return { ok: false, why: 'TX_UNKNOWN', hash, detail: 'the node answered another hash' };
+    if (typeof got !== 'string' || got.toLowerCase() !== hash) {
+      // Both are looked up from now on (Hermes #3): the tx may be known by either.
+      if (typeof got === 'string' && HASH_RE.test(got.toLowerCase())) entry.otherHash = got.toLowerCase();
+      else entry.otherAnswer = 'not a transaction hash';
+      saveJournal(journal);
+      return { ok: false, why: 'TX_UNKNOWN', hash, otherHash: entry.otherHash ?? null, detail: 'the node answered another hash; both stay in the journal' };
+    }
   } catch (e) {
     return { ok: false, why: 'TX_UNKNOWN', hash, detail: chain.redact(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 200) };
   }
@@ -331,13 +409,19 @@ function settleEntry(journal, entry, receipt, status = receipt?.status) {
 async function resolveJournal(io, cfg, account, journal) {
   const out = [];
   for (const e of [...journal.data.pending]) {
-    const r = await io.receipt(e.hash);
-    if (r) {
-      settleEntry(journal, e, r);
-      out.push({ hash: e.hash, kind: e.kind, status: r.status, block: r.blockNumber });
+    const hashes = [e.hash, ...(e.otherHash ? [e.otherHash] : [])]; // the signed hash and the one the node answered
+    let landed = null;
+    for (const h of hashes) {
+      const r = await io.receipt(h);
+      if (r) { landed = { h, r }; break; }
+    }
+    if (landed) {
+      e.landedHash = landed.h;
+      settleEntry(journal, e, landed.r);
+      out.push({ hash: landed.h, kind: e.kind, status: landed.r.status, block: landed.r.blockNumber });
       continue;
     }
-    if (await io.tx(e.hash)) return { stop: 'TX_PENDING', hash: e.hash, out };
+    for (const h of hashes) if (await io.tx(h)) return { stop: 'TX_PENDING', hash: h, out };
     const latest = await io.nonce(account.address, 'latest');
     if (latest > BigInt(e.nonce)) return { stop: 'NONCE_USED_ELSEWHERE', hash: e.hash, nonce: e.nonce, out };
     if (Math.floor(Date.now() / 1000) - e.sentAt < cfg.dropAfterSec) return { stop: 'TX_UNKNOWN_RECENT', hash: e.hash, out };
@@ -345,6 +429,37 @@ async function resolveJournal(io, cfg, account, journal) {
     out.push({ hash: e.hash, kind: e.kind, status: 'dropped' });
   }
   return { out };
+}
+
+// ------------------------------------------------------------------ second RPC (Hermes #4)
+
+/** Allocated events of `logs` from the vault, decoded. */
+const allocatedIn = (logs, vault) => parseEventLogs({ abi: vaultAgentAbi, logs: (logs ?? []).filter((l) => same(l.address, vault)), strict: false }).filter((x) => x.eventName === 'Allocated');
+/** The refs of an Allocated event are exactly the refs sent: same order, authorizer, nonce and amount (Hermes #9). */
+const sameRefs = (got, want) => Array.isArray(got) && got.length === want.length && got.every((g, i) => same(g.authorizer, want[i].authorizer)
+  && typeof g.nonce === 'string' && g.nonce.toLowerCase() === want[i].nonce.toLowerCase() && g.amount === want[i].amount);
+/** What two simulations of one call must share: status, return data, every log (address, topics, data). */
+const callFacts = (c) => chain.toJson({
+  status: c.status, returnData: c.returnData ?? null,
+  logs: (c.logs ?? []).map((l) => [getAddress(l.address), l.topics.map((t) => t.toLowerCase()), l.data.toLowerCase()]),
+});
+
+/**
+ * The second RPC at the same block: same block hash and same vault state, or { mismatch } naming the first
+ * difference. Returns { cctx } (its context, for the simulations of this step) when they agree.
+ */
+async function crossState(io, ctx, params, st, prelude) {
+  const cctx = await io.cross.ctx({ block: ctx.block, prelude });
+  const [h1, h2] = await Promise.all([io.blockHash(ctx.block), io.cross.blockHash(ctx.block)]);
+  if (typeof h1 !== 'string' || typeof h2 !== 'string' || h1.toLowerCase() !== h2.toLowerCase()) return { mismatch: 'block', block: ctx.block, primary: h1 ?? null, cross: h2 ?? null };
+  const st2 = await vaultState(cctx, params);
+  for (const k of ['blockTime', 'balance', 'recorded', 'investTotal', 'spentTotal', 'allocationCount']) {
+    if (st2[k] !== st[k]) return { mismatch: k, block: ctx.block, primary: st[k], cross: st2[k] };
+  }
+  for (const r of params.routes) {
+    if (st2.spent[r.token] !== st.spent[r.token]) return { mismatch: `spent ${r.token}`, block: ctx.block, primary: st.spent[r.token], cross: st2.spent[r.token] };
+  }
+  return { cctx };
 }
 
 // ------------------------------------------------------------------ one cycle
@@ -361,8 +476,9 @@ const verdictOf = (v) => ({
  */
 export async function runCycle({ cfg, mode, io, account, vault, now = () => new Date() }) {
   const ev = {
+    label: mode.send ? 'send' : DRY_RUN_LABEL,
     at: now().toISOString(), mode: mode.send ? 'send' : 'dry-run', network: cfg.server.network, chainId: cfg.server.chainId,
-    vault, agent: account.address, journal: [], state: null, allocate: null, buys: [], stopped: null, sent: [],
+    vault, agent: account.address, journal: [], state: null, cross: [], allocate: null, buys: [], stopped: null, sent: [],
   };
   const stop = (why, extra = {}) => { ev.stopped = { why, ...extra }; return 1; };
   let code = 0;
@@ -373,22 +489,33 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
   }
   ev.code = code;
   const dir = cfg.evidenceDir.startsWith('/') ? cfg.evidenceDir : `${ROOT}${cfg.evidenceDir}`;
-  mkdirSync(dir, { recursive: true });
   evidenceSeq += 1;
   ev.file = join(dir, `agent-${cfg.server.chainId}-${ev.at.replace(/[:.]/g, '-')}-${process.pid}-${evidenceSeq}-${ev.mode}.json`);
-  writeFileSync(ev.file, `${chain.toJson(ev, 2)}\n`);
+  writePrivate(ev.file, `${chain.toJson(ev, 2)}\n`); // mode 600, atomic, like the journal (Hermes #2)
   return { code, ev };
 
   async function cycle() {
     const journal = loadJournal(cfg.journal, account, cfg.server.chainId, mode.send);
     if (journal.data.pending.length) {
+      // Dry-run is read-only (Hermes #5): it neither resolves nor rewrites the journal, and plans nothing on top of
+      // transactions whose fate is open.
+      if (!mode.send) {
+        ev.journal = journal.data.pending.map((e) => ({ hash: e.hash, otherHash: e.otherHash ?? null, kind: e.kind, nonce: e.nonce, status: 'pending' }));
+        return stop('JOURNAL_PENDING', { pending: journal.data.pending.length, detail: 'dry-run does not resolve the journal; the next send cycle does' });
+      }
       const r = await resolveJournal(io, cfg, account, journal);
       ev.journal = r.out;
       if (r.stop) return stop(r.stop, { hash: r.hash, nonce: r.nonce });
     }
+    if (!io.cross) return stop('NO_CROSS_RPC');
 
     let ctx = await io.ctx();
     const params = await chain.vaultParams(ctx, vault);
+    const crossCheck = async (step, c, st, prelude) => {
+      const x = await crossState(io, c, params, st, prelude);
+      ev.cross.push({ step, block: c.block, ok: !x.mismatch, ...(x.mismatch ? { mismatch: x.mismatch } : {}) });
+      return x;
+    };
     try {
       agentMatchesVault(account, params.agent);
     } catch (e) {
@@ -399,6 +526,8 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
     const lag = BigInt(Math.floor(now().getTime() / 1000)) - st.blockTime;
     if (lag > chain.MAX_BLOCK_LAG) return stop('BLOCK_STALE', { lagSec: lag });
     ev.state = { block: ctx.block, ...st };
+    const x0 = await crossCheck('state', ctx, st);
+    if (x0.mismatch) return stop('RPC_MISMATCH', { step: 'state', ...x0 });
     const plan = []; // dry-run: the calls it would have sent, so each later step is judged after them
     const planBlocks = () => (plan.length ? [{ calls: plan }] : undefined);
     let minBlock = 0n;
@@ -420,11 +549,13 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
       if (found.refs.length > MAX_REFS) return stop('TOO_MANY_REFS', { refs: found.refs.length, max: MAX_REFS });
       const refs = found.refs.map(({ authorizer, nonce, amount }) => ({ authorizer, nonce, amount }));
       const data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'allocate', args: [refs] });
-      const [blk] = await chain.simulate(ctx, [{ calls: [{ from: account.address, to: params.address, data }] }]);
-      const c = blk.calls[0];
+      const simOne = async (on) => (await chain.simulate(on, [{ calls: [{ from: account.address, to: params.address, data }] }]))[0].calls[0];
+      const [c, c2] = await Promise.all([simOne(ctx), simOne(x0.cctx)]);
       if (c.status !== '0x1') return stop('ALLOCATE_SIM_REVERTS', { code: errorName(revertData(c)) });
-      const al = parseEventLogs({ abi: vaultAgentAbi, logs: (c.logs ?? []).filter((l) => same(l.address, params.address)), strict: false }).find((x) => x.eventName === 'Allocated');
-      if (!al || al.args.inflow !== inflow || al.args.refs.length !== refs.length) return stop('ALLOCATE_SIM_MISMATCH', { simulatedInflow: al?.args.inflow ?? null });
+      const al = allocatedIn(c.logs, params.address)[0];
+      if (!al || al.args.inflow !== inflow || !sameRefs(al.args.refs, refs)) return stop('ALLOCATE_SIM_MISMATCH', { simulatedInflow: al?.args.inflow ?? null, simulatedRefs: al?.args.refs?.length ?? null });
+      if (callFacts(c2) !== callFacts(c)) return stop('RPC_MISMATCH', { step: 'allocate', block: ctx.block, primary: c.status, cross: c2.status });
+      ev.cross.push({ step: 'allocate', block: ctx.block, ok: true });
       const gas = (BigInt(c.gasUsed) * 125n) / 100n;
       Object.assign(ev.allocate, { simulated: { ok: true, gasUsed: BigInt(c.gasUsed), investTo: al.args.investTo }, gas });
       if (gas > ALLOCATE_GAS_CAP) return stop('ALLOCATE_GAS_HIGH', { gas, cap: ALLOCATE_GAS_CAP });
@@ -436,10 +567,12 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         ev.allocate.tx = res;
         if (res.hash) ev.sent.push(res.hash);
         if (!res.ok) return stop(res.why, { step: 'allocate', hash: res.hash ?? null, reason: res.reason ?? null });
-        const got = parseEventLogs({ abi: vaultAgentAbi, logs: res.receipt.logs.filter((l) => same(l.address, params.address)), strict: false }).find((x) => x.eventName === 'Allocated');
+        const got = allocatedIn(res.receipt.logs, params.address)[0];
         ev.allocate.decision = 'sent';
         ev.allocate.landed = got ? { id: got.args.id, inflow: got.args.inflow, refs: got.args.refs.length, investTo: got.args.investTo } : null;
         if (!got) return stop('ALLOCATE_NO_EVENT', { hash: res.hash });
+        // The landed event must carry exactly the refs that were sent (Hermes #9); more inflow is possible (below).
+        if (!sameRefs(got.args.refs, refs) || got.args.inflow < inflow) return stop('ALLOCATE_EVENT_MISMATCH', { hash: res.hash, landedRefs: got.args.refs.length, landedInflow: got.args.inflow });
         if (got.args.inflow > inflow) ev.allocate.warning = 'INFLOW_GREW: USDC arrived between the scan and the transaction; that part is unattributed';
         minBlock = res.receipt.blockNumber;
       }
@@ -448,6 +581,8 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
     // ---------------- buys: one per token at most, budget and cap room taken before each
     ctx = await io.ctx({ minBlock, prelude: planBlocks() });
     const s2 = await vaultState(ctx, params);
+    const x2 = await crossCheck('buys', ctx, s2, planBlocks());
+    if (x2.mismatch) return stop('RPC_MISMATCH', { step: 'buys', ...x2 });
     let budgetLeft = s2.investTotal - s2.spentTotal;
     const spent = { ...s2.spent };
     for (const r of params.routes) {
@@ -470,11 +605,20 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         continue;
       }
       // The vault does not know market hours: a GO a few minutes before the close could land after it.
-      if (!chain.marketStatus(BigInt(v.source.blockTime) + CLOSE_MARGIN).open) {
+      if (!chain.marketStatus(BigInt(v.source.blockTime) + cfg.closeMargin).open) {
         step.decision = 'skip';
         step.why = 'MARKET_CLOSING';
         continue;
       }
+      // The same buy from the second RPC at the same block, after the same plan: it must succeed with the same result.
+      const cb = await io.cross.ctx({ block: vctx.block, prelude: planBlocks() });
+      const [hb1, hb2] = await Promise.all([io.blockHash(vctx.block), io.cross.blockHash(vctx.block)]);
+      const b2 = hb1 && hb2 && hb1.toLowerCase() === hb2.toLowerCase() ? await chain.buyCheck(cb, params, r, usdIn, account.address) : null;
+      if (!b2 || b2.ok !== true || b2.received !== v.checks.buy.received) {
+        ev.cross.push({ step: `buy ${r.token}`, block: vctx.block, ok: false });
+        return stop('RPC_MISMATCH', { step: 'buy', token: r.token, block: vctx.block, primary: v.checks.buy.received, cross: b2 ? (b2.code ?? b2.received) : 'block hash differs' });
+      }
+      ev.cross.push({ step: `buy ${r.token}`, block: vctx.block, ok: true });
       const data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'buy', args: [r.token, usdIn] });
       if (!mode.send) {
         plan.push({ from: account.address, to: params.address, data });
@@ -497,17 +641,136 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
   }
 }
 
+// ------------------------------------------------------------------ one instance per agent (Hermes #1)
+
+/** One lock per agent key and chain under the project's state/, whatever journal or evidence path a config names. */
+export const lockPathFor = (chainId, address) => `${ROOT}state/agent-${chainId}-${getAddress(address)}.lock`;
+
+const bootId = () => { try { return readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim(); } catch { return null; } };
+/** Start time of a process (field 22 of /proc/<pid>/stat), or null when unknown. */
+function startOf(pid) {
+  try {
+    const s = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    return s.slice(s.lastIndexOf(')') + 2).split(' ')[19] ?? null;
+  } catch {
+    return null;
+  }
+}
+/** The lock's holder: undefined when there is no lock file, null when it cannot be read (counts as running). */
+function readHolder(path) {
+  try {
+    const h = JSON.parse(readFileSync(path, 'utf8'));
+    return h && typeof h === 'object' ? h : null;
+  } catch (e) {
+    return e.code === 'ENOENT' ? undefined : null;
+  }
+}
+const sameHolder = (a, b) => !!a && !!b && a.pid === b.pid && a.start === b.start && a.boot === b.boot && a.at === b.at;
+/** Is the holder still running? Anything unclear says yes (the second instance exits rather than guess). */
+function holderAlive(h) {
+  if (!h || !Number.isInteger(h.pid) || h.pid <= 0) return true;
+  const boot = bootId();
+  if (h.boot && boot && h.boot !== boot) return false; // the machine restarted since
+  try {
+    process.kill(h.pid, 0);
+  } catch (e) {
+    if (e.code === 'ESRCH') return false; // no such process (EPERM: it exists)
+  }
+  const start = startOf(h.pid);
+  return !(h.start && start && start !== h.start); // a different start time: the pid now belongs to another process
+}
+/** Remove a lock whose holder no longer runs, one remover at a time (the .break file); anything else is left alone. */
+function breakStale(path, holder) {
+  const breaker = `${path}.break`;
+  try {
+    writeFileSync(breaker, String(process.pid), { flag: 'wx', mode: 0o600 });
+  } catch (e) {
+    if (e.code === 'EEXIST') return;
+    throw e;
+  }
+  try {
+    const now = readHolder(path);
+    if (now && sameHolder(now, holder) && !holderAlive(now)) unlinkSync(path);
+  } finally {
+    unlinkSync(breaker);
+  }
+}
+
+/**
+ * Exclusive lock for one agent (send mode). The lock file appears whole or not at all (a hard link of a complete temp
+ * file, which fails when the lock exists) and names its holder: pid, process start time, boot id. A holder that no
+ * longer runs (crash, kill -9, reboot) leaves a stale lock that the next start removes. Returns { release } when
+ * taken, { held } (the holder, or null when unreadable) when another instance has it.
+ */
+export function acquireLock(path, meta = {}) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const me = { pid: process.pid, start: startOf(process.pid), boot: bootId(), at: new Date().toISOString(), ...meta };
+  const tmp = `${path}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  writeFileSync(tmp, JSON.stringify(me), { flag: 'wx', mode: 0o600 });
+  try {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        linkSync(tmp, path);
+        let released = false;
+        const release = () => {
+          if (released) return;
+          released = true;
+          process.removeListener('exit', release);
+          if (sameHolder(readHolder(path), me)) unlinkSync(path);
+        };
+        process.once('exit', release);
+        return { release, holder: me };
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+      }
+      const holder = readHolder(path);
+      if (holder === undefined) continue; // released in between: try again
+      if (holderAlive(holder)) return { held: holder };
+      breakStale(path, holder);
+    }
+    return { held: readHolder(path) ?? null };
+  } finally {
+    unlinkSync(tmp);
+  }
+}
+
+/**
+ * The agent: cycles (one, or every mode.every seconds until one does not end 0), in send mode under the agent's
+ * lock. A second send instance gets exit 2 at once, before reading the chain. Returns the exit code.
+ */
+export async function runAgent({ cfg, mode, io, account, vault, lockPath = lockPathFor(cfg.server.chainId, account.address), log = console.log, now }) {
+  let lock = null;
+  if (mode.send) {
+    lock = acquireLock(lockPath, { agent: account.address, chainId: cfg.server.chainId });
+    if (!lock.release) {
+      const h = lock.held;
+      log(`agent refused: another agent instance holds ${lockPath} (${h ? `pid ${h.pid}, since ${h.at}` : 'lock file unreadable'}${existsSync(`${lockPath}.break`) ? `; ${lockPath}.break exists` : ''}). Nothing read or sent. A lock whose process no longer runs is removed at the next start; remove it by hand only when no agent runs.`);
+      return 2;
+    }
+  }
+  try {
+    for (;;) {
+      const { code, ev } = await runCycle({ cfg, mode, io, account, vault, ...(now ? { now } : {}) });
+      log(line(ev));
+      if (code !== 0 || !mode.every) return code;
+      await sleep(mode.every * 1000);
+    }
+  } finally {
+    lock?.release();
+  }
+}
+
 // ------------------------------------------------------------------ CLI
 
 function line(ev) {
   const usd = (x) => `$${formatUsd(BigInt(x))}`;
   const a = ev.allocate;
-  const parts = [`${ev.mode} ${ev.network} vault ${ev.vault} agent ${ev.agent}`];
+  const parts = [`${ev.label} | ${ev.network} vault ${ev.vault} agent ${ev.agent}`];
   if (ev.journal.length) parts.push(`journal ${ev.journal.map((j) => `${j.kind} ${j.status}`).join(', ')}`);
   if (a) parts.push(`allocate ${a.decision ?? 'not done'} (inflow ${usd(a.inflow)}, ${a.refs.length} ref${a.refs.length === 1 ? '' : 's'}${a.tx?.hash ? `, tx ${a.tx.hash}` : ''})`);
   else if (ev.state) parts.push('allocate: no inflow');
   for (const b of ev.buys) parts.push(`buy ${b.token} ${usd(b.usdIn)}: ${b.decision}${b.why ? ` ${b.why}` : ''}${b.verdict?.reasons?.length ? ` [${b.verdict.reasons.join(' ')}]` : ''}${b.tx?.hash ? ` tx ${b.tx.hash}` : ''}`);
-  if (ev.stopped) parts.push(`STOPPED ${ev.stopped.why}`);
+  if (ev.stopped) parts.push(`STOPPED ${ev.stopped.why}${/^(JOURNAL_|RPC_MISMATCH)/.test(ev.stopped.why) && ev.stopped.detail ? `: ${ev.stopped.detail}` : ''}${ev.stopped.why === 'RPC_MISMATCH' ? ` (${ev.stopped.step}${ev.stopped.mismatch ? ` ${ev.stopped.mismatch}` : ''})` : ''}`);
   return `${parts.join(' | ')}\nevidence ${ev.file.replace(ROOT, '')}`;
 }
 
@@ -524,13 +787,8 @@ async function main(argv) {
   } catch (e) {
     return refuse(e.message);
   }
-  const io = liveIo(chain.client(cfg.server.rpc, cfg.server.chainId), cfg.server.chainId);
-  for (;;) {
-    const { code, ev } = await runCycle({ cfg, mode, io, account, vault });
-    console.log(line(ev));
-    if (code !== 0 || !mode.every) return code;
-    await sleep(mode.every * 1000);
-  }
+  const io = liveIo(chain.client(cfg.server.rpc, cfg.server.chainId), cfg.server.chainId, { cross: chain.client(cfg.crossRpc, cfg.server.chainId) });
+  return runAgent({ cfg, mode, io, account, vault });
 }
 
 if (process.argv[1] && new URL(import.meta.url).pathname === process.argv[1]) {

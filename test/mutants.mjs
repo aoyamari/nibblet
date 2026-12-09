@@ -1,7 +1,7 @@
 // Mutation check for all five suites. Each mutant is one source file with one deliberate bug, run through its
 // unchanged suite in a throwaway copy of the project. SIMULATION / READ ONLY, like the suites themselves.
 //
-//   node test/mutants.mjs [vault|chain|server|agent|deploy ...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
+//   node test/mutants.mjs [vault|chain|server|agent|deploy ...] [--only name,...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
 //     writes evidence/t3_mutation_result.txt; exit 0 only if every mutant run is caught
 //
 // Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER], [AGENT], [DEPLOY]) and no
@@ -128,27 +128,42 @@ const MUTANTS = [
   ['agent', 'go-skipped', 'a buy is planned/sent whatever the preflight verdict', [["      if (v.verdict !== 'GO') {", '      if (false) {']]],
   ['agent', 'exec-only', 'only the executable verdict counts (market hours, feed margin, deviation probe ignored)', [["      if (v.verdict !== 'GO') {", "      if (v.executableVerdict !== 'GO') {"]]],
   ['agent', 'unavailable-skip', 'an unavailable preflight skips the token instead of stopping the cycle', [["      if (v.unavailable) return stop('UNAVAILABLE', { step: 'buy', token: r.token, reasons: step.verdict.reasons });\n", '']]],
-  ['agent', 'no-close-margin', 'a GO minutes before the close is bought', [['      if (!chain.marketStatus(BigInt(v.source.blockTime) + CLOSE_MARGIN).open) {', '      if (false) {']]],
+  ['agent', 'no-close-margin', 'a GO minutes before the close is bought', [['      if (!chain.marketStatus(BigInt(v.source.blockTime) + cfg.closeMargin).open) {', '      if (false) {']]],
   ['agent', 'no-budget', 'usdIn ignores the investment budget left', [['      const usdIn = (min(cfg.maxBuy, budgetLeft, capRoom) / CENT) * CENT;', '      const usdIn = (min(cfg.maxBuy, capRoom) / CENT) * CENT;']]],
   ['agent', 'budget-kept', 'the budget is not reduced by a buy earlier in the cycle', [['      budgetLeft -= usdIn;\n', '']]],
   ['agent', 'no-cap', 'usdIn ignores the 40% cap room', [['      const usdIn = (min(cfg.maxBuy, budgetLeft, capRoom) / CENT) * CENT;', '      const usdIn = (min(cfg.maxBuy, budgetLeft) / CENT) * CENT;']]],
   ['agent', 'buy-twice', 'the token list is walked twice in one cycle (two buys per token)', [['    for (const r of params.routes) {\n      const capRoom', '    for (const r of [...params.routes, ...params.routes]) {\n      const capRoom']]],
   ['agent', 'dry-run-sends', 'dry-run sends its allocate and buys', [["      if (!mode.send) {\n        plan.push({ from: account.address, to: params.address, data });\n        ev.allocate.decision = 'planned';", "      if (false) {\n        plan.push({ from: account.address, to: params.address, data });\n        ev.allocate.decision = 'planned';"], ["      if (!mode.send) {\n        plan.push({ from: account.address, to: params.address, data });\n        step.decision = 'planned';", "      if (false) {\n        plan.push({ from: account.address, to: params.address, data });\n        step.decision = 'planned';"]]],
-  ['agent', 'dry-run-journal', 'dry-run writes the journal file', [['  if (!j.persist) return;\n', '']]],
+  ['agent', 'dry-run-resolves', 'dry-run resolves the journal instead of stopping JOURNAL_PENDING (undoes Hermes #5)', [['      if (!mode.send) {\n        ev.journal = journal.data.pending.map(', '      if (false) {\n        ev.journal = journal.data.pending.map(']]],
   ['agent', 'no-nonce-gap', 'sends although pending nonce != latest', [["  if (pending !== latest) return { ok: false, why: 'NONCE_GAP', latest, pending };\n", '']]],
   ['agent', 'no-gas-cap', 'sends at any maxFeePerGas', [["  if (fees.maxFeePerGas > cfg.maxFeeWei) return", '  if (false) return']]],
   ['agent', 'no-eth-check', 'sends without enough ETH for gas', [["  if (have < need) return { ok: false, why: 'AGENT_ETH_LOW', haveWei: have, needWei: need };\n", '']]],
   ['agent', 'journal-late', 'the journal entry is written only after the receipt, not before the broadcast', [['  saveJournal(journal); // before the broadcast: a crash or a lost answer still leaves the hash to look up\n', '']]],
   ['agent', 'no-journal-resolve', 'pending journal entries are ignored at the start of a cycle', [['    if (journal.data.pending.length) {', '    if (false) {']]],
-  ['agent', 'pending-ignored', 'a hash still in the mempool is not waited for', [["    if (await io.tx(e.hash)) return { stop: 'TX_PENDING', hash: e.hash, out };\n", '']]],
+  ['agent', 'pending-ignored', 'a hash still in the mempool is not waited for', [["    for (const h of hashes) if (await io.tx(h)) return { stop: 'TX_PENDING', hash: h, out };\n", '']]],
   ['agent', 'nonce-elsewhere-ignored', 'a journal nonce used by another tx is not a stop', [["    if (latest > BigInt(e.nonce)) return { stop: 'NONCE_USED_ELSEWHERE', hash: e.hash, nonce: e.nonce, out };\n", '']]],
   ['agent', 'drop-unknown-now', 'an unknown hash is dropped (and its step re-signed) at once, not after dropAfterSec', [["    if (Math.floor(Date.now() / 1000) - e.sentAt < cfg.dropAfterSec) return { stop: 'TX_UNKNOWN_RECENT', hash: e.hash, out };\n", '']]],
   ['agent', 'revert-ignored', 'a reverted receipt is treated as success', [["  if (receipt.status !== 'success') {", '  if (false) {']]],
   ['agent', 'inflow-unexplained', 'inflow the logs do not explain is allocated anyway', [["      if (found.transfersTotal !== inflow) return stop('INFLOW_UNEXPLAINED', { inflow, transfersIn: found.transfersTotal });\n", '']]],
-  ['agent', 'allocate-unsimulated', 'allocate is sent whatever eth_simulateV1 said', [["      if (c.status !== '0x1') return stop('ALLOCATE_SIM_REVERTS', { code: errorName(revertData(c)) });\n", ''], ["      if (!al || al.args.inflow !== inflow || al.args.refs.length !== refs.length) return stop('ALLOCATE_SIM_MISMATCH', { simulatedInflow: al?.args.inflow ?? null });\n", '']]],
+  ['agent', 'allocate-unsimulated', 'allocate is sent whatever eth_simulateV1 said', [["      if (c.status !== '0x1') return stop('ALLOCATE_SIM_REVERTS', { code: errorName(revertData(c)) });\n", ''], ["      if (!al || al.args.inflow !== inflow || !sameRefs(al.args.refs, refs)) return stop('ALLOCATE_SIM_MISMATCH', { simulatedInflow: al?.args.inflow ?? null, simulatedRefs: al?.args.refs?.length ?? null });\n", '']]],
   ['agent', 'key-vault-unchecked', 'a key that is not vault.agent() runs the cycle', [['      agentMatchesVault(account, params.agent);\n', '']]],
   ['agent', 'block-stale-ignored', 'a lagging pinned block is used', [["    if (lag > chain.MAX_BLOCK_LAG) return stop('BLOCK_STALE', { lagSec: lag });\n", '']]],
   ['agent', 'no-redact', 'cycle errors go to the evidence unredacted (RPC URL included)', [['{ detail: chain.redact(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 300) }', '{ detail: String(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 300) }']]],
+  // Hermes agent.mjs fixes (9 Dec 2026)
+  ['agent', 'no-lock', '#1: send mode runs without the agent lock (two instances both sign)', [['  if (mode.send) {\n    lock = acquireLock(', '  if (false) {\n    lock = acquireLock(']]],
+  ['agent', 'lock-holder-dead', '#1: every lock holder counts as gone, so a live lock is broken', [['function holderAlive(h) {\n', 'function holderAlive(h) {\n  return false;\n']]],
+  ['agent', 'no-nonce-recheck', '#1: the nonce is not read again right before signing', [["  if (latestNow !== latest || pendingNow !== latest) return { ok: false, why: 'NONCE_CHANGED', latest, latestNow, pendingNow };\n", '']]],
+  ['agent', 'no-fee-recheck', '#8: the fee cap is not checked again right before signing', [['  if (feesNow.maxFeePerGas > cfg.maxFeeWei || tx.maxFeePerGas > cfg.maxFeeWei) {', '  if (false) {']]],
+  ['agent', 'other-hash-dropped', '#3: the hash the node answered is not kept in the journal', [["      if (typeof got === 'string' && HASH_RE.test(got.toLowerCase())) entry.otherHash", '      if (false) entry.otherHash']]],
+  ['agent', 'resolve-signed-hash-only', '#3: the journal looks up only the signed hash', [['    const hashes = [e.hash, ...(e.otherHash ? [e.otherHash] : [])];', '    const hashes = [e.hash];']]],
+  ['agent', 'no-cross-block', '#4: the block hash is not compared with the second RPC', [["  if (typeof h1 !== 'string' || typeof h2 !== 'string' || h1.toLowerCase() !== h2.toLowerCase()) return", '  if (false) return']]],
+  ['agent', 'no-cross-state', '#4: the vault state (balance, so the inflow) is not compared with the second RPC', [["  for (const k of ['blockTime', 'balance', 'recorded', 'investTotal', 'spentTotal', 'allocationCount']) {", '  for (const k of []) {']]],
+  ['agent', 'no-cross-allocate', '#4: the allocate simulation is not compared with the second RPC', [["      if (callFacts(c2) !== callFacts(c)) return stop('RPC_MISMATCH',", "      if (false) return stop('RPC_MISMATCH',"]]],
+  ['agent', 'no-cross-buy', '#4: the buy simulation is not repeated on the second RPC', [['      if (!b2 || b2.ok !== true || b2.received !== v.checks.buy.received) {', '      if (false) {']]],
+  ['agent', 'cross-same-provider', '#4: a crossRpc on the server RPC provider is accepted', [["  if (providerOf(a.crossRpc) === providerOf(server.rpc)) bad(", '  if (false) bad(']]],
+  ['agent', 'dry-run-unlabelled', '#4: dry-run evidence is not labelled as not on chain', [["    label: mode.send ? 'send' : DRY_RUN_LABEL,", "    label: mode.send ? 'send' : 'dry-run',"]]],
+  ['agent', 'refs-count-only', '#9: the simulated Allocated is checked on ref count and inflow only', [['if (!al || al.args.inflow !== inflow || !sameRefs(al.args.refs, refs)) return', 'if (!al || al.args.inflow !== inflow || al.args.refs.length !== refs.length) return']]],
+  ['agent', 'landed-refs-unchecked', '#9: the landed Allocated refs are not compared with the refs sent', [['        if (!sameRefs(got.args.refs, refs) || got.args.inflow < inflow) return', '        if (got.args.inflow < inflow) return']]],
   // deploy.mjs: the mainnet opexWallet rules (9 Dec 2026, receive-only wallet replaced).
   ['deploy', 'retired-allowed', 'a retired role address (the old opexWallet) is accepted in a config', [["  for (const r of ['agent', 'opexWallet']) if (retired(cfg[r])) bad.push", "  for (const r of []) if (retired(cfg[r])) bad.push"]]],
   ['deploy', 'opex-checksum', 'an opexWallet without EIP-55 checksum is accepted', [["for (const r of ['agent', 'opexWallet']) if (cfg[r] !== null && (typeof cfg[r] !== 'string' || !isAddress(cfg[r], { strict: false }) || getAddress(cfg[r]) !== cfg[r]))", "for (const r of ['agent']) if (cfg[r] !== null && (typeof cfg[r] !== 'string' || !isAddress(cfg[r], { strict: false }) || getAddress(cfg[r]) !== cfg[r]))"]]],
@@ -165,8 +180,10 @@ const MUTANTS = [
 const args = process.argv.slice(2);
 const jobsAt = args.indexOf('--jobs');
 const JOBS = jobsAt >= 0 ? Number(args[jobsAt + 1]) : 3;
-const only = args.filter((a, i) => a in TARGETS && i !== jobsAt + 1);
-const selected = MUTANTS.filter(([t]) => !only.length || only.includes(t));
+const onlyAt = args.indexOf('--only'); // --only name,name: just these mutants (a rerun after a harness fix)
+const names = onlyAt >= 0 ? args[onlyAt + 1].split(',') : null;
+const only = args.filter((a, i) => a in TARGETS && (jobsAt < 0 || i !== jobsAt + 1));
+const selected = MUTANTS.filter(([t, n]) => (!only.length || only.includes(t)) && (!names || names.includes(n)));
 
 // Patch everything first: a stale patch is a harness error before any suite runs.
 const sources = Object.fromEntries(Object.entries(TARGETS).map(([t, x]) => [t, readFileSync(`${ROOT}${x.file}`, 'utf8')]));

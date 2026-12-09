@@ -1,8 +1,14 @@
 {
   "server": "config/server.base-sepolia.json",
-  "agent": { "keyVar": "TESTNET_PRIVATE_KEY", "address": "0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b", "envFile": ".env" },
+  "crossRpc": "https://sepolia.base.org",
+  "agent": {
+    "keyVar": "TESTNET_PRIVATE_KEY",
+    "address": "0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b",
+    "envFile": ".env"
+  },
   "maxBuyUsd": "0.5",
   "maxFeeGwei": "0.05",
+  "closeMarginSec": 900,
   "receiptTimeoutSec": 120,
   "dropAfterSec": 600,
   "logChunk": 10000,

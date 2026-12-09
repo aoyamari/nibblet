@@ -164,36 +164,70 @@ node agent.mjs <config> ... --every 300                  # one cycle every 5 min
 `--send` has no testnet path: on any config other than Base mainnet it is refused (exit 2). Testnets and the tests use
 dry-run, or the simulated chain in `test/agent.sim.mjs`.
 
+**One instance.** Send mode takes a lock per agent key and chain, `state/agent-<chainId>-<address>.lock`, before it
+reads the chain. A second send instance exits 2 at once. The lock file names its holder (pid, process start time,
+boot id). When that process no longer runs (crash, `kill -9`, reboot), the next start removes the lock and takes it.
+An unreadable lock counts as held. Dry-run takes no lock: it never signs.
+
+**Config** (`config/agent.base.json`):
+
+- `crossRpc`: a second https RPC from another provider than the server's. Required.
+- `closeMarginSec`: 900 by default; 300 at least.
+- `dropAfterSec`: 600 by default; 300 at least.
+
 **One cycle.**
 
 1. **Journal.** Every transaction this agent signed earlier without a known outcome is resolved first, from its
    receipt, the mempool and the agent's nonce. A hash that is still unclear stops the cycle: nothing is resent blind.
+   - When the node answered another hash than the signed one, both are kept, and both are looked up.
+   - A journal file that cannot be read or trusted stops the cycle (`JOURNAL_CORRUPT`), with the file's path. It is
+     never reset: an empty journal forgets transactions in flight. It has to be checked against the chain and repaired
+     or moved by hand.
 2. **Allocate.** When the vault's USDC balance is above `recordedBalance`:
    - the payments behind it are read from chain logs: a USDC `Transfer` to the vault with the payer's
      `AuthorizationUsed` right before it in the same transaction, after the last `Allocated`;
    - the `Transfer` logs must add up to the whole inflow, or the cycle stops (`INFLOW_UNEXPLAINED`);
-   - `allocate(refs)` must succeed in `eth_simulateV1` from the agent, with `Allocated` showing that inflow, before it
-     is sent.
+   - `allocate(refs)` must succeed in `eth_simulateV1` from the agent before it is sent. The simulated `Allocated` must
+     show that inflow and exactly those refs (authorizer, nonce and amount of each, in order). The landed event is
+     checked the same way (`ALLOCATE_EVENT_MISMATCH`).
 3. **Buys.** At most one buy per token per cycle:
    - `usdIn = min(maxBuyUsd, budget left, the token's room under the 40% cap)`, in whole cents; under the vault minimum
      the token is skipped;
    - a buy is sent only on GO from `lib/chain.mjs` `preflight()`: market open (NYSE calendar, block time), feed age,
      blackout, canonical route, B20 policy, quote deviation, and `vault.buy` simulated from the agent;
-   - no buy when the market closes within 5 minutes of the pinned block (the vault does not know market hours).
+   - no buy when the market closes within `closeMarginSec` (15 minutes by default) of the pinned block; the vault does
+     not know market hours.
+
+**Second RPC.** The same facts are read again from `crossRpc`, at the same block:
+
+- the block hash;
+- the vault state: USDC balance, so the inflow, `recordedBalance`, budget and spent per token;
+- the `allocate` simulation: status, return data and every log;
+- each buy that would be sent: `vault.buy` succeeds with the same amount received.
+
+Any difference stops the cycle (`RPC_MISMATCH`).
 
 **Fail-closed.** These stop the cycle (exit 1) and nothing more is sent: a failed read, a lagging block, a nonce gap
 (pending ≠ latest), `maxFeePerGas` over `maxFeeGwei`, too little ETH (gas × maxFee + 2 × L1 fee), a simulation that
-reverts, a reverted receipt, or no receipt.
+reverts, a reverted receipt, or no receipt. Also: the two RPCs disagree, or the journal is corrupt.
 
 **Sending.**
 
 - Each transaction is signed locally with an explicit nonce and gas = simulated gas × 1.25.
-- Its journal entry (`state/agent-<chainId>.json`, mode 600, not in git) is written before the broadcast, and the
-  cycle waits for the receipt before the next step.
-- In dry-run, each planned buy is judged after the allocate and buys planned before it, so the plan is the one a send
-  would follow at that block.
+- Right before signing, the fees are read again and checked against `maxFeeGwei`, then the nonce is read again
+  (latest and pending must still be the planned nonce, else `NONCE_CHANGED`).
+- Its journal entry (`state/agent-<chainId>.json`, mode 600, not in git) is written after signing and before the
+  broadcast, and the cycle waits for the receipt before the next step.
 
-**Output.** One evidence file per cycle (`evidence/agent/`) holds addresses, hashes, verdicts and amounts only. The
+**Dry-run** is read-only:
+
+- each planned buy is judged after the allocate and buys planned before it, so the plan is the one a send would
+  follow at that block;
+- it neither resolves nor writes the journal: with open transactions in it, it stops `JOURNAL_PENDING`;
+- its evidence and its output line say `dry-run, belum on-chain`.
+
+**Output.** One evidence file per cycle (`evidence/agent/`, mode 600, written atomically like the journal) holds
+addresses, hashes, verdicts and amounts only. The
 key comes from the config's `agent` block (the environment, else `/etc/stocksmaxxing/server.env`), must be
 `vault.agent()`, and is never printed.
 
