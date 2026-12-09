@@ -1,0 +1,155 @@
+{
+  "label": "dry-run, belum on-chain",
+  "at": "2026-12-09T15:07:35.568Z",
+  "mode": "dry-run",
+  "network": "base",
+  "chainId": 8453,
+  "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+  "agent": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd",
+  "journal": [],
+  "state": {
+    "block": "68192397",
+    "blockTime": "1796828855",
+    "balance": "2110000",
+    "recorded": "0",
+    "investTotal": "0",
+    "spentTotal": "0",
+    "allocationCount": "0",
+    "spent": {
+      "0xb20000000000000000000078ee7ce2fE4908108C": "0",
+      "0xb200000000000000000000C2e324d24d7eEcd1fb": "0",
+      "0xb2000000000000000000002D0BA3164cc74f58B7": "0",
+      "0xb2000000000000000000001e800a7f5189430cD0": "0"
+    }
+  },
+  "cross": [
+    {
+      "step": "state",
+      "block": "68192397",
+      "ok": true
+    },
+    {
+      "step": "allocate",
+      "block": "68192397",
+      "ok": true
+    },
+    {
+      "step": "buys",
+      "block": "68192402",
+      "ok": true
+    },
+    {
+      "step": "buy 0xb20000000000000000000078ee7ce2fE4908108C",
+      "block": "68192403",
+      "ok": true
+    },
+    {
+      "step": "buy 0xb2000000000000000000002D0BA3164cc74f58B7",
+      "block": "68192406",
+      "ok": true
+    }
+  ],
+  "allocate": {
+    "inflow": "2110000",
+    "refs": [
+      {
+        "authorizer": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+        "nonce": "0xb7a340793ac298883ab6888122e1cb1136857d425a8778a4e1f1c356bdfd2b4b",
+        "amount": "10000",
+        "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+        "block": "68139446"
+      }
+    ],
+    "refsTotal": "10000",
+    "transfersIn": "2110000",
+    "unattributed": "2100000",
+    "claimedLeftOut": 0,
+    "lastAllocation": null,
+    "scanned": {
+      "from": "68131665",
+      "to": "68192397"
+    },
+    "simulated": {
+      "ok": true,
+      "gasUsed": "265192",
+      "investTo": "1277000"
+    },
+    "gas": "331490",
+    "decision": "planned"
+  },
+  "buys": [
+    {
+      "token": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "budgetLeft": "1277000",
+      "capRoom": "510800",
+      "usdIn": "500000",
+      "verdict": {
+        "verdict": "GO",
+        "marketVerdict": "GO",
+        "executableVerdict": "GO",
+        "unavailable": false,
+        "reasons": [],
+        "block": "68192403",
+        "blockTime": "1796828856",
+        "feedAge": "827",
+        "deviationBps": -38,
+        "gas": "458596"
+      },
+      "decision": "planned"
+    },
+    {
+      "token": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "budgetLeft": "777000",
+      "capRoom": "510800",
+      "usdIn": "500000",
+      "verdict": {
+        "verdict": "NO_GO",
+        "marketVerdict": "NO_GO",
+        "executableVerdict": "NO_GO",
+        "unavailable": false,
+        "reasons": [
+          "FEED_STALE",
+          "StalePrice"
+        ],
+        "block": "68192404",
+        "blockTime": "1796828856",
+        "feedAge": "57102",
+        "deviationBps": -10,
+        "gas": null
+      },
+      "decision": "skip",
+      "why": "NO_GO"
+    },
+    {
+      "token": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "budgetLeft": "777000",
+      "capRoom": "510800",
+      "usdIn": "500000",
+      "verdict": {
+        "verdict": "GO",
+        "marketVerdict": "GO",
+        "executableVerdict": "GO",
+        "unavailable": false,
+        "reasons": [],
+        "block": "68192406",
+        "blockTime": "1796828857",
+        "feedAge": "4713",
+        "deviationBps": 8,
+        "gas": "373142"
+      },
+      "decision": "planned"
+    },
+    {
+      "token": "0xb2000000000000000000001e800a7f5189430cD0",
+      "budgetLeft": "277000",
+      "capRoom": "510800",
+      "usdIn": "270000",
+      "decision": "skip",
+      "why": "BUDGET_LEFT_UNDER_MINIMUM"
+    }
+  ],
+  "stopped": null,
+  "sent": [],
+  "code": 0,
+  "file": "/root/stocksmaxxing/evidence/agent/agent-8453-2026-12-09T15-07-35-568Z-3185305-1-dry-run.json"
+}

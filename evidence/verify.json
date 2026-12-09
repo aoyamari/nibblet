@@ -1,5 +1,5 @@
 {
- "at": "2026-12-09T14:03:00.642Z",
+ "at": "2026-12-09T15:15:44.956Z",
  "tool": "lab/verify.mjs (read only)",
  "deployTx": "0xcea3780d3a28104f42cf9c4e1ed31e37240f0ce2b5b2fe184ad61026c9bb06b3",
  "kind": "stocksmaxxing-verify",
@@ -9,7 +9,7 @@
  "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
  "deployBlock": "68131665",
- "block": "68173016",
+ "block": "68194840",
  "labels": {
   "seed": "builder seed, not revenue",
   "selfPayment": "self-payment, test not traction",
@@ -59,41 +59,41 @@
    "label": "unattributed inflow, not revenue"
   },
   "reserve": {
-   "raw": "0",
-   "usd": "0.00"
+   "raw": "633000",
+   "usd": "0.633"
   },
   "opexOut": {
-   "raw": "0",
-   "usd": "0.00"
+   "raw": "200000",
+   "usd": "0.20"
   },
   "investBudget": {
-   "raw": "0",
-   "usd": "0.00"
+   "raw": "1277000",
+   "usd": "1.277"
   },
   "invested": {
-   "raw": "0",
-   "usd": "0.00"
+   "raw": "1000000",
+   "usd": "1.00"
   },
   "budgetLeft": {
+   "raw": "277000",
+   "usd": "0.277"
+  },
+  "unallocated": {
    "raw": "0",
    "usd": "0.00"
   },
-  "unallocated": {
-   "raw": "2110000",
-   "usd": "2.11"
-  },
   "usdcBalance": {
-   "raw": "2110000",
-   "usd": "2.11"
+   "raw": "910000",
+   "usd": "0.91"
   },
-  "purchases": 0
+  "purchases": 2
  },
  "tokens": [
   {
    "address": "0xb20000000000000000000078ee7ce2fE4908108C",
    "symbol": "NVDAc",
-   "balance": "0",
-   "bought": "0"
+   "balance": "377130",
+   "bought": "377130"
   },
   {
    "address": "0xb200000000000000000000C2e324d24d7eEcd1fb",
@@ -104,8 +104,8 @@
   {
    "address": "0xb2000000000000000000002D0BA3164cc74f58B7",
    "symbol": "GOOGLc",
-   "balance": "0",
-   "bought": "0"
+   "balance": "175428",
+   "bought": "175428"
   },
   {
    "address": "0xb2000000000000000000001e800a7f5189430cD0",
@@ -142,31 +142,181 @@
    "nonce": null
   }
  ],
- "unallocatedInflows": [
+ "unallocatedInflows": [],
+ "outflows": [
   {
-   "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
-   "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
-   "kind": "x402",
-   "label": "self-payment, test not traction",
+   "tx": "0x9d4c9694039b6b07667e2880fb960cbe30db51d3e9dbceabdcf02400dc7dc7db",
+   "block": "68193833",
+   "to": "0x9599063056DF994490b919afC26b396879c8C38d",
    "amount": {
-    "raw": "10000",
-    "usd": "0.01"
-   }
+    "raw": "200000",
+    "usd": "0.20"
+   },
+   "kind": "opex"
   },
   {
-   "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
-   "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
-   "kind": "seed",
-   "label": "builder seed, not revenue",
+   "tx": "0xa893a1688095249bf87a525bb03b5b917c21a80a1c85d9be0fa53ad16fe2f3cf",
+   "block": "68193848",
+   "to": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
    "amount": {
-    "raw": "2100000",
-    "usd": "2.10"
-   }
+    "raw": "500000",
+    "usd": "0.50"
+   },
+   "kind": "buy"
+  },
+  {
+   "tx": "0x7cb5c02820ab6e80b9298f68d763d7c8861b498034dc162876cc006b069afe59",
+   "block": "68193866",
+   "to": "0xB1987CAD1682841b4b641d50E520777eC5Ab5542",
+   "amount": {
+    "raw": "500000",
+    "usd": "0.50"
+   },
+   "kind": "buy"
   }
  ],
- "outflows": [],
- "allocations": [],
- "purchases": [],
+ "allocations": [
+  {
+   "id": "1",
+   "tx": "0x9d4c9694039b6b07667e2880fb960cbe30db51d3e9dbceabdcf02400dc7dc7db",
+   "block": "68193833",
+   "inflow": {
+    "raw": "2110000",
+    "usd": "2.11"
+   },
+   "reserve": {
+    "raw": "633000",
+    "usd": "0.633"
+   },
+   "opex": {
+    "raw": "200000",
+    "usd": "0.20"
+   },
+   "invest": {
+    "raw": "1277000",
+    "usd": "1.277"
+   },
+   "investFrom": "0",
+   "investTo": "1277000",
+   "refs": [
+    {
+     "authorizer": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+     "nonce": "0xb7a340793ac298883ab6888122e1cb1136857d425a8778a4e1f1c356bdfd2b4b",
+     "amount": "10000",
+     "backed": true,
+     "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e"
+    }
+   ],
+   "inflows": [
+    {
+     "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+     "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+     "kind": "x402",
+     "label": "self-payment, test not traction",
+     "amount": "10000"
+    },
+    {
+     "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+     "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+     "kind": "seed",
+     "label": "builder seed, not revenue",
+     "amount": "2100000"
+    }
+   ]
+  }
+ ],
+ "purchases": [
+  {
+   "tx": "0xa893a1688095249bf87a525bb03b5b917c21a80a1c85d9be0fa53ad16fe2f3cf",
+   "block": "68193848",
+   "token": "0xb20000000000000000000078ee7ce2fE4908108C",
+   "symbol": "NVDAc",
+   "amountIn": {
+    "raw": "500000",
+    "usd": "0.50"
+   },
+   "amountOut": "377130",
+   "clPrice": "13212983965",
+   "multiplier": "1000537939576369481",
+   "spentFrom": "0",
+   "spentTo": "500000",
+   "allocations": [
+    "1"
+   ],
+   "fundedBy": [
+    {
+     "allocationId": "1",
+     "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+     "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+     "kind": "x402",
+     "label": "self-payment, test not traction",
+     "amount": "2369",
+     "basis": "approx"
+    },
+    {
+     "allocationId": "1",
+     "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+     "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+     "kind": "seed",
+     "label": "builder seed, not revenue",
+     "amount": "497631",
+     "basis": "approx"
+    }
+   ],
+   "fundedByAllocation": [
+    {
+     "id": "1",
+     "amount": "500000",
+     "basis": "exact"
+    }
+   ]
+  },
+  {
+   "tx": "0x7cb5c02820ab6e80b9298f68d763d7c8861b498034dc162876cc006b069afe59",
+   "block": "68193866",
+   "token": "0xb2000000000000000000002D0BA3164cc74f58B7",
+   "symbol": "GOOGLc",
+   "amountIn": {
+    "raw": "500000",
+    "usd": "0.50"
+   },
+   "amountOut": "175428",
+   "clPrice": "28524753161",
+   "multiplier": "1000377118676784179",
+   "spentFrom": "500000",
+   "spentTo": "1000000",
+   "allocations": [
+    "1"
+   ],
+   "fundedBy": [
+    {
+     "allocationId": "1",
+     "tx": "0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e",
+     "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+     "kind": "x402",
+     "label": "self-payment, test not traction",
+     "amount": "2369",
+     "basis": "approx"
+    },
+    {
+     "allocationId": "1",
+     "tx": "0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a",
+     "from": "0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE",
+     "kind": "seed",
+     "label": "builder seed, not revenue",
+     "amount": "497631",
+     "basis": "approx"
+    }
+   ],
+   "fundedByAllocation": [
+    {
+     "id": "1",
+     "amount": "500000",
+     "basis": "exact"
+    }
+   ]
+  }
+ ],
  "otherEvents": [],
  "checks": [
   {
@@ -182,27 +332,27 @@
   {
    "name": "USDC balance = all USDC in - all USDC out since deploy (no transfer missed)",
    "pass": true,
-   "detail": "2.11 vs 2.11 - 0.00"
+   "detail": "0.91 vs 2.11 - 1.20"
   },
   {
    "name": "allocationCount = Allocated events",
    "pass": true,
-   "detail": "0 vs 0"
+   "detail": "1 vs 1"
   },
   {
    "name": "reservedUSDC = sum of Allocated.reserve",
    "pass": true,
-   "detail": "0 vs 0"
+   "detail": "633000 vs 633000"
   },
   {
    "name": "investTotal = sum of Allocated invest ranges, contiguous",
    "pass": true,
-   "detail": "0 vs 0"
+   "detail": "1277000 vs 1277000"
   },
   {
    "name": "spentTotal = sum of Purchased.usdIn, spent ranges contiguous",
    "pass": true,
-   "detail": "0 vs 0"
+   "detail": "1000000 vs 1000000"
   },
   {
    "name": "recordedBalance = reservedUSDC + investTotal - spentTotal",
