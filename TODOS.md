@@ -16,11 +16,23 @@
 
 ### Pindahin service preflight ke mainnet setelah vault mainnet di-deploy
 
-**What:** Setelah `deploy.mjs deploy config/vault.base.json --send --mainnet` (izin builder, setelah gerbang Rabu) nulis `deployments/base.json`: ganti argumen config di `deploy/stocksmaxxing-preflight.service` dari `config/server.base-sepolia.json` ke `config/server.base.json`, salin ke `/etc/systemd/system/`, `systemctl daemon-reload`, `systemctl restart stocksmaxxing-preflight`. Habis itu cek `https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.5` → 402 dengan `payTo` = vault mainnet, asset USDC native `0x8335…2913`, `eip155:8453`, `eip3009`. Caddy nggak perlu diubah.
+**What:** Setelah `deploy.mjs deploy config/vault.base.json --send --mainnet` (izin builder, setelah gerbang Rabu) nulis `deployments/base.json`: ganti argumen config di `deploy/stocksmaxxing-preflight.service` dari `config/server.base-sepolia.json` ke `config/server.base.json`, salin ke `/etc/systemd/system/`, `systemctl daemon-reload`, `systemctl restart stocksmaxxing-preflight`. Habis itu cek `https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.5` → 402 dengan `payTo` = vault mainnet, asset USDC native `0x8335…2913`, `eip155:8453`, `eip3009`. Caddy nggak perlu diubah. Baris start di journal harus ada `agent 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd (= vault.agent(), key loaded)`. Config mainnet punya blok `agent`, dan server nolak start kalau key-nya bukan `vault.agent()`.
 
 **Why:** T7 (8 Des malam) jalan di Base Sepolia karena vault mainnet belum ada, dan `payTo` cuma boleh dari record deploy. Vault Sepolia yang dipakai: `0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52` (redeploy 8 Des, bytecode setelah audit; yang lama `0xC277…` dicatat di `deployments/base-sepolia.pre-audit.json`).
 
 **Context:** Begitu jalan di mainnet, siapa pun yang nemu URL-nya bisa bayar $0,01 dan CDP bakal settle beneran ke vault. Itu memang jalur R2, tapi gerbang R2 (pembayaran pertama yang dilabelin) tetap keputusan builder. Unit pakai `DynamicUser`, `EnvironmentFile=/etc/stocksmaxxing/server.env` (isinya cuma 2 key CDP, root 600), `NODE_OPTIONS=--dns-result-order=ipv4first`. Caddy di VPS ini `admin off`, jadi tiap perubahan Caddyfile harus restart Caddy (nggak bisa reload).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** deploy vault mainnet
+
+### Isi ETH gas wallet agent sebelum pembelian vault pertama
+
+**What:** Kirim ETH Base mainnet ke agent `0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd`. Jumlahnya ikutin baris `gas agent buat 10x` di `node deploy.mjs check config/vault.base.json`. Waktu dicek 9 Des ±10:20 WIB: 10× (allocate + buy) = 0,000038 ETH (±$0,05 di ETH $1.414), saran isi ±0,00019 ETH (×5 buat lonjakan base fee).
+
+**Why:** Agent yang manggil `allocate` dan `buy`. Saldonya sekarang 0, jadi pembelian vault pertama bakal gagal di mempool.
+
+**Context:** Builder yang ngisi. Jangan pakai wallet opex (`0x1E96…6FEc`, receive-only). Gas per tx dari simulasi `eth_simulateV1` di vault baru: allocate 1 ref 265.192 gas, buy NVDAc 366.884 gas, base fee 0,005 gwei. L1 data fee ±0,0000000014 ETH per pasang, jadi bisa diabaikan.
 
 **Effort:** S
 **Priority:** P1

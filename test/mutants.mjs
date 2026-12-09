@@ -114,6 +114,11 @@ const MUTANTS = [
   ['server', 'etag', 'paid answers carry an ETag again (undoes Hermes r2 #10)', [["  app.set('etag', false); // Hermes r2 #10\n", '']]],
   ['server', 'conditional-304', 'conditional headers kept: If-None-Match: * gets an empty, settled 304 (Hermes r2 #10)', [["    delete req.headers['if-none-match'];\n    delete req.headers['if-modified-since'];\n", '']]],
   ['server', 'usd-raw', 'the cache binds the raw usd text, "0.50" is not "0.5" (undoes Hermes r2 #11)', [['res.locals.input = { token, usdIn, usd: formatUsd(usdIn) };', 'res.locals.input = { token, usdIn, usd: req.query.usd };']]],
+  ['server', 'agent-env-kept', 'the agent key stays in process.env after it is loaded (T10)', [['    delete env[AGENT_KEY_VAR];\n    if (a) delete env[a.keyVar];\n', '']]],
+  ['server', 'agent-key-in-error', 'an invalid agent key is quoted in the error, and so in the journal (T10)', [['throw new Error(`${a.keyVar} is not a valid private key`); // never the library message: it could quote the value', 'throw new Error(`${a.keyVar} is not a valid private key: ${key}`);']]],
+  ['server', 'agent-address-unchecked', 'any agent key is accepted, whatever address the config names (T10)', [['    if (account.address !== getAddress(a.address)) throw new Error(`${a.keyVar} is not the key of agent ${a.address}`);\n', '']]],
+  ['server', 'agent-vault-unchecked', 'the server starts holding a key that is not vault.agent() (T10)', [['  agentMatchesVault(agent, setup.agent);\n', '']]],
+  ['server', 'agent-checksum', 'an unchecksummed agent address is accepted in the config (T10)', [['\n      && getAddress(a.address) === a.address && (a.envFile', '\n      && (a.envFile']]],
   ['server', 'retry-after-fixed', '409 Retry-After is a fixed 5 s, not the time left (undoes Hermes r2 #12)', [["if (live) return refuse(res, 409, 'PAYMENT_IN_FLIGHT', holdRetryAfter(live));", "if (live) return refuse(res, 409, 'PAYMENT_IN_FLIGHT', 5);"]]],
 ];
 

@@ -1,10 +1,10 @@
 {
- "at": "2026-12-09T02:26:11.619Z",
+ "at": "2026-12-09T04:20:12.425Z",
  "rpc": "default public Base RPC (URL not recorded)",
- "passed": 97,
+ "passed": 104,
  "failed": 0,
  "info": {
-  "baseBlock": "67963594",
+  "baseBlock": "67997766",
   "fixtureBlock": "67700000",
   "times": {
    "open": "1796918400",
@@ -14,7 +14,7 @@
    "x402Version": 2,
    "error": "Payment required",
    "resource": {
-    "url": "http://127.0.0.1:41063/preflight?token=NVDAc&usd=0.5",
+    "url": "http://127.0.0.1:43561/preflight?token=NVDAc&usd=0.5",
     "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault's own buy() simulates successfully from its agent at the same block (budget, cap, minimum, deviation are the vault's).",
     "mimeType": "application/json"
    },
@@ -24,7 +24,7 @@
      "network": "eip155:8453",
      "amount": "10000",
      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-     "payTo": "0x7AC1E74A5A23d6484eA264f5Ba516520f211B01F",
+     "payTo": "0x2F3D6EbF5308111456Aa15520Ba8befFAcF52A21",
      "maxTimeoutSeconds": 120,
      "extra": {
       "name": "USD Coin",
@@ -148,7 +148,7 @@
    "group": "A free",
    "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01), maxTimeoutSeconds 120 (T7)",
    "pass": true,
-   "detail": "exact eip155:8453 payTo 0x7AC1E74A5A23d6484eA264f5Ba516520f211B01F asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 120"
+   "detail": "exact eip155:8453 payTo 0x2F3D6EbF5308111456Aa15520Ba8befFAcF52A21 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 120"
   },
   {
    "group": "A free",
@@ -166,13 +166,13 @@
    "group": "A free",
    "case": "behind the loopback proxy (Caddy): the 402 resource URL takes the forwarded https scheme; direct stays http (T7)",
    "pass": true,
-   "detail": "https://127.0.0.1:41063/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:41063/preflight?token=NVDAc&usd=0.5"
+   "detail": "https://127.0.0.1:43561/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:43561/preflight?token=NVDAc&usd=0.5"
   },
   {
    "group": "A free",
    "case": "/health is free: payTo, asset, minUsd from the vault, market state (open + New York time), no-store (Hermes #12)",
    "pass": true,
-   "detail": "minUsd 0.5 market {\"open\":false,\"why\":\"AFTER_CLOSE\",\"newYork\":\"2026-12-08 Tue 21:24\",\"note\":\"free hint from the server clock; the paid verdict uses the block time and is charged when the market is closed too (NO_GO MARKET_CLOSED)\"}"
+   "detail": "minUsd 0.5 market {\"open\":false,\"why\":\"AFTER_CLOSE\",\"newYork\":\"2026-12-08 Tue 23:18\",\"note\":\"free hint from the server clock; the paid verdict uses the block time and is charged when the market is closed too (NO_GO MARKET_CLOSED)\"}"
   },
   {
    "group": "A free",
@@ -214,7 +214,7 @@
    "group": "A free",
    "case": "request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7)",
    "pass": true,
-   "detail": "[{\"at\":\"2026-12-09T02:24:55.467Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":400,\"ms\":1,\"token\":null,\"usd\":null,\"code\":\"BAD_INPUT\"},{\"at\":\"2026-12-09T02:24:55.470Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"other\",\"status\":404,\"ms\":2,\"token\":null,\"usd\":null}]"
+   "detail": "[{\"at\":\"2026-12-09T04:18:49.981Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":400,\"ms\":1,\"token\":null,\"usd\":null,\"code\":\"BAD_INPUT\"},{\"at\":\"2026-12-09T04:18:49.984Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"other\",\"status\":404,\"ms\":3,\"token\":null,\"usd\":null}]"
   },
   {
    "group": "B paid",
@@ -266,7 +266,7 @@
   },
   {
    "group": "B paid",
-   "case": "no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10)",
+   "case": "no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10)",
    "pass": true,
    "detail": "etag null / retries 200 200 / new 200 GO"
   },
@@ -280,7 +280,7 @@
    "group": "B paid",
    "case": "same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After within the time its first request can still take (verify + chain read + settle bounds); verify === v+1, one settlement (T2, Hermes #4, r2 #12)",
    "pass": true,
-   "detail": "200 GO / 409 PAYMENT_IN_FLIGHT Retry-After 35 verify +1"
+   "detail": "200 GO / 409 PAYMENT_IN_FLIGHT Retry-After 50 verify +1"
   },
   {
    "group": "B paid",
@@ -394,7 +394,7 @@
    "group": "B paid",
    "case": "request log: one JSON line per request, no payment header content; no hold left behind",
    "pass": true,
-   "detail": "65 request lines, e.g. {\"at\":\"2026-12-09T02:24:55.902Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":200,\"ms\":423,\"token\":\"NVDAc\",\"usd\":\"0.5\",\"verdict\":\"GO\"}"
+   "detail": "65 request lines, e.g. {\"at\":\"2026-12-09T04:18:50.488Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":200,\"ms\":493,\"token\":\"NVDAc\",\"usd\":\"0.5\",\"verdict\":\"GO\"}"
   },
   {
    "group": "C faults",
@@ -430,7 +430,7 @@
    "group": "C faults",
    "case": "settle answer lost after settling -> chain says paid -> 200 + PAYMENT-RESPONSE with the real tx; settle_unknown logged (Hermes #9)",
    "pass": true,
-   "detail": "200 tx 0xec4e842b05 log error/paid"
+   "detail": "200 tx 0xb5c86e36cb log error/paid"
   },
   {
    "group": "C faults",
@@ -466,13 +466,13 @@
    "group": "C faults",
    "case": "once that transfer lands, the retry -> 200 + the receipt of that one transaction; settled once, no second payment asked",
    "pass": true,
-   "detail": "200 tx 0xf11ca24054 settled +1"
+   "detail": "200 tx 0x24fcc46a71 settled +1"
   },
   {
    "group": "C faults",
    "case": "facilitator 5xx on settle, nothing sent -> 502 SETTLEMENT_PENDING (no facilitator text), facilitator_unhealthy logged, failedSettle 0; retry while still valid -> 502 PENDING + Retry-After, no new verify or settle (Hermes r2 #3, #7)",
    "pass": true,
-   "detail": "502 SETTLEMENT_PENDING: retry with the same payment, do not pay again / 502 Retry-After 12 unhealthy settle/error"
+   "detail": "502 SETTLEMENT_PENDING: retry with the same payment, do not pay again / 502 Retry-After 11 unhealthy settle/error"
   },
   {
    "group": "C faults",
@@ -484,7 +484,7 @@
    "group": "C faults",
    "case": "settle transaction mined and reverted, nonce unused -> 402 settle_failed with that tx in PAYMENT-RESPONSE (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13, r2 #7)",
    "pass": true,
-   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"settle_failed\",\"transaction\":\"0x2444e22c0103642e6faa71c8b59a5c5d4959827052fe88cada62dd1a0e3c8de4\",\"network\":\"eip155:845 failedSettle 1"
+   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"settle_failed\",\"transaction\":\"0x6f0692e61a579b3eda74248a8b6ead6e46cbfdce90a98575af2ac80dbce7e7db\",\"network\":\"eip155:845 failedSettle 1"
   },
   {
    "group": "C faults",
@@ -502,7 +502,7 @@
    "group": "C faults",
    "case": "payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1)",
    "pass": true,
-   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"authorization_used_elsewhere\",\"transaction\":\"\",\"network\":\"eip155:8453\",\"payer\":\"0xf3C73A814d41A6903EC2f4449BB41ff60DAC4 failedSettle 1"
+   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"authorization_used_elsewhere\",\"transaction\":\"\",\"network\":\"eip155:8453\",\"payer\":\"0x7346d7d96C5d3B2f0d5C99241b093C6e5517b failedSettle 1"
   },
   {
    "group": "C faults",
@@ -556,7 +556,7 @@
    "group": "C faults",
    "case": "buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4)",
    "pass": true,
-   "detail": "AbortError freed true in 5 ms, chain reads 0"
+   "detail": "AbortError freed true in 6 ms, chain reads 0"
   },
   {
    "group": "C faults",
@@ -610,31 +610,31 @@
    "group": "D process",
    "case": "port 4199 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-keLE9C/cfg-341979e12c5d1.json: port 4199 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-DOP9kM/cfg-5ad23842a08ee.json: port 4199 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "D process",
    "case": "port 20128 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /tmp/server-test-keLE9C/cfg-e1aca445d326e.json: port 20128 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /tmp/server-test-DOP9kM/cfg-f37a4ac3a26f8.json: port 20128 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "D process",
    "case": "port already in use -> start exits 1 before any chain read; `check` says FAIL port (T1)",
    "pass": true,
-   "detail": "server not started: port 45481 on [url] is already in use | PASS config | /tmp/server-test-keLE9C/cfg-0b72ebdef2647.json: port 45481 (not 4199/20128), price 0.01 USDC, maxTimeoutSeconds 120"
+   "detail": "server not started: port 38773 on [url] is already in use | PASS config | /tmp/server-test-DOP9kM/cfg-7323aba348eb8.json: port 38773 (not 4199/20128), price 0.01 USDC, maxTimeoutSeconds 120"
   },
   {
    "group": "D process",
    "case": "no deploy record -> refuses to start (payTo only from deployments/)",
    "pass": true,
-   "detail": "server not started: /tmp/server-test-keLE9C/missing.json nggak ada: vault belum dideploy di base"
+   "detail": "server not started: /tmp/server-test-DOP9kM/missing.json nggak ada: vault belum dideploy di base"
   },
   {
    "group": "D process",
    "case": "`server.mjs check`: config, port, RPC chainId, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
    "pass": true,
-   "detail": "PASS config; PASS port 45801 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
+   "detail": "PASS config; PASS port 36119 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
   },
   {
    "group": "D process",
@@ -652,7 +652,7 @@
    "group": "D process",
    "case": "maxTimeoutSeconds: \"120\", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8)",
    "pass": true,
-   "detail": "\"120\":refused 0:refused 601:refused 1.5:refused 120:120 absent:120 | app refused true | FAIL config | config /tmp/server-test-keLE9C/cfg-7d5aba7de9ff4.json: maxTimeoutSeconds \"120\" must be an integer from 1 to 600"
+   "detail": "\"120\":refused 0:refused 601:refused 1.5:refused 120:120 absent:120 | app refused true | FAIL config | config /tmp/server-test-DOP9kM/cfg-6ad7eabb4dc6.json: maxTimeoutSeconds \"120\" must be an integer from 1 to 600"
   },
   {
    "group": "D process",
@@ -676,13 +676,55 @@
    "group": "D process",
    "case": "missing CDP secret -> refuses, message names the variable only",
    "pass": true,
-   "detail": "NOPE nggak ada di /tmp/server-test-keLE9C/.env.cdp-test"
+   "detail": "NOPE nggak ada di /tmp/server-test-DOP9kM/.env.cdp-test"
   },
   {
    "group": "D process",
-   "case": "facilitator clients: 5000 ms per request for verify and /supported (CDP and url), 15000 ms for the settle client (Hermes r2 #4)",
+   "case": "facilitator clients: 5000 ms per request for verify and /supported (CDP and url), 15000 ms for the settle client; the production verify bound is 5 s (the suite's apps use 20 s for the simulator) (Hermes r2 #4)",
    "pass": true,
-   "detail": "cdp 5000 url 5000 settle 15000"
+   "detail": "cdp 5000 url 5000 settle 15000, verifyTimeoutMs default 5000"
+  },
+  {
+   "group": "D process",
+   "case": "agent key from the environment -> an account for the configured address; the variable and AGENT_PRIVATE_KEY are gone from env, the rest kept; the account object never carries the key (T10)",
+   "pass": true,
+   "detail": "0xA7087DDAC8253345a125174B1FAcD3De8c609D04 env KEEP"
+  },
+  {
+   "group": "D process",
+   "case": "a config without an agent (the Sepolia one) -> no account, and AGENT_PRIVATE_KEY is still deleted from env (T10)",
+   "pass": true,
+   "detail": "null env empty"
+  },
+  {
+   "group": "D process",
+   "case": "agent key invalid, someone else's, or absent -> refused, the message names the variable and address only; from the envFile when the environment has none (T10)",
+   "pass": true,
+   "detail": "T10_AGENT_KEY is not a valid private key / T10_AGENT_KEY is not the key of agent 0xA7087DDAC8253345a125174B1FAcD3De8c609D04 / T10_AGENT_KEY is not in the environment and the config names no envFile / file true"
+  },
+  {
+   "group": "D process",
+   "case": "config agent: lowercase (unchecksummed) address or a bad keyVar refused, checksummed accepted; vault.agent() must equal the key's address (case-blind), no agent -> nothing to check (T10)",
+   "pass": true,
+   "detail": "agent must be { keyVar, address (EIP-55 checksummed), envFile? } | agent key 0xA7087DDAC8253345a125174B1FAcD3De8c609D04 is not vault.agent() 0xEB8f5691F6b9e206405BF78C251aB5434d2459Da"
+  },
+  {
+   "group": "D process",
+   "case": "`check` with a fresh agent key on the Sepolia vault: PASS key loaded (address only), PASS payTo, FAIL agent key = vault.agent(); an invalid key -> FAIL naming the variable (T10)",
+   "pass": true,
+   "detail": "PASS agent key T10_AGENT_KEY loaded | 0xA7087DDAC8253345a125174B1FAcD3De8c609D04 (the key  ; FAIL agent key = vault.agent() | key 0xA7087DDAC8253345a125174B1FAcD3De8c609D04, vault.age"
+  },
+  {
+   "group": "D process",
+   "case": "start with an agent key that is not vault.agent() -> refused before the facilitator, exit 1, both addresses named; start with no agent in the config and AGENT_PRIVATE_KEY in the environment (the live Sepolia unit) -> serves, \"key not loaded\" (T10)",
+   "pass": true,
+   "detail": "server not started: agent key 0xA7087DDAC8253345a125174B1FAcD3De8c609D04 is not vault.agent() 0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b | | agent key not loaded"
+  },
+  {
+   "group": "D process",
+   "case": "no output of those four processes holds any agent key, with or without 0x (T10)",
+   "pass": true,
+   "detail": "2023 chars"
   },
   {
    "group": "D process",
@@ -716,9 +758,9 @@
   },
   {
    "group": "E leaks",
-   "case": "no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key or the CDP secret",
+   "case": "no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (4 checked, the real one from /etc/stocksmaxxing/server.env included, with or without 0x)",
    "pass": true,
-   "detail": "642 texts checked"
+   "detail": "653 texts checked"
   }
  ]
 }

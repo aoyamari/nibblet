@@ -7,13 +7,17 @@
 //
 // config.deployer = { address, envFile, keyVar }: the key is read inside this process, must derive deployer.address,
 // and is never printed. Bytecode comes from lib/build.mjs and must be the bytecode the last green T3 suite tested.
+// config.agent and config.opexWallet are immutable in the vault, so they must be EIP-55 checksummed. With
+// config.agentKey = { envFile, keyVar } (T10: the server's key, /etc/stocksmaxxing/server.env), check proves that key
+// derives config.agent, and on mainnet that opexWallet is neither the agent nor the deployer (no key for it here).
+// check also prices the agent's gas for AGENT_TXS buys, each after an allocate (L2 execution + L1 data fee).
 //
 // Exit codes: 0 ready / done | 1 a check failed | 2 usage or refusal (nothing was sent)
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import {
   createPublicClient, createWalletClient, defineChain, http, parseAbi, getAddress, isAddress, encodeFunctionData,
   decodeFunctionResult, decodeErrorResult, decodeEventLog, encodeDeployData, encodeAbiParameters, getContractAddress,
-  keccak256, toHex, toBytes, formatEther, formatUnits,
+  keccak256, toHex, toBytes, formatEther, formatUnits, serializeTransaction,
 } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { compileVault, vaultStdJsonInput, SOLC_VERSION, VAULT_ID } from './lib/build.mjs';
@@ -28,12 +32,16 @@ const USDC_BALANCE_SLOT = 9n; // FiatToken balances mapping; proven inside the s
 const CONSTANTS = { RESERVE_BPS: 3000n, OPEX_BPS: 1000n, OPEX_PER_DAY: 200_000n, CAP_BPS: 4000n, MIN_BUY: 500_000n, MAX_FEED_AGE: 14_400n, DEVIATION_BPS: 200n };
 const SIM_FUND = 5_000_000n; // $5 into the simulated vault: invest 3.30, cap 1.32 per token
 const SIM_BUY = 500_000n; // $0.50 per allowlisted token
+const AGENT_TXS = 10n; // the agent's gas budget: this many buys, each after one allocate
+const GAS_PRICE_ORACLE = '0x420000000000000000000000000000000000000F'; // OP Stack predeploy (Base, Base Sepolia)
 
 const erc20Abi = parseAbi(['function decimals() view returns (uint8)', 'function balanceOf(address) view returns (uint256)']);
 const b20Abi = parseAbi(['function policyId(bytes32) view returns (uint64)']);
 const registryAbi = parseAbi(['function policyExists(uint64) view returns (bool)', 'function isAuthorized(uint64,address) view returns (bool)']);
 const feedAbi = parseAbi(['function decimals() view returns (uint8)', 'function latestRoundData() view returns (uint80,int256,uint256,uint256,uint80)']);
 const routerAbi = parseAbi(['function factory() view returns (address)']);
+const oracleAbi = parseAbi(['function getL1Fee(bytes) view returns (uint256)']);
+const authUsedEvent = parseAbi(['event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)'])[0];
 const factoryAbi = parseAbi(['function getPool(address,address,int24) view returns (address)']);
 
 // ------------------------------------------------------------------ output
@@ -70,7 +78,9 @@ function loadConfig(path) {
     if (seen.has(key)) bad.push(`tokens[${i}] dobel`);
     seen.add(key);
   }
-  for (const r of ['agent', 'opexWallet']) if (cfg[r] !== null) addr(cfg[r], r);
+  // Immutable roles: a typo here is forever, so only an EIP-55 checksummed address is accepted.
+  for (const r of ['agent', 'opexWallet']) if (cfg[r] !== null && (typeof cfg[r] !== 'string' || !isAddress(cfg[r], { strict: false }) || getAddress(cfg[r]) !== cfg[r])) bad.push(`${r} (EIP-55 checksum)`);
+  if (cfg.agentKey !== undefined && (cfg.agent === null || typeof cfg.agentKey?.envFile !== 'string' || typeof cfg.agentKey?.keyVar !== 'string')) bad.push('agentKey {envFile, keyVar} (with agent)');
   if (cfg.deployer !== null) {
     addr(cfg.deployer?.address, 'deployer.address');
     if (typeof cfg.deployer?.envFile !== 'string' || typeof cfg.deployer?.keyVar !== 'string') bad.push('deployer.envFile/keyVar');
@@ -84,13 +94,25 @@ const chainOf = (cfg) => defineChain({
 });
 const recordPath = (cfg) => `${ROOT}deployments/${cfg.network}.json`;
 
-/** Reads one variable from the env file inside this process. The key never leaves this function except as an account. */
+/**
+ * Reads one variable from an env file (project-relative or absolute) inside this process. The key never leaves this
+ * function except as an account; errors name the file and variable only, never the value.
+ */
+function accountFrom({ envFile, keyVar }) {
+  const file = envFile.startsWith('/') ? envFile : `${ROOT}${envFile}`;
+  if (!existsSync(file)) throw new Error(`${envFile} nggak ada`);
+  const line = readFileSync(file, 'utf8').split('\n').find((l) => l.startsWith(`${keyVar}=`));
+  if (!line) throw new Error(`${keyVar} nggak ada di ${envFile}`);
+  try {
+    return privateKeyToAccount(line.slice(keyVar.length + 1).trim());
+  } catch {
+    throw new Error(`${keyVar} di ${envFile} bukan private key yang valid`); // never the library message
+  }
+}
+
 function loadAccount(deployer) {
-  const file = `${ROOT}${deployer.envFile}`;
-  if (!existsSync(file)) refuse(`${deployer.envFile} nggak ada`);
-  const line = readFileSync(file, 'utf8').split('\n').find((l) => l.startsWith(`${deployer.keyVar}=`));
-  if (!line) refuse(`${deployer.keyVar} nggak ada di ${deployer.envFile}`);
-  const account = privateKeyToAccount(line.slice(deployer.keyVar.length + 1).trim());
+  let account;
+  try { account = accountFrom(deployer); } catch (e) { refuse(e.message); }
   if (!same(account.address, deployer.address)) refuse(`key ${deployer.keyVar} bukan punya deployer.address ${deployer.address}`);
   return account;
 }
@@ -163,6 +185,16 @@ async function check(cfg) {
   }
   const agent = cfg.agent ?? fresh();
   const opexWallet = cfg.opexWallet ?? fresh();
+  if (cfg.agentKey) {
+    let keyAddr = null;
+    let err = '';
+    try { keyAddr = accountFrom(cfg.agentKey).address; } catch (e) { err = e.message; }
+    row(keyAddr && same(keyAddr, cfg.agent) ? 'PASS' : 'FAIL', `agent == alamat key ${cfg.agentKey.keyVar} di ${cfg.agentKey.envFile}`, keyAddr ? `${keyAddr} (key nggak ditampilin)` : err);
+  }
+  if (cfg.chainId === 8453 && cfg.opexWallet) {
+    const clash = [['agent', cfg.agent], ['deployer', from]].filter(([, a]) => same(a, cfg.opexWallet)).map(([n]) => n);
+    row(clash.length ? 'FAIL' : 'PASS', 'opexWallet bukan agent atau deployer (key-nya nggak dipegang VPS)', clash.length ? `sama dengan ${clash.join(', ')}` : cfg.opexWallet);
+  }
   const nonce = await pub.getTransactionCount({ address: from, blockNumber: bn });
   const vault = getContractAddress({ from, nonce: BigInt(nonce) });
   row('INFO', 'alamat vault yang diprediksi', `${vault} (nonce deployer ${nonce}, blok ${bn})`);
@@ -201,6 +233,10 @@ async function check(cfg) {
   const slotOf = (a) => keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [a, USDC_BALANCE_SLOT]));
   const probe = fresh();
   const getters = getterList(cfg);
+  // allocate is simulated with one real ref (a used EIP-3009 authorization from recent USDC logs), as the agent will
+  // send it: the ref's claim storage is most of allocate's gas. No log found -> no refs, and the row says so.
+  const used = await pub.getLogs({ address: cfg.usdc, event: authUsedEvent, fromBlock: bn - 300n, toBlock: bn }).catch(() => []);
+  const refs = used.length ? [{ authorizer: used[0].args.authorizer, nonce: used[0].args.nonce, amount: 10_000n }] : [];
   const blocks = [
     { stateOverrides: { [cfg.usdc]: { stateDiff: { [slotOf(probe)]: toHex(123_456_789n, { size: 32 }) } } },
       calls: [{ to: cfg.usdc, data: encodeFunctionData({ abi: erc20Abi, functionName: 'balanceOf', args: [probe] }) }] },
@@ -210,7 +246,7 @@ async function check(cfg) {
     ] },
     { stateOverrides: { [cfg.usdc]: { stateDiff: { [slotOf(vault)]: toHex(SIM_FUND, { size: 32 }) } } },
       calls: [
-        { from: agent, to: vault, data: encodeFunctionData({ abi, functionName: 'allocate', args: [[]] }) },
+        { from: agent, to: vault, data: encodeFunctionData({ abi, functionName: 'allocate', args: [refs] }) },
         ...cfg.tokens.map((t) => ({ from: agent, to: vault, data: encodeFunctionData({ abi, functionName: 'buy', args: [t.token, SIM_BUY] }) })),
       ] },
   ];
@@ -238,7 +274,7 @@ async function check(cfg) {
   compareGetters(cfg, got, { owner: from, agent, opexWallet, deployBlock, decimals }, 'simulasi');
 
   const [allocCall, ...buyCalls] = sim[2].calls;
-  row(allocCall.status === '0x1' ? 'PASS' : 'FAIL', `simulasi allocate $${formatUnits(SIM_FUND, 6)} (agent)`, allocCall.status === '0x1' ? '' : `revert ${why(allocCall)}`);
+  row(allocCall.status === '0x1' ? 'PASS' : 'FAIL', `simulasi allocate $${formatUnits(SIM_FUND, 6)} (agent, ${refs.length} ref)`, allocCall.status === '0x1' ? `gas ${BigInt(allocCall.gasUsed)}` : `revert ${why(allocCall)}`);
   for (const [i, t] of cfg.tokens.entries()) {
     const c = buyCalls[i];
     if (c.status !== '0x1') {
@@ -251,6 +287,31 @@ async function check(cfg) {
     const expected = (SIM_BUY * 10n ** BigInt(fd + td)) / (ev.args.clPrice * 10n ** 6n);
     const dev = (Number(ev.args.received - expected) / Number(expected)) * 100;
     row('PASS', `${t.symbol} simulasi buy $${formatUnits(SIM_BUY, 6)} lewat pool`, `received ${ev.args.received} raw vs feed ${expected} (${dev.toFixed(3)}%), gas ${BigInt(c.gasUsed)}`);
+  }
+
+  // Gas money for the agent: AGENT_TXS buys at the dearest token's simulated gas, each after one allocate.
+  const fees = await pub.estimateFeesPerGas();
+  const okBuys = buyCalls.filter((c) => c.status === '0x1').map((c, i) => ({ gas: BigInt(c.gasUsed), token: cfg.tokens[buyCalls.indexOf(c)] }));
+  if (allocCall.status === '0x1' && okBuys.length) {
+    const top = okBuys.reduce((a, b) => (b.gas > a.gas ? b : a));
+    const l1 = (data, gas) => read(GAS_PRICE_ORACLE, oracleAbi, 'getL1Fee', [serializeTransaction({
+      chainId: cfg.chainId, type: 'eip1559', to: vault, data, gas, nonce: 1000, maxFeePerGas: fees.maxFeePerGas, maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+    })]);
+    const allocData = encodeFunctionData({ abi, functionName: 'allocate', args: [refs] });
+    const buyData = encodeFunctionData({ abi, functionName: 'buy', args: [top.token.token, SIM_BUY] });
+    const allocGas = BigInt(allocCall.gasUsed);
+    const [l1Alloc, l1Buy] = await Promise.all([l1(allocData, allocGas * 13n / 10n), l1(buyData, top.gas * 13n / 10n)]);
+    const block = await pub.getBlock({ blockNumber: bn });
+    const paid = (gas, l1fee) => gas * (block.baseFeePerGas + fees.maxPriorityFeePerGas) + l1fee; // what a mined tx costs now
+    const perPair = paid(allocGas, l1Alloc) + paid(top.gas, l1Buy);
+    const spend = perPair * AGENT_TXS;
+    const upfront = (top.gas * 13n / 10n) * fees.maxFeePerGas + l1Buy; // balance a single buy needs to be accepted
+    const need = spend * 5n > upfront * 2n ? spend * 5n : upfront * 2n; // x5 for base-fee spikes
+    const have = await pub.getBalance({ address: agent, blockNumber: bn });
+    row(have >= need ? 'PASS' : 'WARN', `gas agent buat ${AGENT_TXS}x (allocate + buy ${top.token.symbol}, buy termahal)`,
+      `allocate ${allocGas} gas, buy ${top.gas} gas, base fee ${formatUnits(block.baseFeePerGas, 9)} gwei + tip ${formatUnits(fees.maxPriorityFeePerGas, 9)}, L1 ${formatEther(l1Alloc + l1Buy)} ETH per pasang | ${AGENT_TXS}x sekarang ${formatEther(spend)} ETH, isi ±${formatEther(need)} ETH (x5) | agent punya ${formatEther(have)}`);
+  } else {
+    row('WARN', `gas agent buat ${AGENT_TXS}x buy`, 'nggak ada buy yang lolos simulasi, jadi gas buy belum keukur');
   }
 
   // Gas money for the real deploy.

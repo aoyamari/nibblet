@@ -55,6 +55,11 @@
 // (lib/chain.mjs readSecret), inside this process, and go only into the facilitator's auth headers. Nothing here
 // prints or logs them; the request log is one JSON line of parsed values, never headers or the raw query. The answer
 // cache keeps a hash of each payment signature, never the signature.
+// The vault agent's key (T10, config "agent": { keyVar, address, envFile? }) comes the same way. It becomes a viem
+// account at start (which never exposes the key), must derive the configured address and equal vault.agent(), and is
+// then deleted from process.env: no child process, library or env dump here sees it again (/proc/<pid>/environ still
+// holds the start-up copy, readable by root and the service's own user only). AGENT_PRIVATE_KEY is deleted even when
+// the config has no agent. Only the address is ever printed. Nothing in this server signs with it yet.
 // Ports 4199 and 20128 belong to other services on this machine and are refused.
 //
 // IPv4 only: the CDP key's IP allowlist holds this VPS's IPv4 address alone. Node 22 resolves "verbatim" and reached
@@ -80,6 +85,7 @@ import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { declareDiscoveryExtension } from '@x402/extensions/bazaar';
 import { createFacilitatorConfig } from '@coinbase/x402';
 import { getAddress, isAddress, parseAbi, parseEventLogs } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import * as chain from './lib/chain.mjs';
 
 dns.setDefaultResultOrder('ipv4first');
@@ -98,6 +104,7 @@ export const DEFAULT_LIMITS = Object.freeze({
 export const FACILITATOR_TIMEOUT_MS = 5_000;
 export const SERVER_LIMITS = Object.freeze({ requestTimeout: 10_000, headersTimeout: 5_000, keepAliveTimeout: 5_000, maxConnections: 1_024 });
 export const STATE_FILE = 'answers.json';
+export const AGENT_KEY_VAR = 'AGENT_PRIVATE_KEY';
 const STATE_VERSION = 1;
 const PENDING = 'SETTLEMENT_PENDING: retry with the same payment, do not pay again';
 const UNKNOWN = 'SETTLEMENT_UNKNOWN: retry with the same payment, do not pay again';
@@ -766,6 +773,12 @@ export function loadConfig(path) {
   if (!Number.isInteger(cfg.port) || cfg.port < 1 || cfg.port > 65535) throw new Error(`config ${path}: port ${cfg.port} invalid`);
   if (FORBIDDEN_PORTS.includes(cfg.port)) throw new Error(`config ${path}: port ${cfg.port} is reserved for another service (never ${FORBIDDEN_PORTS.join(' or ')})`);
   if (!NATIVE_USDC[cfg.chainId]) throw new Error(`config ${path}: no native USDC pinned for chain ${cfg.chainId}`);
+  if (cfg.agent !== undefined) {
+    const a = cfg.agent;
+    const ok = a && typeof a.keyVar === 'string' && /^[A-Z][A-Z0-9_]*$/.test(a.keyVar) && typeof a.address === 'string' && isAddress(a.address, { strict: false })
+      && getAddress(a.address) === a.address && (a.envFile === undefined || typeof a.envFile === 'string');
+    if (!ok) throw new Error(`config ${path}: agent must be { keyVar, address (EIP-55 checksummed), envFile? }`);
+  }
   priceUnits(cfg.priceUsd);
   try {
     cfg.maxTimeoutSeconds = checkMaxTimeout(cfg.maxTimeoutSeconds ?? 120);
@@ -816,6 +829,37 @@ export function facilitatorFrom(f, { timeoutMs = FACILITATOR_TIMEOUT_MS } = {}) 
   throw new Error(`facilitator kind ${f.kind} unknown (cdp | url)`);
 }
 
+/**
+ * The vault agent's account from cfg.agent, or null without one (T10). The key is read from the environment, else
+ * from cfg.agent.envFile, and must derive cfg.agent.address. Whatever happens, the key variable (and AGENT_KEY_VAR)
+ * is gone from env afterwards. Errors name the variable and the address, never the value.
+ */
+export function agentFrom(cfg, env = process.env) {
+  const a = cfg.agent;
+  try {
+    if (!a) return null;
+    const v = env[a.keyVar];
+    const key = typeof v === 'string' && v.trim() ? v.trim() : a.envFile ? chain.readSecret({ envFile: a.envFile, name: a.keyVar }) : null;
+    if (!key) throw new Error(`${a.keyVar} is not in the environment and the config names no envFile`);
+    let account;
+    try {
+      account = privateKeyToAccount(key);
+    } catch {
+      throw new Error(`${a.keyVar} is not a valid private key`); // never the library message: it could quote the value
+    }
+    if (account.address !== getAddress(a.address)) throw new Error(`${a.keyVar} is not the key of agent ${a.address}`);
+    return account;
+  } finally {
+    delete env[AGENT_KEY_VAR];
+    if (a) delete env[a.keyVar];
+  }
+}
+
+/** The agent key must belong to the vault's agent: a server holding any other key could never buy. */
+export function agentMatchesVault(account, vaultAgent) {
+  if (account && getAddress(vaultAgent) !== account.address) throw new Error(`agent key ${account.address} is not vault.agent() ${vaultAgent}`);
+}
+
 /** Facilitator lists x402 v2 "exact" on the network. */
 export async function facilitatorSupports(facilitator, network) {
   const s = await facilitator.getSupported();
@@ -835,7 +879,7 @@ export async function chainSetup(cfg, vault) {
     read(usdc, 'name'), read(usdc, 'version'), ...params.routes.map((r) => read(r.token, 'symbol').catch(() => r.token)),
   ]);
   const tokens = params.routes.map((r, i) => ({ symbol: syms[i], address: r.token }));
-  return { pub, usdc, usdcDomain: { name, version }, tokens, minBuy: params.limits.minBuy };
+  return { pub, usdc, usdcDomain: { name, version }, tokens, minBuy: params.limits.minBuy, agent: params.agent };
 }
 
 function portFree(host, port) {
@@ -848,10 +892,12 @@ function portFree(host, port) {
 
 async function start(configPath) {
   const cfg = loadConfig(configPath);
+  const agent = agentFrom(cfg); // first: the key leaves process.env before anything else runs
   if (!(await portFree(cfg.host, cfg.port))) throw new Error(`port ${cfg.port} on ${cfg.host} is already in use`);
   const network = `eip155:${cfg.chainId}`;
   const vault = vaultFromDeployment(cfg);
   const setup = await chainSetup(cfg, vault);
+  agentMatchesVault(agent, setup.agent);
   const facilitator = facilitatorFrom(cfg.facilitator);
   const sup = await facilitatorSupports(facilitator, network);
   if (!sup.ok) throw new Error(`facilitator does not list x402 v2 exact on ${network} (has: ${sup.kinds.join(', ') || 'nothing'})`);
@@ -868,7 +914,7 @@ async function start(configPath) {
   });
   server.on('listening', () => {
     const kept = paymentStats(app).stateLoaded;
-    console.log(`preflight on http://${cfg.host}:${cfg.port} | ${network} | payTo vault ${vault} | price ${cfg.priceUsd} USDC (eip3009) | min ${formatUsd(setup.minBuy)} | tokens ${setup.tokens.map((t) => t.symbol).join(' ')} | facilitator ${cfg.facilitator.kind} | answers ${statePath ? `${statePath} (${kept} kept)` : 'in memory only'}`);
+    console.log(`preflight on http://${cfg.host}:${cfg.port} | ${network} | payTo vault ${vault} | price ${cfg.priceUsd} USDC (eip3009) | min ${formatUsd(setup.minBuy)} | tokens ${setup.tokens.map((t) => t.symbol).join(' ')} | facilitator ${cfg.facilitator.kind} | answers ${statePath ? `${statePath} (${kept} kept)` : 'in memory only'} | agent ${agent ? `${agent.address} (= vault.agent(), key loaded)` : 'key not loaded'}`);
   });
 }
 
@@ -885,6 +931,13 @@ async function check(configPath) {
     return 1;
   }
   const network = `eip155:${cfg.chainId}`;
+  let agent = null;
+  try {
+    agent = agentFrom(cfg);
+    if (agent) row('PASS', `agent key ${cfg.agent.keyVar} loaded`, `${agent.address} (the key is never shown)`);
+  } catch (e) {
+    row('FAIL', `agent key ${cfg.agent.keyVar}`, e.message);
+  }
   row((await portFree(cfg.host, cfg.port)) ? 'PASS' : 'FAIL', `port ${cfg.port} on ${cfg.host} free`);
   const pub = chain.client(cfg.rpc, cfg.chainId);
   try {
@@ -896,12 +949,19 @@ async function check(configPath) {
   } catch (e) {
     row('FAIL', 'RPC', e.message);
   }
+  let vaultAgent = null;
   try {
     const vault = vaultFromDeployment(cfg);
     const setup = await chainSetup(cfg, vault);
     row('PASS', 'payTo = vault from the deploy record', `${vault}, usdc() native, min ${formatUsd(setup.minBuy)}, tokens ${setup.tokens.map((t) => t.symbol).join(' ')}`);
+    vaultAgent = setup.agent;
   } catch (e) {
     row('FAIL', 'payTo = vault from the deploy record', e.message);
+  }
+  if (cfg.agent) {
+    let ok = false;
+    try { ok = !!agent && !!vaultAgent && (agentMatchesVault(agent, vaultAgent), true); } catch { /* reported below */ }
+    row(ok ? 'PASS' : 'FAIL', 'agent key = vault.agent()', `key ${agent?.address ?? 'not loaded'}, vault.agent() ${vaultAgent ?? 'not read'}`);
   }
   try {
     const sup = await facilitatorSupports(facilitatorFrom(cfg.facilitator), network);

@@ -1,0 +1,73 @@
+{
+  "label": "TEST on Base Sepolia (testnet USDC, $0.01). Not traction, not a mainnet payment.",
+  "at": "2026-12-09T03:29:52.893Z",
+  "endpoint": "https://preflight.147-135-78-16.sslip.io/preflight?token=0x62aA3E9c3ce29032CF1d127Da63c2f2e4c74A428&usd=0.5",
+  "network": "eip155:84532",
+  "payer": "0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b",
+  "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
+  "amount": "10000",
+  "nonce": "0x15e898406f1a5cda6a17ca9b3f69c3201f01ee7b489c431b86446ffdb9811993",
+  "settleTx": "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03",
+  "block": "69325590",
+  "explorer": "https://sepolia.basescan.org/tx/0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03",
+  "verdict": "NO_GO",
+  "balances": {
+    "payer": [
+      "19990000",
+      "19980000",
+      "19980000"
+    ],
+    "vault": [
+      "0",
+      "10000",
+      "10000"
+    ]
+  },
+  "checks": [
+    {
+      "name": "402 asks $0.01 Sepolia USDC to the Sepolia vault",
+      "pass": true,
+      "detail": "eip155:84532 0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52 10000"
+    },
+    {
+      "name": "paid request -> 200 with a PAYMENT-RESPONSE receipt",
+      "pass": true,
+      "detail": "200 verdict NO_GO tx 0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
+    },
+    {
+      "name": "settle tx on Base Sepolia: AuthorizationUsed(payer, nonce) + Transfer(payer -> vault, 10000) in the same tx",
+      "pass": true,
+      "detail": "block 69325590, status success, 2 USDC events"
+    },
+    {
+      "name": "authorizationState(payer, nonce) = used",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "retry with the same authorization -> 200, byte-identical body, same receipt tx",
+      "pass": true,
+      "detail": "200 same body true tx 0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
+    },
+    {
+      "name": "no second charge: payer -10000 and vault +10000 exactly once (no change after the retry)",
+      "pass": true,
+      "detail": "payer 19990000->19980000->19980000, vault 0->10000->10000"
+    },
+    {
+      "name": "after a service restart: the same authorization -> 200 from the answer file, same receipt tx, no charge",
+      "pass": true,
+      "detail": "200 tx 0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03 payer 19980000->19980000 vault 10000->10000"
+    },
+    {
+      "name": "after the 10-minute answer TTL: the same authorization (plain, If-None-Match: *, If-Modified-Since) -> 402, the USDC nonce is spent; no second charge",
+      "pass": true,
+      "detail": "402/402/402, payer 19980000->19980000, vault 10000->10000 (checked 2026-12-09T04:18:40.875Z)"
+    }
+  ],
+  "afterRestart": {
+    "at": "2026-12-09T03:30:09.879Z",
+    "status": 200,
+    "sameTx": true
+  }
+}

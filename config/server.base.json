@@ -7,5 +7,6 @@
   "port": 8402,
   "priceUsd": "0.01",
   "maxTimeoutSeconds": 120,
-  "facilitator": { "kind": "cdp", "envFile": ".env", "keyIdVar": "CDP_API_KEY_ID", "secretVar": "CDP_API_KEY_SECRET" }
+  "facilitator": { "kind": "cdp", "envFile": ".env", "keyIdVar": "CDP_API_KEY_ID", "secretVar": "CDP_API_KEY_SECRET" },
+  "agent": { "keyVar": "AGENT_PRIVATE_KEY", "address": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd", "envFile": "/etc/stocksmaxxing/server.env" }
 }

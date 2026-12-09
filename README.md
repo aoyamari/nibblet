@@ -124,3 +124,23 @@ npm run test:mutants      # every suite must catch every deliberate bug
 
 Nothing in the tests sends a transaction. Keys are read from the environment or an env file inside the process and
 are never printed. Logs are one JSON line per request with parsed values only, and every URL in them is cut to `[url]`.
+
+### Roles on Base mainnet
+
+| Role | Address | Key |
+|---|---|---|
+| owner (deployer) | `0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE` | P4 wallet |
+| agent (may call `allocate` and `buy`) | `0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd` | generated on the VPS, only in `/etc/stocksmaxxing/server.env` (root, 600) |
+| opexWallet (receives opex) | `0x1E965fBd9bC21d93ef24D0C25a1069f45E506FEc` | none on the VPS, receive-only |
+
+Both the agent and the opexWallet are immutable in the vault.
+
+- **Deploy check.** `node deploy.mjs check config/vault.base.json` proves:
+  - the agent key derives the configured agent;
+  - opexWallet is neither the agent nor the deployer;
+  - the agent's gas for 10 × (allocate + buy).
+- **Server.** With an `agent` block in its config, the server loads the key at start. The key must derive that address
+  and equal `vault.agent()`, otherwise the server does not start.
+  - It then deletes `AGENT_PRIVATE_KEY` from its environment, and does so even without an `agent` block.
+  - Only the address is printed.
+  - The server holds the key but signs nothing with it yet.

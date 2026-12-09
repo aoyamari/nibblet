@@ -32,6 +32,7 @@ import * as chain from '../lib/chain.mjs';
 import {
   createApp, facilitatorFrom, facilitatorSupports, parseUsd, serve, heldSize, paymentStats, holdUntil, loadConfig,
   chainSettlementProbe, SERVER_LIMITS, DEFAULT_LIMITS, FACILITATOR_TIMEOUT_MS, STATE_FILE, statePathFor,
+  agentFrom, agentMatchesVault, AGENT_KEY_VAR,
 } from '../server.mjs';
 import { startSimFacilitator } from './x402-sim-facilitator.mjs';
 import * as S from './sim-vault.mjs';
@@ -41,6 +42,11 @@ const RPC = process.env.RPC ?? 'https://base-rpc.publicnode.com';
 const RPC_LABEL = process.env.RPC ? 'RPC from the RPC env variable (URL not recorded)' : 'default public Base RPC (URL not recorded)'; // Hermes server #6
 const RPC_HOST = new URL(RPC).host;
 const FAKE_RPC = 'http://127.0.0.1:9/v2/FAKEKEY'; // Hermes #15: this key must never appear in any output
+// The simulated facilitator verifies through eth_simulateV1 on a public RPC: with the mutation runner's three suites at
+// once that can pass the production 5 s, and a 502 FACILITATOR_TIMEOUT there would fail unrelated cases (and could
+// pass for a kill). The suite's apps get this bound; the verify-timeout cases set their own, the default-limit cases
+// use DEFAULT_LIMITS, and the 5 s production default is checked on its own in D.
+const SIM_VERIFY_MS = 20_000;
 const { USDC, NVDAC, POOL, FIXTURE_BLOCK: FIX } = S;
 const NETWORK = 'eip155:8453';
 const PRICE = 10_000n; // $0.01
@@ -79,6 +85,9 @@ const cleanup = [];
 const logs = [];
 const outputs = []; // every response body and process output, for the leak check
 let cdpSecret = ''; // the throwaway CDP secret, for the leak check
+const agentKeys = []; // T10: every agent key this run handles (test keys, and the real one when readable), for the leak check
+try { agentKeys.push(chain.readSecret({ envFile: '/etc/stocksmaxxing/server.env', name: AGENT_KEY_VAR })); } catch { /* not on this machine, or not root */ }
+const realAgentKey = agentKeys.length === 1;
 
 // E (Hermes #15, server #6, T6): nothing this run produced, the evidence file included, may hold any of these.
 const LEAKS = [
@@ -89,6 +98,7 @@ const LEAKS = [
   ['a URL from a handler error', (t) => t.includes('SECRETPATH') || t.includes('k3y-secret')],
   ['the probe RPC key', (t) => t.includes('PROBEKEY') || t.includes('probe-secret')],
   ['the CDP secret', (t) => !!cdpSecret && t.includes(cdpSecret)],
+  ['an agent private key (T10)', (t) => agentKeys.some((k) => t.includes(k.replace(/^0x/, '')))],
 ];
 async function finish(code, note) {
   for (const f of cleanup.reverse()) await f().catch(() => {});
@@ -99,7 +109,7 @@ async function finish(code, note) {
   };
   const texts = [...logs, ...outputs, ...results.map((r) => `${r.case} ${r.detail}`), evidence()].map(String);
   const found = LEAKS.filter(([, hit]) => texts.some(hit)).map(([what]) => what);
-  record('E leaks', 'no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key or the CDP secret',
+  record('E leaks', `no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (${agentKeys.length} checked${realAgentKey ? ', the real one from /etc/stocksmaxxing/server.env included' : ''}, with or without 0x)`,
     found.length === 0, found.join(', ') || `${texts.length} texts checked`);
   if (found.length && code === 0) code = 1;
   const failed = results.filter((r) => !r.pass).length;
@@ -201,11 +211,11 @@ async function setup() {
   slowPub = chain.client(await startSlowRpc(RPC, 700), 8453);
   appArgs = {
     network: NETWORK, vault, usdc: USDC, usdcDomain: { name: usdcName, version: usdcVersion }, price: PRICE, minBuy,
-    tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: FACILITATOR_TIMEOUT_MS }),
+    tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: SIM_VERIFY_MS }),
     settleFacilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: DEFAULT_LIMITS.settleTimeoutMs }),
     chainCtx: () => (mode.rpcDown ? chain.context(fakePub, { block: FIX }) : chain.context(pub, { block: FIX, prelude: (mode.saturday ? sat : open).blocks })),
     settlementProbe: chainSettlementProbe(probeClient(), USDC),
-    limits: { unpaidPerMin: 100_000, paidPerMin: 100_000 }, // the suite itself is one IP; limits get their own instance
+    limits: { unpaidPerMin: 100_000, paidPerMin: 100_000, verifyTimeoutMs: SIM_VERIFY_MS }, // the suite itself is one IP; limits get their own instance
     log: (l) => logs.push(l),
   };
   ({ app: mainApp, url: base } = await makeApp());
@@ -285,16 +295,16 @@ async function readAfterSettlements(functionName, args) {
   const [c] = (await fac.simulate([{ to: USDC, data }])).calls;
   return decodeFunctionResult({ abi: usdcAbi, functionName, data: c.returnData });
 }
-/** A raw HTTP request (fetch refuses a GET with a body). */
+/** A raw HTTP request (fetch refuses a GET with a body, and adds Cache-Control: no-cache to a conditional GET). */
 function rawRequest(url, path, { method = 'GET', headers = {}, body } = {}) {
   return new Promise((resolve) => {
     const u = new URL(url);
     const req = http.request({ host: u.hostname, port: u.port, path, method, headers }, (res) => {
       let text = '';
       res.on('data', (d) => { text += d; });
-      res.on('end', () => { outputs.push(text); resolve({ status: res.statusCode, text }); });
+      res.on('end', () => { outputs.push(text); resolve({ status: res.statusCode, text, headers: res.headers }); });
     });
-    req.on('error', (e) => resolve({ status: 0, text: e.message }));
+    req.on('error', (e) => resolve({ status: 0, text: e.message, headers: {} }));
     if (body) req.write(body);
     req.end();
   });
@@ -413,12 +423,15 @@ async function paidPaths() {
   const again2 = await send(pay.headers, base2);
   record(g, 'replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used), not settled', again2.status === 402 && fac.stats.verify === v0 + 1 && fac.stats.settled === s0 + 1, `${again2.status} ${again2.why}`);
 
-  // Hermes r2 #10: no ETag, and conditional headers never turn a paid answer into an empty 304.
-  const cond1 = await send({ ...pay.headers, 'If-None-Match': '*' });
-  const cond2 = await send({ ...pay.headers, 'If-Modified-Since': new Date(Date.now() + 86_400_000).toUTCString() });
+  // Hermes r2 #10: no ETag, and conditional headers never turn a paid answer into an empty 304. Through a raw client:
+  // fetch adds Cache-Control: no-cache to any conditional request, and Express never answers 304 to that, so a fetch
+  // here would pass even with the headers kept (that is how the conditional-304 mutant slipped through round 2).
+  const cond = (headers) => rawRequest(base, PATH, { headers }).then((r) => ({ ...r, body: parse(r.text) ?? {}, etag: r.headers.etag ?? null }));
+  const cond1 = await cond({ ...pay.headers, 'If-None-Match': '*' });
+  const cond2 = await cond({ ...pay.headers, 'If-Modified-Since': new Date(Date.now() + 86_400_000).toUTCString() });
   const payCond = await paymentFor(buyerB);
-  const condNew = await send({ ...payCond.headers, 'If-None-Match': '*' });
-  record(g, 'no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10)',
+  const condNew = await cond({ ...payCond.headers, 'If-None-Match': '*' });
+  record(g, 'no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10)',
     !ok.etag && !again.etag && cond1.status === 200 && cond1.text === ok.text && cond2.status === 200 && cond2.text === ok.text
       && condNew.status === 200 && condNew.body.verdict === 'GO' && !condNew.etag && fac.stats.settled === s0 + 2,
     `etag ${ok.etag} / retries ${cond1.status} ${cond2.status} / new ${condNew.status} ${condNew.body.verdict}`);
@@ -436,7 +449,7 @@ async function paidPaths() {
   const conflict = both.find((x) => x.status === 409);
   record(g, 'same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After within the time its first request can still take (verify + chain read + settle bounds); verify === v+1, one settlement (T2, Hermes #4, r2 #12)',
     both.map((x) => x.status).sort().join() === '200,409' && conflict?.body.error === 'PAYMENT_IN_FLIGHT' && Number(conflict?.retryAfter) >= 1
-      && Number(conflict?.retryAfter) <= (DEFAULT_LIMITS.verifyTimeoutMs + DEFAULT_LIMITS.handlerTimeoutMs + DEFAULT_LIMITS.settleTimeoutMs) / 1000 && fac.stats.verify === v1 + 1 && fac.stats.settled === s0 + 3,
+      && Number(conflict?.retryAfter) <= (SIM_VERIFY_MS + DEFAULT_LIMITS.handlerTimeoutMs + DEFAULT_LIMITS.settleTimeoutMs) / 1000 && fac.stats.verify === v1 + 1 && fac.stats.settled === s0 + 3,
     `${both.map((x) => `${x.status} ${x.why ?? x.body.verdict}`).join(' / ')} Retry-After ${conflict?.retryAfter} verify +${fac.stats.verify - v1}`);
 
   // Hermes #1: the nonce must be 32 bytes of lowercase hex; anything else is refused before the facilitator.
@@ -944,11 +957,12 @@ async function processPaths() {
     return file;
   };
   // Async on purpose: the local facilitator runs in this process and must keep answering while the child runs.
-  const run = (args) => new Promise((resolve) => {
-    const child = spawn('node', ['server.mjs', ...args], { cwd: ROOT });
+  const run = (args, env = process.env, until = null) => new Promise((resolve) => {
+    const child = spawn('node', ['server.mjs', ...args], { cwd: ROOT, env });
     let out = '';
-    child.stdout.on('data', (d) => { out += d; });
-    child.stderr.on('data', (d) => { out += d; });
+    const seen = () => { if (until && until.test(out)) child.kill('SIGTERM'); };
+    child.stdout.on('data', (d) => { out += d; seen(); });
+    child.stderr.on('data', (d) => { out += d; seen(); });
     const timer = setTimeout(() => child.kill('SIGKILL'), 120_000);
     child.on('close', (code) => { clearTimeout(timer); outputs.push(out); resolve({ code, out }); });
   });
@@ -1042,9 +1056,71 @@ async function processPaths() {
   record(g, 'missing CDP secret -> refuses, message names the variable only', /NOPE nggak ada/.test(msg) && !msg.includes(secret), msg);
   const urlClient = facilitatorFrom({ kind: 'url', url: fac.url });
   const settleClient = facilitatorFrom({ kind: 'url', url: fac.url }, { timeoutMs: DEFAULT_LIMITS.settleTimeoutMs });
-  record(g, `facilitator clients: ${FACILITATOR_TIMEOUT_MS} ms per request for verify and /supported (CDP and url), ${DEFAULT_LIMITS.settleTimeoutMs} ms for the settle client (Hermes r2 #4)`,
-    client.timeoutMs === FACILITATOR_TIMEOUT_MS && envClient.timeoutMs === FACILITATOR_TIMEOUT_MS && urlClient.timeoutMs === 5_000 && settleClient.timeoutMs === DEFAULT_LIMITS.settleTimeoutMs,
-    `cdp ${client.timeoutMs} url ${urlClient.timeoutMs} settle ${settleClient.timeoutMs}`);
+  record(g, `facilitator clients: ${FACILITATOR_TIMEOUT_MS} ms per request for verify and /supported (CDP and url), ${DEFAULT_LIMITS.settleTimeoutMs} ms for the settle client; the production verify bound is 5 s (the suite's apps use ${SIM_VERIFY_MS / 1000} s for the simulator) (Hermes r2 #4)`,
+    client.timeoutMs === FACILITATOR_TIMEOUT_MS && envClient.timeoutMs === FACILITATOR_TIMEOUT_MS && urlClient.timeoutMs === 5_000 && settleClient.timeoutMs === DEFAULT_LIMITS.settleTimeoutMs
+      && DEFAULT_LIMITS.verifyTimeoutMs === 5_000 && FACILITATOR_TIMEOUT_MS === 5_000,
+    `cdp ${client.timeoutMs} url ${urlClient.timeoutMs} settle ${settleClient.timeoutMs}, verifyTimeoutMs default ${DEFAULT_LIMITS.verifyTimeoutMs}`);
+
+  // T10: the vault agent's key. In-process first: where it comes from, what is refused, and that it leaves process.env.
+  const agentKey = generatePrivateKey();
+  const agentAddr = privateKeyToAccount(agentKey).address;
+  const otherKey = generatePrivateKey();
+  const badKey = `0x${'f'.repeat(64)}`; // above the curve order: not a key
+  agentKeys.push(agentKey, otherKey, badKey);
+  const agentCfg = (over = {}) => ({ agent: { keyVar: 'T10_AGENT_KEY', address: agentAddr, ...over } });
+  const envA = { T10_AGENT_KEY: agentKey, [AGENT_KEY_VAR]: otherKey, KEEP: '1' };
+  const acct = agentFrom(agentCfg(), envA);
+  record(g, 'agent key from the environment -> an account for the configured address; the variable and AGENT_PRIVATE_KEY are gone from env, the rest kept; the account object never carries the key (T10)',
+    acct?.address === agentAddr && !('T10_AGENT_KEY' in envA) && !(AGENT_KEY_VAR in envA) && envA.KEEP === '1' && !JSON.stringify(acct).includes(agentKey.slice(2)),
+    `${acct?.address} env ${Object.keys(envA).join(',')}`);
+  const envNone = { [AGENT_KEY_VAR]: agentKey };
+  const noAgent = agentFrom({}, envNone);
+  record(g, 'a config without an agent (the Sepolia one) -> no account, and AGENT_PRIVATE_KEY is still deleted from env (T10)', noAgent === null && !(AGENT_KEY_VAR in envNone), `${noAgent} env ${Object.keys(envNone).join(',') || 'empty'}`);
+  const errOf = (c, env) => { try { agentFrom(c, env); return 'accepted'; } catch (e) { return e.message; } };
+  const eBad = errOf(agentCfg(), { T10_AGENT_KEY: badKey });
+  const eOther = errOf(agentCfg(), { T10_AGENT_KEY: otherKey });
+  const eMissing = errOf(agentCfg(), {});
+  const agentEnvFile = join(dir, '.env.agent-test');
+  writeFileSync(agentEnvFile, `T10_AGENT_KEY=${agentKey}\n`, { mode: 0o600 });
+  const fromFile = agentFrom(agentCfg({ envFile: agentEnvFile }), {});
+  const noKey = (m) => !agentKeys.some((k) => m.includes(k.replace(/^0x/, '')));
+  record(g, 'agent key invalid, someone else\'s, or absent -> refused, the message names the variable and address only; from the envFile when the environment has none (T10)',
+    /T10_AGENT_KEY is not a valid private key/.test(eBad) && /T10_AGENT_KEY is not the key of agent 0x/.test(eOther) && /not in the environment/.test(eMissing)
+      && [eBad, eOther, eMissing].every(noKey) && fromFile?.address === agentAddr,
+    `${eBad} / ${eOther} / ${eMissing} / file ${fromFile?.address === agentAddr}`);
+  const cfgErr = (agent) => { try { loadConfig(cfg({ agent })); return 'accepted'; } catch (e) { return e.message.split(': ').at(-1); } };
+  const vErr = (a, v) => { try { agentMatchesVault(a, v); return 'ok'; } catch (e) { return e.message; } };
+  const vaultOther = privateKeyToAccount(otherKey).address;
+  record(g, 'config agent: lowercase (unchecksummed) address or a bad keyVar refused, checksummed accepted; vault.agent() must equal the key\'s address (case-blind), no agent -> nothing to check (T10)',
+    cfgErr({ keyVar: 'T10_AGENT_KEY', address: agentAddr.toLowerCase() }) !== 'accepted' && cfgErr({ keyVar: 'bad var', address: agentAddr }) !== 'accepted'
+      && cfgErr({ keyVar: 'T10_AGENT_KEY', address: agentAddr }) === 'accepted' && vErr(acct, agentAddr.toLowerCase()) === 'ok' && /is not vault\.agent\(\)/.test(vErr(acct, vaultOther)) && vErr(null, vaultOther) === 'ok',
+    `${cfgErr({ keyVar: 'T10_AGENT_KEY', address: agentAddr.toLowerCase() })} | ${vErr(acct, vaultOther)}`);
+
+  // T10 through the process, on the real Sepolia vault (its agent is the testnet deployer, so a fresh key is not it).
+  const { network: sepNet, chainId: sepId, rpc: sepRpc } = JSON.parse(readFileSync(`${ROOT}config/server.base-sepolia.json`, 'utf8'));
+  const SEPOLIA = { network: sepNet, chainId: sepId, rpc: sepRpc }; // the live unit's RPC, from its config
+  const sepRec = join(dir, 'sepolia-deploy.json');
+  writeFileSync(sepRec, JSON.stringify({ chainId: 84532, address: '0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52' }));
+  const sepFac = express().get('/supported', (req, res) => res.json({ kinds: [{ x402Version: 2, scheme: 'exact', network: 'eip155:84532' }], extensions: [], signers: {} }));
+  const sepFacServer = await new Promise((resolve) => { const s = sepFac.listen(0, '127.0.0.1', () => resolve(s)); });
+  const sepCfg = (over) => cfg({ ...SEPOLIA, port: free, deployment: sepRec, facilitator: { kind: 'url', url: `http://127.0.0.1:${sepFacServer.address().port}` }, ...over });
+  const childEnv = (extra) => { const e = { ...process.env, ...extra }; delete e.STATE_DIRECTORY; return e; };
+  const withAgent = { agent: { keyVar: 'T10_AGENT_KEY', address: agentAddr } };
+  const ca = await run(['check', sepCfg(withAgent)], childEnv({ T10_AGENT_KEY: agentKey }));
+  const sa = await run([sepCfg(withAgent)], childEnv({ T10_AGENT_KEY: agentKey }), /preflight on/);
+  const cb2 = await run(['check', sepCfg(withAgent)], childEnv({ T10_AGENT_KEY: badKey }));
+  const sn = await run([sepCfg({})], childEnv({ [AGENT_KEY_VAR]: agentKey }), /preflight on/);
+  sepFacServer.close();
+  const t10Out = [ca, sa, cb2, sn].map((r) => r.out).join('\n');
+  record(g, '`check` with a fresh agent key on the Sepolia vault: PASS key loaded (address only), PASS payTo, FAIL agent key = vault.agent(); an invalid key -> FAIL naming the variable (T10)',
+    ca.code === 1 && has(ca, new RegExp(`^PASS agent key T10_AGENT_KEY loaded \\| ${agentAddr}`)) && has(ca, /^PASS payTo/) && has(ca, /^FAIL agent key = vault\.agent\(\)/)
+      && cb2.code === 1 && has(cb2, /^FAIL agent key T10_AGENT_KEY \| T10_AGENT_KEY is not a valid private key/),
+    `${rowsOf(ca).filter((l) => /agent/.test(l)).map((l) => l.slice(0, 90)).join(' ; ')}`);
+  record(g, 'start with an agent key that is not vault.agent() -> refused before the facilitator, exit 1, both addresses named; start with no agent in the config and AGENT_PRIVATE_KEY in the environment (the live Sepolia unit) -> serves, "key not loaded" (T10)',
+    sa.code === 1 && /server not started: agent key 0x[0-9a-fA-F]{40} is not vault\.agent\(\) 0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b/.test(sa.out) && !/preflight on/.test(sa.out)
+      && /preflight on .*\| agent key not loaded/.test(sn.out),
+    `${sa.out.trim().split('\n').at(-1).slice(0, 140)} | ${(sn.out.match(/\| agent [^\n]*/) ?? [''])[0]}`);
+  record(g, 'no output of those four processes holds any agent key, with or without 0x (T10)', noKey(t10Out) && t10Out.length > 0, `${t10Out.length} chars`);
 
   // T5: IPv4 is forced by server.mjs itself (a child with no NODE_OPTIONS), by the npm scripts, and by the unit.
   const env = { ...process.env };

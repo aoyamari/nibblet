@@ -1,9 +1,12 @@
 # T7: server.mjs (x402 GET /preflight) behind Caddy. Installed as /etc/systemd/system/stocksmaxxing-preflight.service.
 #
 # Runs as a throwaway unprivileged user (DynamicUser). /root is 0700, so the project is bind-mounted read-only at
-# /srv/stocksmaxxing; files there that are root-only (.env, .env.p4) stay unreadable to the service. The two CDP
-# credentials come from a root-only EnvironmentFile that holds nothing else (no wallet key). IPv4 is forced because
-# the CDP key's IP allowlist has the VPS IPv4 only (server.mjs does the same in code).
+# /srv/stocksmaxxing; files there that are root-only (.env, .env.p4) stay unreadable to the service. The root-only
+# EnvironmentFile holds the two CDP credentials and, since T10, AGENT_PRIVATE_KEY (the vault agent's key; no other
+# wallet key). systemd reads it as root, so the service user cannot open the file itself. server.mjs turns the agent
+# key into an account only when its config has an "agent" block that matches vault.agent(), deletes it from its
+# environment at start either way, and prints the address only. IPv4 is forced because the CDP key's IP allowlist
+# has the VPS IPv4 only (server.mjs does the same in code).
 #
 # StateDirectory: /var/lib/stocksmaxxing (systemd sets $STATE_DIRECTORY), where server.mjs keeps the cache of paid
 # answers (answers.json, mode 600, atomic writes) so a restart does not lose an answer someone paid for. LimitNOFILE

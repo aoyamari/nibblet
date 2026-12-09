@@ -1,4 +1,4 @@
-Mutation check, 2026-12-09T03:07:46.662Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Mutation check, 2026-12-09T05:52:04.276Z. Simulation only (eth_simulateV1 on Base mainnet state).
 Each mutant = one source file with one deliberate bug, run through its unchanged suite:
   vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
   chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
@@ -70,12 +70,11 @@ FAIL [CHAIN] D vault in simulation | vault with MAX_FEED_AGE 1h: feed 2h old -> 
 == chain/no-chain: CAUGHT (exit 1, 86/87 pass) | no chainId check
 FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["NO_GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["WRONG_CHAIN"]]
 
-== chain/exec-ignored: CAUGHT (exit 1, 82/87 pass) | verdict = market verdict only (undoes Hermes #1)
+== chain/exec-ignored: CAUGHT (exit 1, 83/87 pass) | verdict = market verdict only (undoes Hermes #1)
 FAIL [CHAIN] D vault in simulation | unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO | got ["GO","GO","NO_GO",[],["ExceedsBudget"]], want ["NO_GO","GO","NO_GO",[],["ExceedsBudget"]]
 FAIL [CHAIN] D vault in simulation | $0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50) | got ["GO",["BelowMinimum"]], want ["NO_GO",["BelowMinimum"]]
 FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10) | got [["GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true], want [["NO_GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
 FAIL [CHAIN] D vault in simulation | gas limit 300k (buy needs ~390k with buffer) -> executable GAS_TOO_HIGH (Hermes #11) | got ["GO","GO","NO_GO",[],["GAS_TOO_HIGH"]], want ["NO_GO","GO","NO_GO",[],["GAS_TOO_HIGH"]]
-FAIL [CHAIN] D vault in simulation | block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used | got [true,["BLOCK_STALE"],true,true], want [true,["BLOCK_STALE"],false,false]
 
 == chain/no-delta: CAUGHT (exit 1, 85/87 pass) | a successful buy() is trusted without the USDC delta (undoes Hermes #1)
 FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1) | got [false,["BUY_TOKEN_DELTA","BUY_NO_EVENT"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA","BUY_NO_EVENT"]]
@@ -118,11 +117,11 @@ FAIL [CHAIN] E leaks | neither the fake RPC key nor any RPC host (fake or real) 
 FAIL [CHAIN] A pure | redact: whole URLs incl. host, scheme-less host/path and IP:port, registered RPC hosts anywhere; file names kept (Hermes #15, server #6) | got ["HTTP request failed.\nURL: http://[url]\nVersion: viem@2.21.0","[url]","no url here","fetch [url] failed","at [u
 FAIL [CHAIN] C live smoke | RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not | raw has key: true, result has key: false, internal "RPC: HTTP request failed.
 
-== server/503-to-200: CAUGHT (exit 1, 95/97 pass) | a failed chain read answers 200 (and gets settled)
+== server/503-to-200: CAUGHT (exit 1, 102/104 pass) | a failed chain read answers 200 (and gets settled)
 FAIL [SERVER] B paid | RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, no-store, settle never called (not charged) | 200 NO_GO DATA_UNAVAILABLE
 FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settled once | 402 undefined
 
-== server/no-eip3009: CAUGHT (exit 1, 88/97 pass) | assetTransferMethod not pinned
+== server/no-eip3009: CAUGHT (exit 1, 95/104 pass) | assetTransferMethod not pinned
 FAIL [SERVER] A free | 402 pins assetTransferMethod eip3009 and the on-chain USDC EIP-712 domain | {"name":"USD Coin","version":"2"}
 FAIL [SERVER] B paid | permit2 instead of eip3009 in accepted -> 402; settle never called, nothing settled or failed (T3) | 200 undefined settle +1 failedSettle +0
 FAIL [SERVER] B paid | buyer without USDC -> 402, settle never called | 402 invalid_exact_evm_insufficient_balance
@@ -133,11 +132,11 @@ FAIL [SERVER] B paid | Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO:
 FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 200 GO
 FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 7
 
-== server/no-validate: CAUGHT (exit 1, 95/97 pass) | bad input reaches the payment middleware
+== server/no-validate: CAUGHT (exit 1, 102/104 pass) | bad input reaches the payment middleware
 FAIL [SERVER] A free | bad input -> 400 before any payment is asked (never 402, facilitator untouched) | token=NVDAc&usd=abc:400 token=FOO&usd=0.5:402 token=NVDAc&usd=0:400 token=NVDAc&usd=0.0000001:400 token=NVDAc:400 usd=0.5:402 token=0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9&usd=0.5:402
-FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T02:40:23.757Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":1,"token":null,"usd":null,"code"
+FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T05:18:04.449Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":1,"token":null,"usd":null,"code"
 
-== server/payto-usdc: CAUGHT (exit 1, 53/97 pass) | payTo is not the vault
+== server/payto-usdc: CAUGHT (exit 1, 60/104 pass) | payTo is not the vault
 FAIL [SERVER] A free | 402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01), maxTimeoutSeconds 120 (T7) | exact eip155:8453 payTo 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 1
 FAIL [SERVER] B paid | valid payment -> 200 GO, settled once, Cache-Control no-store (Hermes #14) | 402 undefined undefined settled 0 cache "no-store"
 FAIL [SERVER] B paid | GO = market GO + executable GO (vault.buy simulated from the agent); limits are JSON strings of the vault getters (Hermes #18) | market undefined, executable undefined, buy gas undefined, deviationBps undefined undefined
@@ -147,7 +146,7 @@ FAIL [SERVER] B paid | after settlement: authorizationState(buyer, nonce) = true
 FAIL [SERVER] B paid | retry of the settled payment -> the same 200 body and PAYMENT-RESPONSE from the cache; no verify, no settle (Hermes #2) | 402 same body true same receipt true
 FAIL [SERVER] B paid | the same authorization for another request (usd 0.6) -> standard 402 (PAYMENT-REQUIRED, no-store) authorization_already_used, facilitator not asked (Hermes #4) | 402 invalid_exact_evm_transaction_simulation_failed cache "no-store"
 FAIL [SERVER] B paid | replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used), not settled | 402 invalid_exact_evm_transaction_simulation_failed
-FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retries 402 402 / new 402 undefined
+FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retr
 FAIL [SERVER] B paid | the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd "0.5" (Hermes r2 #11) | 402 402 usd undefined
 FAIL [SERVER] B paid | same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After within the time its first request can still take (verify + chain read + settle bounds); verify === v+1, one settlement (T2, Hermes #4, r2 #12) | 402 invalid_exact_evm_transaction_simulation_fai
 FAIL [SERVER] B paid | RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, no-store, settle never called (not charged) | 402 undefined 
@@ -183,49 +182,42 @@ FAIL [SERVER] C faults | answer cache persisted: after settling, the state file 
 FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 402 entries 0
 FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 402,402,402 cached 0 file 0 oldest again 402
 
-== server/check-no-redact: CAUGHT (exit 1, 95/97 pass) | `check` prints library errors with the RPC URL whole (undoes Hermes #15)
+== server/check-no-redact: CAUGHT (exit 1, 102/104 pass) | `check` prints library errors with the RPC URL whole (undoes Hermes #15)
 FAIL [SERVER] D process | `check` with a keyed RPC URL: RPC FAIL shows [url], neither host nor key | FAIL RPC | HTTP request failed. URL: [url] Request body: {"method":"eth_chainId"} Details: fetch
-FAIL [SERVER] E leaks | no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key or the CDP secret | fake RPC key, fake RPC host
+FAIL [SERVER] E leaks | no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (4 checked, the real one from /etc/stocksmaxxing/server.env included, with or without 0x) | fa
 
-== server/no-inflight-409: CAUGHT (exit 1, 92/97 pass) | a second request with a held authorization goes on to verify (undoes Hermes #1/#4, T2)
+== server/no-inflight-409: CAUGHT (exit 1, 99/104 pass) | a second request with a held authorization goes on to verify (undoes Hermes #1/#4, T2)
 FAIL [SERVER] B paid | same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After within the time its first request can still take (verify + chain read + settle bounds); verify === v+1, one settlement (T2, Hermes #4, r2 #12) | 200 GO / 200 GO Retry-After undefined verify +2
 FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 7
 FAIL [SERVER] B paid | vault balance after all settlements = 7 x price
 FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | AbortError / 200 undefined Retry-After null slot false
 FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 200 GO same true settle +2 verify +2
 
-== server/nonce-any: CAUGHT (exit 1, 94/97 pass) | any nonce string is accepted (undoes Hermes #1)
+== server/nonce-any: CAUGHT (exit 1, 102/104 pass) | any nonce string is accepted (undoes Hermes #1)
 FAIL [SERVER] B paid | nonce too long, too short, upper case or not hex -> standard 402 invalid_nonce with accepts; never verified; no hold left (Hermes #1) | 66 hex digits: 402 invalid_exact_evm_payload / 63 hex digits: 402 invalid_exact_evm_payload / upper case: 200 undefined (no accepts) / not he
 FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 7
-FAIL [SERVER] C faults | payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1) | 402 ["invalid_exact_evm_nonce_already_used",{"error":"invalid_exact_evm_nonce_already_used"},null] failedSettle
 
-== server/hold-no-close: CAUGHT (exit 1, 85/97 pass) | the hold is not released when the response closes (undoes Hermes #1)
+== server/hold-no-close: CAUGHT (exit 1, 93/104 pass) | the hold is not released when the response closes (undoes Hermes #1)
 FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settled once | 409 undefined
 FAIL [SERVER] B paid | Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold) | 200 NO_GO MARKET_CLOSED executable GO
 FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 200 GO
 FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 5
-FAIL [SERVER] B paid | request log: one JSON line per request, no payment header content; no hold left behind | 65 request lines, e.g. {"at":"2026-12-09T02:43:17.073Z","event":"request","method":"GET","path":"/preflight","status":200,"ms":481,"token":"NVDAc","usd":"0.5","verdict":"GO"}
+FAIL [SERVER] B paid | request log: one JSON line per request, no payment header content; no hold left behind | 65 request lines, e.g. {"at":"2026-12-09T05:22:38.813Z","event":"request","method":"GET","path":"/preflight","status":200,"ms":389,"token":"NVDAc","usd":"0.5","verdict":"GO"}
 FAIL [SERVER] C faults | handler throws -> 500 INTERNAL_ERROR, no-store, settle never called, hold released, log redacted (T8) | 500 {"error":"INTERNAL_ERROR"} log boom near [url]
 FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5) | held true AbortError released false client_closed true settle +0
 FAIL [SERVER] C faults | defaults: 4 paid requests in flight per IP (the next from it -> 429 BUSY), 20 in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5) | per IP 429 BUSY, global 429 BUSY, at full 20 in flight / 20 held, then 20 x 40
 FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry in 606 ms, freed false
-FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2001 ms, chain reads 0
+FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2004 ms, chain reads 0
 FAIL [SERVER] C faults | chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4) | 503 CHAIN_TIMEOUT
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,503,502 cached 1 file 1 oldest again 200
 
-== server/hold-ttl-validbefore: CAUGHT (exit 1, 91/97 pass) | a hold lasts until validBefore, however far (undoes Hermes #1)
-FAIL [SERVER] C faults | facilitator 5xx three times for one payer from one IP -> 502 each, never 429 (facilitator errors count against no one); the next payment -> 200 (Hermes r2 #7) | 502,502,502 then 502, failedSettle 0
-FAIL [SERVER] C faults | chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4) | 502 FACILITATOR_TIMEOUT: not charged, retry
-FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 502 file 26 byt
-FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 502 entries 0
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 502,502,502 cached 0 file 0 oldest again 502
+== server/hold-ttl-validbefore: CAUGHT (exit 1, 103/104 pass) | a hold lasts until validBefore, however far (undoes Hermes #1)
 FAIL [SERVER] C faults | holdUntil = min(validBefore, now + maxTimeoutSeconds + 30); a far or unreadable validBefore is capped (Hermes #1) | 1000000000 40
 
-== server/no-cache: CAUGHT (exit 1, 83/97 pass) | no answer cache: a retry with the same authorization goes to the facilitator again (undoes Hermes #2)
+== server/no-cache: CAUGHT (exit 1, 90/104 pass) | no answer cache: a retry with the same authorization goes to the facilitator again (undoes Hermes #2)
 FAIL [SERVER] B paid | retry of the settled payment -> the same 200 body and PAYMENT-RESPONSE from the cache; no verify, no settle (Hermes #2) | 402 same body false same receipt false
 FAIL [SERVER] B paid | the same authorization for another request (usd 0.6) -> standard 402 (PAYMENT-REQUIRED, no-store) authorization_already_used, facilitator not asked (Hermes #4) | 402 invalid_exact_evm_nonce_already_used cache "no-store"
 FAIL [SERVER] B paid | replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used), not settled | 402 invalid_exact_evm_nonce_already_used
-FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retries 402 402 / new 200 GO
+FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retr
 FAIL [SERVER] B paid | the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd "0.5" (Hermes r2 #11) | 402 402 usd 0.5
 FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 402 undefined same true settle +1 verify +3
 FAIL [SERVER] C faults | retry with that authorization -> same body + receipt from the cache; verify and settle not called again (Hermes #2) | 402 verify +2 settle +1
@@ -237,39 +229,27 @@ FAIL [SERVER] C faults | once validBefore has passed at the latest block with th
 FAIL [SERVER] C faults | settle answer lost + chain unreadable -> 502 SETTLEMENT_UNKNOWN; retry while unknown -> 503 + Retry-After; chain back -> 200 + receipt; settled once (Hermes #9) | 502 / 402 / 402 settled +1 logs unknown
 FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 200 file 2394 b
 
-== server/settle-on-abort: CAUGHT (exit 1, 95/97 pass) | the answer is sent (and settled) after the buyer left (undoes Hermes #5)
+== server/settle-on-abort: CAUGHT (exit 1, 102/104 pass) | the answer is sent (and settled) after the buyer left (undoes Hermes #5)
 FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5) | held true AbortError released true client_closed false settle +1
 FAIL [SERVER] C faults | the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing) | 402 undefined
 
-== server/no-probe: CAUGHT (exit 1, 94/97 pass) | a settle error is never checked against the chain (undoes Hermes #9)
+== server/no-probe: CAUGHT (exit 1, 101/104 pass) | a settle error is never checked against the chain (undoes Hermes #9)
 FAIL [SERVER] C faults | settle answer lost after settling -> chain says paid -> 200 + PAYMENT-RESPONSE with the real tx; settle_unknown logged (Hermes #9) | 502 tx undefined log error/paid
 FAIL [SERVER] C faults | retry with that authorization -> same body + receipt from the cache; verify and settle not called again (Hermes #2) | 200 verify +1 settle +1
 FAIL [SERVER] C faults | settle times out after settling -> chain says paid -> 200 + receipt; settle_unknown cause timeout (Hermes #9) | 502 log timeout/paid
 
-== server/no-ratelimit: CAUGHT (exit 1, 93/97 pass) | no per-IP request limit (undoes Hermes #3)
+== server/no-ratelimit: CAUGHT (exit 1, 101/104 pass) | no per-IP request limit (undoes Hermes #3)
 FAIL [SERVER] C faults | 60 unpaid requests a minute per IP, the next -> 429 RATE_LIMITED + Retry-After (1..60 s); another IP unaffected (Hermes #3) | 60 x 200, then 200 Retry-After null, other IP 200
 FAIL [SERVER] C faults | 10 requests with a payment a minute per IP, the next -> 429 RATE_LIMITED before the payment is looked at (Hermes #3) | 402,402,402,402,402,402,402,402,402,402 then 402
 FAIL [SERVER] C faults | X-Forwarded-For from a non-loopback peer is ignored: 4 requests with 4 forged client IPs -> the 4th is 429 (all one IP); through loopback (Caddy) they are 4 IPs (Hermes r2 #6) | outside 200,200,200,200 / loopback 200,200,200,200
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 503,502,502 cached 0 file 0 oldest again 502
 
-== server/no-inflight-cap: CAUGHT (exit 1, 90/97 pass) | no global cap on paid requests in flight (undoes Hermes #3)
-FAIL [SERVER] C faults | once validBefore has passed at the latest block with the nonce unused -> 402 authorization_expired (it can never be used: paying again is safe); nothing settled (Hermes r2 #3) | 503 SETTLEMENT_UNKNOWN: retry with the same payment, do not pay again settled +0
-FAIL [SERVER] C faults | settle transaction mined and reverted, nonce unused -> 402 settle_failed with that tx in PAYMENT-RESPONSE (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13, r2 #7) | 502 ["FACILITATOR_TIMEOUT: not charged, retry",{"error":"FACILITATOR_TIMEOUT: not
-FAIL [SERVER] C faults | the same authorization after the reverted settle -> 200, settled once (nonce still unused) | 502
-FAIL [SERVER] C faults | settle answer lost + chain unreadable -> 502 SETTLEMENT_UNKNOWN; retry while unknown -> 503 + Retry-After; chain back -> 200 + receipt; settled once (Hermes #9) | 502 / 502 / 502 settled +0 logs 
-FAIL [SERVER] C faults | payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1) | 502 ["FACILITATOR_TIMEOUT: not charged, retry",{"error":"FACILITATOR_TIMEOUT: not charged, retry"},null] failed
-FAIL [SERVER] C faults | settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3) | used_elsewhere used_elsewhere paid unused/final unus
+== server/no-inflight-cap: CAUGHT (exit 1, 103/104 pass) | no global cap on paid requests in flight (undoes Hermes #3)
 FAIL [SERVER] C faults | defaults: 4 paid requests in flight per IP (the next from it -> 429 BUSY), 20 in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5) | per IP 429 BUSY, global 502 FACILITATOR_TIMEOUT: not charged, retry, at full 2
 
-== server/inflight-per-ip: CAUGHT (exit 1, 91/97 pass) | no per-IP cap on paid requests in flight (undoes Hermes r2 #5)
-FAIL [SERVER] C faults | settle times out after settling -> chain says paid -> 200 + receipt; settle_unknown cause timeout (Hermes #9) | 502 log timeout/unknown
-FAIL [SERVER] C faults | settle slower than our timeout, nothing on chain yet -> 502 SETTLEMENT_PENDING ("retry the same payment"), then it lands (settledLate) | 502 FACILITATOR_TIMEOUT: not charged, retry landed false
-FAIL [SERVER] C faults | retry after it landed -> 200 with the late receipt, from the cache: no new verify or settle (Hermes #2, #9) | 502 verify +2 settle +0
-FAIL [SERVER] C faults | fail after broadcast (nonce still unused when asked) -> 502 SETTLEMENT_PENDING, not 402; a retry before it lands -> 502 PENDING + Retry-After, no new verify or settle; failedSettle 0 (Hermes r2 #3, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry / early 502 Retry-After nul
-FAIL [SERVER] C faults | once that transfer lands, the retry -> 200 + the receipt of that one transaction; settled once, no second payment asked | 200 tx 0x46c20916b2 settled +1
+== server/inflight-per-ip: CAUGHT (exit 1, 103/104 pass) | no per-IP cap on paid requests in flight (undoes Hermes r2 #5)
 FAIL [SERVER] C faults | defaults: 4 paid requests in flight per IP (the next from it -> 429 BUSY), 20 in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5) | per IP 502 FACILITATOR_TIMEOUT: not charged, retry, global 502 FACILITATOR_TIM
 
-== server/inFlight-decrement: CAUGHT (exit 1, 79/97 pass) | an in-flight slot is never given back (Hermes r2 #5)
+== server/inFlight-decrement: CAUGHT (exit 1, 86/104 pass) | an in-flight slot is never given back (Hermes r2 #5)
 FAIL [SERVER] B paid | correctly signed for 1 unit instead of 10000 -> 402; settle never called, nothing settled or failed (T3) | 429 BUSY settle +0 failedSettle +0
 FAIL [SERVER] B paid | correctly signed to another payTo -> 402; settle never called, nothing settled or failed (T3) | 429 BUSY settle +0 failedSettle +0
 FAIL [SERVER] B paid | correctly signed, expires in 3 seconds -> 402; settle never called, nothing settled or failed (T3) | 429 BUSY settle +0 failedSettle +0
@@ -286,164 +266,114 @@ FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot releas
 FAIL [SERVER] C faults | the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing) | 429 undefined
 FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | AbortError / 409 PAYMENT_IN_FLIGHT Retry-After 8 slot 
 FAIL [SERVER] C faults | defaults: 4 paid requests in flight per IP (the next from it -> 429 BUSY), 20 in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5) | per IP 429 BUSY, global 429 BUSY, at full 20 in flight / 20 held, then 20 x 40
-FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry in 606 ms, freed false
-FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2002 ms, chain reads 0
+FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry in 608 ms, freed false
+FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2005 ms, chain reads 0
 
-== server/no-settle-throttle: CAUGHT (exit 1, 91/97 pass) | failed settles never throttle a payer (undoes Hermes #13)
+== server/no-settle-throttle: CAUGHT (exit 1, 103/104 pass) | failed settles never throttle a payer (undoes Hermes #13)
 FAIL [SERVER] C faults | payer with 2 reverted settles (from 2 IPs) -> 429 SETTLE_FAILURES + Retry-After from a third IP, not verified (Hermes #13) | 402 402 402 undefined
-FAIL [SERVER] C faults | facilitator 5xx three times for one payer from one IP -> 502 each, never 429 (facilitator errors count against no one); the next payment -> 200 (Hermes r2 #7) | 502,502,503 then 502, failedSettle 0
-FAIL [SERVER] C faults | chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4) | 502 FACILITATOR_TIMEOUT: not charged, retry
-FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 502 file 26 byt
-FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 502 entries 0
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 502,502,502 cached 1 file 0 oldest again 200
 
-== server/ip-throttle: CAUGHT (exit 1, 91/97 pass) | failed settles never throttle an IP (undoes Hermes #13)
-FAIL [SERVER] C faults | settle times out after settling -> chain says paid -> 200 + receipt; settle_unknown cause timeout (Hermes #9) | 502 log timeout/unknown
-FAIL [SERVER] C faults | settle slower than our timeout, nothing on chain yet -> 502 SETTLEMENT_PENDING ("retry the same payment"), then it lands (settledLate) | 502 FACILITATOR_TIMEOUT: not charged, retry landed false
-FAIL [SERVER] C faults | retry after it landed -> 200 with the late receipt, from the cache: no new verify or settle (Hermes #2, #9) | 502 verify +2 settle +0
-FAIL [SERVER] C faults | fail after broadcast (nonce still unused when asked) -> 502 SETTLEMENT_PENDING, not 402; a retry before it lands -> 502 PENDING + Retry-After, no new verify or settle; failedSettle 0 (Hermes r2 #3, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry / early 502 Retry-After nul
-FAIL [SERVER] C faults | once that transfer lands, the retry -> 200 + the receipt of that one transaction; settled once, no second payment asked | 200 tx 0x099d8af2d7 settled +1
+== server/ip-throttle: CAUGHT (exit 1, 103/104 pass) | failed settles never throttle an IP (undoes Hermes #13)
 FAIL [SERVER] C faults | IP with 2 reverted settles (2 payers) -> 429 SETTLE_FAILURES for its next paid request, not verified (Hermes #13) | 402 402 402
 
-== server/fac-error-counted: CAUGHT (exit 1, 94/97 pass) | a facilitator error or timeout counts against the payer and IP (undoes Hermes r2 #7)
+== server/fac-error-counted: CAUGHT (exit 1, 101/104 pass) | a facilitator error or timeout counts against the payer and IP (undoes Hermes r2 #7)
 FAIL [SERVER] C faults | fail after broadcast (nonce still unused when asked) -> 502 SETTLEMENT_PENDING, not 402; a retry before it lands -> 502 PENDING + Retry-After, no new verify or settle; failedSettle 0 (Hermes r2 #3, #7) | 502 SETTLEMENT_PENDING: retry with the same payment, do not pay again /
 FAIL [SERVER] C faults | facilitator 5xx on settle, nothing sent -> 502 SETTLEMENT_PENDING (no facilitator text), facilitator_unhealthy logged, failedSettle 0; retry while still valid -> 502 PENDING + Retry-After, no new verify or settle (Hermes r2 #3, #7) | 502 SETTLEMENT_PENDING: retry with the sa
 FAIL [SERVER] C faults | facilitator 5xx three times for one payer from one IP -> 502 each, never 429 (facilitator errors count against no one); the next payment -> 200 (Hermes r2 #7) | 502,502,429 then 429, failedSettle 2
 
-== server/timeout-any: CAUGHT (exit 1, 96/97 pass) | maxTimeoutSeconds not validated (undoes Hermes #8)
-FAIL [SERVER] D process | maxTimeoutSeconds: "120", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8) | "120":120 0:0 601:601 1.5:1.5 120:120 absent:120 | app refused false | PASS config | /tmp/server-test-KxyZga/cfg-216af0276e0c5.json: port 
+== server/timeout-any: CAUGHT (exit 1, 103/104 pass) | maxTimeoutSeconds not validated (undoes Hermes #8)
+FAIL [SERVER] D process | maxTimeoutSeconds: "120", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8) | "120":120 0:0 601:601 1.5:1.5 120:120 absent:120 | app refused false | PASS config | /tmp/server-test-xjikLW/cfg-7c14297536d7a.json: port 
 
-== server/no-minbuy: CAUGHT (exit 1, 94/97 pass) | an amount under the vault minimum is sold (undoes Hermes #12)
+== server/no-minbuy: CAUGHT (exit 1, 103/104 pass) | an amount under the vault minimum is sold (undoes Hermes #12)
 FAIL [SERVER] A free | usd under the vault minimum ($0.49 < $0.50) -> 400 BELOW_MINIMUM for free, before payment (Hermes #12) | 402 {"error":"Payment required"}
-FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 503 entries 0
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 502,502,502 cached 0 file 0 oldest again 502
 
-== server/log-raw-query: CAUGHT (exit 1, 88/97 pass) | the request log takes the raw query instead of the parsed token (undoes Hermes #7)
-FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T02:53:05.764Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":1,"token":"NVDAc??INJECT\"}","us
-FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | AbortError / 409 PAYMENT_IN_FLIGHT Retry-After 8 slot 
-FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 503 undefined same true settle +1 verify +1
-FAIL [SERVER] C faults | settle answer lost after settling -> chain says paid -> 200 + PAYMENT-RESPONSE with the real tx; settle_unknown logged (Hermes #9) | 502 tx undefined log undefined/undefined
-FAIL [SERVER] C faults | retry with that authorization -> same body + receipt from the cache; verify and settle not called again (Hermes #2) | 502 verify +2 settle +0
-FAIL [SERVER] C faults | settle times out after settling -> chain says paid -> 200 + receipt; settle_unknown cause timeout (Hermes #9) | 502 log undefined/undefined
-FAIL [SERVER] C faults | settle slower than our timeout, nothing on chain yet -> 502 SETTLEMENT_PENDING ("retry the same payment"), then it lands (settledLate) | 502 FACILITATOR_TIMEOUT: not charged, retry landed false
-FAIL [SERVER] C faults | retry after it landed -> 200 with the late receipt, from the cache: no new verify or settle (Hermes #2, #9) | 200 verify +2 settle +1
-FAIL [SERVER] C faults | settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3) | used_elsewhere used_elsewhere unused/open unused/fin
+== server/log-raw-query: CAUGHT (exit 1, 103/104 pass) | the request log takes the raw query instead of the parsed token (undoes Hermes #7)
+FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T05:33:52.333Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":0,"token":"NVDAc??INJECT\"}","us
 
-== server/head-sold: CAUGHT (exit 1, 92/97 pass) | HEAD /preflight goes on to payment (undoes Hermes T8)
+== server/head-sold: CAUGHT (exit 1, 103/104 pass) | HEAD /preflight goes on to payment (undoes Hermes T8)
 FAIL [SERVER] A free | HEAD /preflight (even with a valid payment) and POST -> 405 Allow GET; nothing verified or settled (HEAD would pay for no body) | 402 405
-FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5) | held true AbortError released true client_closed false settle +0
-FAIL [SERVER] C faults | the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing) | 502 undefined
-FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | answered / 200 undefined Retry-After null slot false h
-FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 200 GO same true settle +1 verify +2
 
-== server/remember-on-settle: CAUGHT (exit 1, 88/97 pass) | the answer is not cached when settlement succeeds (undoes Hermes r2 #1)
+== server/remember-on-settle: CAUGHT (exit 1, 95/104 pass) | the answer is not cached when settlement succeeds (undoes Hermes r2 #1)
 FAIL [SERVER] B paid | retry of the settled payment -> the same 200 body and PAYMENT-RESPONSE from the cache; no verify, no settle (Hermes #2) | 402 same body false same receipt false
 FAIL [SERVER] B paid | the same authorization for another request (usd 0.6) -> standard 402 (PAYMENT-REQUIRED, no-store) authorization_already_used, facilitator not asked (Hermes #4) | 402 invalid_exact_evm_nonce_already_used cache "no-store"
 FAIL [SERVER] B paid | replay on a fresh server instance -> 402 from the facilitator (USDC nonce already used), not settled | 402 invalid_exact_evm_nonce_already_used
-FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retries 402 402 / new 200 GO
+FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retr
 FAIL [SERVER] B paid | the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd "0.5" (Hermes r2 #11) | 402 402 usd 0.5
 FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 402 undefined same true settle +1 verify +3
 FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 200 file 26 byt
 FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 200 entries 0
 FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,200,200 cached 0 file 0 oldest again 402
 
-== server/hold-release-on-close: CAUGHT (exit 1, 93/97 pass) | the hold goes when the socket closes, even while its settlement runs (undoes Hermes r2 #2)
-FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5) | held true AbortError released true client_closed false settle +0
-FAIL [SERVER] C faults | the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing) | 502 undefined
-FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | answered / 200 undefined Retry-After null slot false h
-FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 200 GO same true settle +1 verify +2
+== server/hold-release-on-close: CAUGHT (exit 1, 102/104 pass) | the hold goes when the socket closes, even while its settlement runs (undoes Hermes r2 #2)
+FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | AbortError / 200 undefined Retry-After null slot false
+FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 200 GO same true settle +2 verify +2
 
-== server/unused-402: CAUGHT (exit 1, 89/97 pass) | a failed settle with the nonce still unused answers 402 at once (undoes Hermes r2 #3)
-FAIL [SERVER] B paid | Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold) | 502 undefined  executable undefined
-FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 502 undefined
-FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 4
+== server/unused-402: CAUGHT (exit 1, 99/104 pass) | a failed settle with the nonce still unused answers 402 at once (undoes Hermes r2 #3)
 FAIL [SERVER] C faults | fail after broadcast (nonce still unused when asked) -> 502 SETTLEMENT_PENDING, not 402; a retry before it lands -> 502 PENDING + Retry-After, no new verify or settle; failedSettle 0 (Hermes r2 #3, #7) | 402 undefined / early 402 Retry-After null probe undefined landed true
 FAIL [SERVER] C faults | once that transfer lands, the retry -> 200 + the receipt of that one transaction; settled once, no second payment asked | 402 tx undefined settled +1
 FAIL [SERVER] C faults | facilitator 5xx on settle, nothing sent -> 502 SETTLEMENT_PENDING (no facilitator text), facilitator_unhealthy logged, failedSettle 0; retry while still valid -> 502 PENDING + Retry-After, no new verify or settle (Hermes r2 #3, #7) | 402 undefined / 200 Retry-After null unhe
 FAIL [SERVER] C faults | once validBefore has passed at the latest block with the nonce unused -> 402 authorization_expired (it can never be used: paying again is safe); nothing settled (Hermes r2 #3) | 200 undefined settled +1
 FAIL [SERVER] C faults | facilitator 5xx three times for one payer from one IP -> 502 each, never 429 (facilitator errors count against no one); the next payment -> 200 (Hermes r2 #7) | 402,402,402 then 200, failedSettle 0
 
-== server/probe-transfer-check: CAUGHT (exit 1, 92/97 pass) | the probe takes a used nonce as paid, no Transfer checked (undoes Hermes #9, T1)
+== server/probe-transfer-check: CAUGHT (exit 1, 102/104 pass) | the probe takes a used nonce as paid, no Transfer checked (undoes Hermes #9, T1)
 FAIL [SERVER] C faults | payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1) | 200 [null,{"verdict":"GO","marketVerdict":"GO","executableVerdict":"GO","reasons":[],"market":{"reasons":[]},"e
 FAIL [SERVER] C faults | settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3) | paid paid paid unused/final unused/final unused/open
-FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 503 file 26 byt
-FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 502 entries 0
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 502,502,502 cached 0 file 0 oldest again 502
 
-== server/probe-amount: CAUGHT (exit 1, 95/97 pass) | the probe ignores the Transfer amount (T1)
+== server/probe-amount: CAUGHT (exit 1, 103/104 pass) | the probe ignores the Transfer amount (T1)
 FAIL [SERVER] C faults | settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3) | used_elsewhere paid paid unused/final unused/final u
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,200,200 cached 2 file 2 oldest again 502
 
-== server/probe-payto: CAUGHT (exit 1, 92/97 pass) | the probe ignores the Transfer recipient (T1)
+== server/probe-payto: CAUGHT (exit 1, 102/104 pass) | the probe ignores the Transfer recipient (T1)
 FAIL [SERVER] C faults | payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1) | 200 [null,{"verdict":"GO","marketVerdict":"GO","executableVerdict":"GO","reasons":[],"market":{"reasons":[]},"e
 FAIL [SERVER] C faults | settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3) | paid used_elsewhere paid unused/final unused/final u
-FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 502 file 26 byt
-FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 502 entries 0
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 502,502,502 cached 0 file 0 oldest again 502
 
-== server/verify-no-timeout: CAUGHT (exit 1, 89/97 pass) | verify unbounded and not abandoned when the buyer goes (undoes Hermes r2 #4)
-FAIL [SERVER] C faults | once validBefore has passed at the latest block with the nonce unused -> 402 authorization_expired (it can never be used: paying again is safe); nothing settled (Hermes r2 #3) | 503 SETTLEMENT_UNKNOWN: retry with the same payment, do not pay again settled +0
-FAIL [SERVER] C faults | settle transaction mined and reverted, nonce unused -> 402 settle_failed with that tx in PAYMENT-RESPONSE (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13, r2 #7) | 502 ["FACILITATOR_TIMEOUT: not charged, retry",{"error":"FACILITATOR_TIMEOUT: not
-FAIL [SERVER] C faults | the same authorization after the reverted settle -> 200, settled once (nonce still unused) | 502
-FAIL [SERVER] C faults | settle answer lost + chain unreadable -> 502 SETTLEMENT_UNKNOWN; retry while unknown -> 503 + Retry-After; chain back -> 200 + receipt; settled once (Hermes #9) | 502 / 502 / 502 settled +0 logs 
-FAIL [SERVER] C faults | payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1) | 502 ["FACILITATOR_TIMEOUT: not charged, retry",{"error":"FACILITATOR_TIMEOUT: not charged, retry"},null] failed
-FAIL [SERVER] C faults | settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3) | used_elsewhere used_elsewhere paid unused/final unus
-FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 0 undefined in 10001 ms, freed true
+== server/verify-no-timeout: CAUGHT (exit 1, 102/104 pass) | verify unbounded and not abandoned when the buyer goes (undoes Hermes r2 #4)
+FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 0 undefined in 10003 ms, freed true
 FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2004 ms, chain reads 0
 
-== server/chain-read-unbounded: CAUGHT (exit 1, 96/97 pass) | the chain read has no time bound (undoes Hermes r2 #4)
+== server/chain-read-unbounded: CAUGHT (exit 1, 103/104 pass) | the chain read has no time bound (undoes Hermes r2 #4)
 FAIL [SERVER] C faults | chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4) | 200 undefined
 
-== server/trust-proxy: CAUGHT (exit 1, 96/97 pass) | X-Forwarded-For trusted from any peer (Hermes r2 #6)
+== server/trust-proxy: CAUGHT (exit 1, 103/104 pass) | X-Forwarded-For trusted from any peer (Hermes r2 #6)
 FAIL [SERVER] C faults | X-Forwarded-For from a non-loopback peer is ignored: 4 requests with 4 forged client IPs -> the 4th is 429 (all one IP); through loopback (Caddy) they are 4 IPs (Hermes r2 #6) | outside 200,200,200,200 / loopback 200,200,200,200
 
-== server/windows-unbounded: CAUGHT (exit 1, 95/97 pass) | per-IP rate windows grow without bound (undoes Hermes r2 #6)
+== server/windows-unbounded: CAUGHT (exit 1, 103/104 pass) | per-IP rate windows grow without bound (undoes Hermes r2 #6)
 FAIL [SERVER] C faults | rate windows bounded: 120 client IPs with maxWindows 50 -> 50 windows kept (Hermes r2 #6) | 120 windows
-FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,503,502 cached 1 file 1 oldest again 200
 
-== server/no-persist: CAUGHT (exit 1, 80/97 pass) | the answer cache is never written to the state file (undoes Hermes r2 #8)
-FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retries 200 200 / new 503 undefined
-FAIL [SERVER] B paid | same payment twice concurrently -> one 200, one 409 PAYMENT_IN_FLIGHT + Retry-After within the time its first request can still take (verify + chain read + settle bounds); verify === v+1, one settlement (T2, Hermes #4, r2 #12) | 502 FACILITATOR_TIMEOUT: not charged, retry / 40
-FAIL [SERVER] B paid | amount changed after signing -> 402; settle never called, nothing settled or failed (T3) | 502 FACILITATOR_TIMEOUT: not charged, retry settle +0 failedSettle +0
-FAIL [SERVER] B paid | recipient changed after signing -> 402; settle never called, nothing settled or failed (T3) | 502 FACILITATOR_TIMEOUT: not charged, retry settle +0 failedSettle +0
-FAIL [SERVER] B paid | signature byte flipped -> 402; settle never called, nothing settled or failed (T3) | 502 FACILITATOR_TIMEOUT: not charged, retry settle +0 failedSettle +0
-FAIL [SERVER] B paid | correctly signed for 1 unit instead of 10000 -> 402; settle never called, nothing settled or failed (T3) | 502 FACILITATOR_TIMEOUT: not charged, retry settle +0 failedSettle +0
-FAIL [SERVER] B paid | correctly signed, expires in 3 seconds -> 402; settle never called, nothing settled or failed (T3) | 502 FACILITATOR_TIMEOUT: not charged, retry settle +0 failedSettle +0
-FAIL [SERVER] B paid | buyer without USDC -> 402, settle never called | 502 FACILITATOR_TIMEOUT: not charged, retry
-FAIL [SERVER] B paid | RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, no-store, settle never called (not charged) | 502 undefined 
-FAIL [SERVER] B paid | RPC URL with a key: the 503 body has only the code; the JSON log has the detail with the whole URL cut, host too (Hermes #15, #16, server #6)
-FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settled once | 502 undefined
-FAIL [SERVER] B paid | Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold) | 200 NO_GO MARKET_CLOSED executable GO
-FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 200 GO
-FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 3
+== server/no-persist: CAUGHT (exit 1, 101/104 pass) | the answer cache is never written to the state file (undoes Hermes r2 #8)
 FAIL [SERVER] C faults | answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8) | 200 file 0 byte
 FAIL [SERVER] C faults | a corrupt state file -> state_load_failed logged, the server starts empty and serves; the next write replaces the file (Hermes r2 #8) | 200 entries undefined
 FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,200,200 cached 2 file undefined oldest again 402
 
-== server/maxDone: CAUGHT (exit 1, 96/97 pass) | the answer cache has no size cap
+== server/maxDone: CAUGHT (exit 1, 103/104 pass) | the answer cache has no size cap
 FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,200,200 cached 3 file 3 oldest again 200
 
-== server/etag: CAUGHT (exit 1, 96/97 pass) | paid answers carry an ETag again (undoes Hermes r2 #10)
-FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag W/"5f7-b4pDWYUvrKhwLfcsv+DQ0hfTNKk" / retries 200 200 / new 
+== server/etag: CAUGHT (exit 1, 103/104 pass) | paid answers carry an ETag again (undoes Hermes r2 #10)
+FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag W/"5f7-oy7E
 
-== server/conditional-304: CAUGHT (exit 1, 92/97 pass) | conditional headers kept: If-None-Match: * gets an empty, settled 304 (Hermes r2 #10)
-FAIL [SERVER] C faults | handler throws -> 500 INTERNAL_ERROR, no-store, settle never called, hold released, log redacted (T8) | 502 {"error":"FACILITATOR_TIMEOUT: not charged, retry"} log undefined
-FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5) | held true AbortError released true client_closed false settle +0
-FAIL [SERVER] C faults | the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing) | 502 undefined
-FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | answered / 200 undefined Retry-After null slot false h
-FAIL [SERVER] C faults | the retry after that settlement -> 200 GO from the answer cached when it settled (not lost with the socket), PAYMENT-RESPONSE = its tx, same body twice; settled once, verified once (Hermes r2 #1) | 200 GO same true settle +1 verify +2
+== server/conditional-304: CAUGHT (exit 1, 103/104 pass) | conditional headers kept: If-None-Match: * gets an empty, settled 304 (Hermes r2 #10)
+FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retr
 
-== server/usd-raw: CAUGHT (exit 1, 89/97 pass) | the cache binds the raw usd text, "0.50" is not "0.5" (undoes Hermes r2 #11)
-FAIL [SERVER] B paid | valid payment -> 200 GO, settled once, Cache-Control no-store (Hermes #14) | 502 undefined undefined settled 0 cache "no-store"
-FAIL [SERVER] B paid | GO = market GO + executable GO (vault.buy simulated from the agent); limits are JSON strings of the vault getters (Hermes #18) | market undefined, executable undefined, buy gas undefined, deviationBps undefined undefined
-FAIL [SERVER] B paid | source = the pinned block, time = its timestamp; the request has no clock (Hermes #12)
-FAIL [SERVER] B paid | settlement emits AuthorizationUsed(buyer, nonce) + Transfer(buyer -> vault, 10000) from native USDC (flag 6)
-FAIL [SERVER] B paid | after settlement: authorizationState(buyer, nonce) = true, vault holds the price
-FAIL [SERVER] B paid | retry of the settled payment -> the same 200 body and PAYMENT-RESPONSE from the cache; no verify, no settle (Hermes #2) | 502 same body false same receipt true
-FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retries 200 200 / new 200 GO
-FAIL [SERVER] B paid | the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd "0.5" (Hermes r2 #11) | 402 402 usd undefined
+== server/usd-raw: CAUGHT (exit 1, 103/104 pass) | the cache binds the raw usd text, "0.50" is not "0.5" (undoes Hermes r2 #11)
+FAIL [SERVER] B paid | the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd "0.5" (Hermes r2 #11) | 402 402 usd 0.5
 
-== server/retry-after-fixed: CAUGHT (exit 1, 96/97 pass) | 409 Retry-After is a fixed 5 s, not the time left (undoes Hermes r2 #12)
+== server/agent-env-kept: CAUGHT (exit 1, 102/104 pass) | the agent key stays in process.env after it is loaded (T10)
+FAIL [SERVER] D process | agent key from the environment -> an account for the configured address; the variable and AGENT_PRIVATE_KEY are gone from env, the rest kept; the account object never carries the key (T10) | 0x50DAC27B3c7B478f9D7eC372EdBcB87FAe6F48fB env T10_AGENT_KEY,AGENT_PRIVATE_KEY,KEEP
+FAIL [SERVER] D process | a config without an agent (the Sepolia one) -> no account, and AGENT_PRIVATE_KEY is still deleted from env (T10) | null env AGENT_PRIVATE_KEY
+
+== server/agent-key-in-error: CAUGHT (exit 1, 101/104 pass) | an invalid agent key is quoted in the error, and so in the journal (T10)
+FAIL [SERVER] D process | agent key invalid, someone else's, or absent -> refused, the message names the variable and address only; from the envFile when the environment has none (T10) | T10_AGENT_KEY is not a valid private key: 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff / T1
+FAIL [SERVER] D process | no output of those four processes holds any agent key, with or without 0x (T10) | 2091 chars
+FAIL [SERVER] E leaks | no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (4 checked, the real one from /etc/stocksmaxxing/server.env included, with or without 0x) | an
+
+== server/agent-address-unchecked: CAUGHT (exit 1, 103/104 pass) | any agent key is accepted, whatever address the config names (T10)
+FAIL [SERVER] D process | agent key invalid, someone else's, or absent -> refused, the message names the variable and address only; from the envFile when the environment has none (T10) | T10_AGENT_KEY is not a valid private key / accepted / T10_AGENT_KEY is not in the environment and the config name
+
+== server/agent-vault-unchecked: CAUGHT (exit 1, 103/104 pass) | the server starts holding a key that is not vault.agent() (T10)
+FAIL [SERVER] D process | start with an agent key that is not vault.agent() -> refused before the facilitator, exit 1, both addresses named; start with no agent in the config and AGENT_PRIVATE_KEY in the environment (the live Sepolia unit) -> serves, "key not loaded" (T10) | preflight on [url]
+
+== server/agent-checksum: CAUGHT (exit 1, 103/104 pass) | an unchecksummed agent address is accepted in the config (T10)
+FAIL [SERVER] D process | config agent: lowercase (unchecksummed) address or a bad keyVar refused, checksummed accepted; vault.agent() must equal the key's address (case-blind), no agent -> nothing to check (T10) | accepted | agent key 0x7b92089f6Bc8037F56b677B0cE1AfdE301dad262 is not vault.agent() 
+
+== server/retry-after-fixed: CAUGHT (exit 1, 103/104 pass) | 409 Retry-After is a fixed 5 s, not the time left (undoes Hermes r2 #12)
 FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | AbortError / 409 PAYMENT_IN_FLIGHT Retry-After 5 slot 
 
-Result: all 65 mutants caught.
+Result: all 70 mutants caught.

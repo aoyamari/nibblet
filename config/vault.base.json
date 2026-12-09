@@ -10,8 +10,12 @@
     "envFile": ".env.p4",
     "keyVar": "P4_PRIVATE_KEY"
   },
-  "agent": null,
-  "opexWallet": null,
+  "agent": "0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd",
+  "opexWallet": "0x1E965fBd9bC21d93ef24D0C25a1069f45E506FEc",
+  "agentKey": {
+    "envFile": "/etc/stocksmaxxing/server.env",
+    "keyVar": "AGENT_PRIVATE_KEY"
+  },
   "tokens": [
     {
       "symbol": "NVDAc",
