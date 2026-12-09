@@ -6,8 +6,10 @@
     "test:sim": "node test/vault.sim.mjs",
     "test:chain": "node test/chain.sim.mjs",
     "test:server": "NODE_OPTIONS=--dns-result-order=ipv4first node test/server.sim.mjs",
+    "test:agent": "NODE_OPTIONS=--dns-result-order=ipv4first node test/agent.sim.mjs",
     "deploy:check": "node deploy.mjs check config/vault.base.json",
     "server:check": "NODE_OPTIONS=--dns-result-order=ipv4first node server.mjs check config/server.base.json",
+    "agent:dry-run": "NODE_OPTIONS=--dns-result-order=ipv4first node agent.mjs config/agent.base.json --dry-run",
     "rehearse:sepolia": "node test/sepolia-mocks.mjs && node deploy.mjs check config/vault.base-sepolia.json",
     "test:mutants": "node test/mutants.mjs",
     "start": "NODE_OPTIONS=--dns-result-order=ipv4first node server.mjs config/server.base.json"

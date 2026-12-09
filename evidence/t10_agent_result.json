@@ -1,0 +1,429 @@
+{
+ "at": "2026-12-09T06:46:46.494Z",
+ "passed": 64,
+ "failed": 0,
+ "info": {
+  "fixtureBlock": "67700000",
+  "times": {
+   "open": "1796918400",
+   "saturday": "1797091200"
+  },
+  "tokens": [
+   "NVDAc",
+   "AAPLc",
+   "GOOGLc"
+  ],
+  "calibratedAnswers": [
+   "13387741113",
+   "34858509310",
+   "29029935669"
+  ],
+  "mainFlow": {
+   "vault": "0x38aa1707E30A107Fcbe729978e3CD4605Ad68d12",
+   "txs": 5
+  },
+  "sepolia": {
+   "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
+   "block": "69384652",
+   "inflow": "10000",
+   "refs": [
+    "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
+   ],
+   "buys": [
+    [
+     "0x62aA3E9c3ce29032CF1d127Da63c2f2e4c74A428",
+     "0",
+     "skip",
+     "BUDGET_LEFT_UNDER_MINIMUM"
+    ]
+   ],
+   "stopped": null
+  }
+ },
+ "results": [
+  {
+   "group": "A pure",
+   "case": "no flag -> dry-run on mainnet and on Sepolia",
+   "pass": true,
+   "detail": "got [false,false]"
+  },
+  {
+   "group": "A pure",
+   "case": "--send without --mainnet is refused on a mainnet config",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "A pure",
+   "case": "--send --mainnet is refused on a Sepolia config (no testnet send path)",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "A pure",
+   "case": "--send alone is refused on a Sepolia config",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "A pure",
+   "case": "--mainnet with a Sepolia config is refused even in dry-run",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "A pure",
+   "case": "--send --dry-run together is refused",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "A pure",
+   "case": "only --send --mainnet on chain 8453 gives send mode (pure check, nothing run)",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "A pure",
+   "case": "unknown flag and --every under 60 s are refused; --every 120 parses",
+   "pass": true,
+   "detail": "got [true,true,120]"
+  },
+  {
+   "group": "A pure",
+   "case": "errorName decodes every vault error, Error(string), Panic and empty data",
+   "pass": true,
+   "detail": "got [\"NotOwner\",\"NotAllowed\",\"Blackout\",\"StalePrice\",\"ExceedsBudget\",\"CapExceeded\",\"BelowMinimum\",\"Deviation\",\"AlreadyClaimed\",\"UnusedAuthorization\",\"ClaimExceedsInflow\",\"Reentrancy\",\"ZeroAmount\",\"BadConfig\",\"EXTERNAL_REVERT\",\"PANIC\",\"REVERT_NO_DATA\",\"REVERT_NO_DATA\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "config: maxBuyUsd must be whole cents, agent address EIP-55, server path present",
+   "pass": true,
+   "detail": "got [true,true,true,true]"
+  },
+  {
+   "group": "A pure",
+   "case": "mainnet agent config: chain 8453, agent = the T10 agent from the server config, key from the root-only env file",
+   "pass": true,
+   "detail": "got [8453,\"0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd\",\"/etc/stocksmaxxing/server.env\",\"AGENT_PRIVATE_KEY\"]"
+  },
+  {
+   "group": "B cycles",
+   "case": "dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed",
+   "pass": true,
+   "detail": "got [0,\"planned\",\"2200000\",[[\"0xCb723AC234C2d16e91f28299fC52077C97dec6b5\",\"1000000\"],[\"0x82da3C941D04DeBB826c35D2bc934436f5213e3c\",\"1000000\"]],\"200000\",\"2200000\"]"
+  },
+  {
+   "group": "B cycles",
+   "case": "dry-run: buys judged after the planned allocate: $0.50 of token 1 and 2 on GO, token 3 skipped (budget $0.34 left < $0.50)",
+   "pass": true,
+   "detail": "got [[\"0xb20000000000000000000078ee7ce2fE4908108C\",\"500000\",\"planned\",null],[\"0xb200000000000000000000C2e324d24d7eEcd1fb\",\"500000\",\"planned\",null],[\"0xb2000000000000000000002D0BA3164cc74f58B7\",\"340000\",\"skip\",\"BUDGET_LEFT_UNDER_MINIMUM\"]]"
+  },
+  {
+   "group": "B cycles",
+   "case": "dry-run: every planned buy had verdict GO with market and executable GO, no reasons",
+   "pass": true,
+   "detail": "got [[\"GO\",\"GO\",\"GO\",[]],[\"GO\",\"GO\",\"GO\",[]]]"
+  },
+  {
+   "group": "B cycles",
+   "case": "dry-run: nothing signed or broadcast, chain unchanged, no journal file",
+   "pass": true,
+   "detail": "got [0,0,false,[]]"
+  },
+  {
+   "group": "B cycles",
+   "case": "dry-run: the evidence file is the cycle record",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "B cycles",
+   "case": "send: allocate sent and landed with that inflow and 2 refs; buys follow the dry-run plan exactly",
+   "pass": true,
+   "detail": "got [0,\"sent\",\"2200000\",2,[[\"0xb20000000000000000000078ee7ce2fE4908108C\",\"500000\",\"planned\",null],[\"0xb200000000000000000000C2e324d24d7eEcd1fb\",\"500000\",\"planned\",null],[\"0xb2000000000000000000002D0BA3164cc74f58B7\",\"340000\",\"skip\",\"BUDGET_LEFT_UNDER_MINIMUM\"]]]"
+  },
+  {
+   "group": "B cycles",
+   "case": "send: 3 transactions, nonces 0,1,2 in order, each in the journal file before its broadcast",
+   "pass": true,
+   "detail": "got [3,[0,1,2],[true,true,true]]"
+  },
+  {
+   "group": "B cycles",
+   "case": "send: journal has no pending entry and 3 successful ones (allocate, buy, buy)",
+   "pass": true,
+   "detail": "got [0,[[\"allocate\",\"success\",0],[\"buy\",\"success\",1],[\"buy\",\"success\",2]]]"
+  },
+  {
+   "group": "B cycles",
+   "case": "send: vault state = investTotal $1.34, spent $1.00, $0.50 per bought token",
+   "pass": true,
+   "detail": "got [\"1340000\",\"1000000\",\"500000\",\"0\"]"
+  },
+  {
+   "group": "B cycles",
+   "case": "send: tx gas = simulated gas x 1.25 (buy gas from preflight, under the 600k cap)",
+   "pass": true,
+   "detail": "got true"
+  },
+  {
+   "group": "B cycles",
+   "case": "next cycle, nothing new: no allocate, every buy skipped on budget ($0.34 left), nothing sent",
+   "pass": true,
+   "detail": "got [0,null,[\"BUDGET_LEFT_UNDER_MINIMUM\",\"BUDGET_LEFT_UNDER_MINIMUM\",\"BUDGET_LEFT_UNDER_MINIMUM\"],3]"
+  },
+  {
+   "group": "B cycles",
+   "case": "second payment: allocate with 1 ref; tokens 1-2 skipped on the 40% cap ($0.176 room), token 3 bought",
+   "pass": true,
+   "detail": "got [0,1,\"500000\",\"1690000\",[[\"0xb20000000000000000000078ee7ce2fE4908108C\",\"170000\",\"skip\",\"CAP_ROOM_UNDER_MINIMUM\"],[\"0xb200000000000000000000C2e324d24d7eEcd1fb\",\"170000\",\"skip\",\"CAP_ROOM_UNDER_MINIMUM\"],[\"0xb2000000000000000000002D0BA3164cc74f58B7\",\"500000\",\"sent\",null]]]"
+  },
+  {
+   "group": "B cycles",
+   "case": "cap room = investTotal x 40% - spent, and every buy kept spent within it",
+   "pass": true,
+   "detail": "got [\"176000\",3,\"1500000\"]"
+  },
+  {
+   "group": "B cycles",
+   "case": "one Allocated per inflow, refs claimed once each",
+   "pass": true,
+   "detail": "got [[2,1]]"
+  },
+  {
+   "group": "C market",
+   "case": "Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned",
+   "pass": true,
+   "detail": "got [0,\"planned\",[\"skip NO_GO\",\"skip NO_GO\",\"skip NO_GO\"],[true,true,true]]"
+  },
+  {
+   "group": "C market",
+   "case": "Saturday: the vault itself would have bought (executable GO), so the market rule alone stopped it",
+   "pass": true,
+   "detail": "got [\"GO\",\"GO\",\"GO\"]"
+  },
+  {
+   "group": "C market",
+   "case": "2 min before the close: preflight GO, but no buy (closed within the 5 min margin)",
+   "pass": true,
+   "detail": "got [0,[[\"GO\",\"skip\",\"MARKET_CLOSING\"],[\"GO\",\"skip\",\"MARKET_CLOSING\"],[\"GO\",\"skip\",\"MARKET_CLOSING\"]]]"
+  },
+  {
+   "group": "D preflight",
+   "case": "feed 4 h - 30 s old: the vault would buy (executable GO) but preflight says FEED_STALE -> no buy (the 60 s margin alone)",
+   "pass": true,
+   "detail": "got [\"14370\",\"GO\",\"NO_GO\",[\"FEED_STALE\"],\"skip\"]"
+  },
+  {
+   "group": "D preflight",
+   "case": "feed 5% off the pool -> DEVIATION in the probe and Deviation in the simulated buy -> no buy",
+   "pass": true,
+   "detail": "got [\"NO_GO\",true,true,\"skip\"]"
+  },
+  {
+   "group": "D preflight",
+   "case": "feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned",
+   "pass": true,
+   "detail": "got [\"NO_GO\",true,true,0,0]"
+  },
+  {
+   "group": "E fail-closed",
+   "case": "inflow the logs do not explain -> stop INFLOW_UNEXPLAINED, no allocate simulated, no buy judged",
+   "pass": true,
+   "detail": "got [1,\"INFLOW_UNEXPLAINED\",null,0]"
+  },
+  {
+   "group": "E fail-closed",
+   "case": "allocate reverts in eth_simulateV1 -> stop ALLOCATE_SIM_REVERTS before any signing (send mode)",
+   "pass": true,
+   "detail": "got [1,\"ALLOCATE_SIM_REVERTS\",\"EXTERNAL_REVERT\",0,false]"
+  },
+  {
+   "group": "E fail-closed",
+   "case": "a key that is not vault.agent() -> refused (exit 2) before any allocate or buy",
+   "pass": true,
+   "detail": "got [2,\"KEY_NOT_VAULT_AGENT\",null,0,0]"
+  },
+  {
+   "group": "E fail-closed",
+   "case": "pinned block 10 min behind the clock -> stop BLOCK_STALE",
+   "pass": true,
+   "detail": "got [1,\"BLOCK_STALE\",null]"
+  },
+  {
+   "group": "F send faults",
+   "case": "pending nonce != latest (a foreign tx in flight) -> stop NONCE_GAP, nothing signed",
+   "pass": true,
+   "detail": "got [1,\"NONCE_GAP\",0,false]"
+  },
+  {
+   "group": "F send faults",
+   "case": "maxFeePerGas over the cap -> stop GAS_PRICE_OVER_CAP, nothing signed",
+   "pass": true,
+   "detail": "got [1,\"GAS_PRICE_OVER_CAP\",0]"
+  },
+  {
+   "group": "F send faults",
+   "case": "agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed",
+   "pass": true,
+   "detail": "got [1,\"AGENT_ETH_LOW\",0]"
+  },
+  {
+   "group": "F send faults",
+   "case": "node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal",
+   "pass": true,
+   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0x87d739718849f1dc7082dfb701a64fef0985c9a4cbf7491f5fcff0daef723d9f\"]]"
+  },
+  {
+   "group": "F send faults",
+   "case": "next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send",
+   "pass": true,
+   "detail": "got [1,\"TX_UNKNOWN_RECENT\",1,0]"
+  },
+  {
+   "group": "F send faults",
+   "case": "after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN",
+   "pass": true,
+   "detail": "got [1,[\"dropped\"],\"TX_UNKNOWN\",2,true,[0,0]]"
+  },
+  {
+   "group": "F send faults",
+   "case": "tx in the mempool -> stop TX_PENDING, nothing resent",
+   "pass": true,
+   "detail": "got [1,\"TX_PENDING\",true,2]"
+  },
+  {
+   "group": "F send faults",
+   "case": "dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing",
+   "pass": true,
+   "detail": "got [[\"success\"],true,2]"
+  },
+  {
+   "group": "F send faults",
+   "case": "mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched",
+   "pass": true,
+   "detail": "got [1,[[\"allocate\",\"success\"]],null,\"TX_UNKNOWN\",1,1,3]"
+  },
+  {
+   "group": "F send faults",
+   "case": "lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded",
+   "pass": true,
+   "detail": "got [1,[[\"buy\",\"success\"]],\"TX_REVERTED\",\"Blackout\",1,4]"
+  },
+  {
+   "group": "F send faults",
+   "case": "the reverted tx is in the journal as reverted with its reason; nothing pending",
+   "pass": true,
+   "detail": "got [\"reverted\",\"Blackout\",0]"
+  },
+  {
+   "group": "F send faults",
+   "case": "next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle",
+   "pass": true,
+   "detail": "got [0,[[\"skip\",\"NO_GO\"],[\"sent\",null],[\"sent\",null]],true,6]"
+  },
+  {
+   "group": "F send faults",
+   "case": "on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each",
+   "pass": true,
+   "detail": "got [\"0xb2000000000000000000002D0BA3164cc74f58B7\",\"0xb20000000000000000000078ee7ce2fE4908108C\",\"0xb200000000000000000000C2e324d24d7eEcd1fb\"]"
+  },
+  {
+   "group": "F send faults",
+   "case": "a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent",
+   "pass": true,
+   "detail": "got [1,\"NONCE_USED_ELSEWHERE\",6]"
+  },
+  {
+   "group": "F send faults",
+   "case": "another agent's journal file -> stop, nothing read or sent",
+   "pass": true,
+   "detail": "got [1,\"UNAVAILABLE\",true,6]"
+  },
+  {
+   "group": "G RPC",
+   "case": "RPC down at the start -> stop UNAVAILABLE (exit 1); evidence carries [url], never the RPC URL",
+   "pass": true,
+   "detail": "got [1,\"UNAVAILABLE\",false,true]"
+  },
+  {
+   "group": "G RPC",
+   "case": "preflight unavailable for token 1 -> the cycle stops (no skip to the next token)",
+   "pass": true,
+   "detail": "got [1,\"UNAVAILABLE\",\"buy\",1,true,false]"
+  },
+  {
+   "group": "H CLI",
+   "case": "no config -> refused, usage (exit 2)",
+   "pass": true,
+   "detail": "got [2,true]"
+  },
+  {
+   "group": "H CLI",
+   "case": "Sepolia config --send -> refused (exit 2) before any key or RPC",
+   "pass": true,
+   "detail": "got [2,true]"
+  },
+  {
+   "group": "H CLI",
+   "case": "Sepolia config --send --mainnet -> refused (exit 2)",
+   "pass": true,
+   "detail": "got [2,true]"
+  },
+  {
+   "group": "H CLI",
+   "case": "--every 5 -> refused (exit 2)",
+   "pass": true,
+   "detail": "got [2,true]"
+  },
+  {
+   "group": "H CLI",
+   "case": "mainnet config, dry-run: the real agent key loads, then refused (exit 2): no deployments/base.json, no vault yet",
+   "pass": true,
+   "detail": "got [2,true]"
+  },
+  {
+   "group": "H CLI",
+   "case": "mainnet config with a key that is not the agent in the environment -> refused, names the address only",
+   "pass": true,
+   "detail": "got [2,true]"
+  },
+  {
+   "group": "H Sepolia",
+   "case": "the pinned Sepolia vault is the one in the deploy record",
+   "pass": true,
+   "detail": "got \"0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52\""
+  },
+  {
+   "group": "H Sepolia",
+   "case": "live Sepolia dry-run (read only): cycle completes, nothing sent, agent nonce unchanged (latest and pending), no journal written",
+   "pass": true,
+   "detail": "code 0, nonce [6,6] -> [6,6], stopped null"
+  },
+  {
+   "group": "H Sepolia",
+   "case": "live Sepolia: every planned ref is a real AuthorizationUsed + Transfer to the vault; refs = inflow when no plain transfer",
+   "pass": true,
+   "detail": "inflow 10000, refs 1 (0x083bf9e2), T10 payment found"
+  },
+  {
+   "group": "H CLI",
+   "case": "CLI dry-run on live Sepolia with the testnet key from .env: exit 0, one summary line, agent nonce unchanged, no journal",
+   "pass": true,
+   "detail": "dry-run base-sepolia vault 0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52 agent 0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b | allocate planned (i | nonce [6,6] -> [6,6]"
+  },
+  {
+   "group": "L leaks",
+   "case": "no private key (14: throwaway agent keys, the real agent key, the testnet key) in 69 printed lines or 35 evidence/journal files",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "group": "L leaks",
+   "case": "no RPC URL (fake or real) in any output or file",
+   "pass": true,
+   "detail": "0 hits"
+  }
+ ]
+}

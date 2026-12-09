@@ -7,3 +7,6 @@ node_modules/
 
 # gstack tool scratch files
 .gstack/
+
+# agent.mjs transaction journal (local, per chain)
+state/

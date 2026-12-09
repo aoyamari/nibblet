@@ -1,0 +1,63 @@
+{
+  "at": "2026-12-09T07:06:25.851Z",
+  "mode": "dry-run",
+  "network": "base-sepolia",
+  "chainId": 84532,
+  "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
+  "agent": "0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b",
+  "journal": [],
+  "state": {
+    "block": "69390583",
+    "blockTime": "1796799985",
+    "balance": "10000",
+    "recorded": "0",
+    "investTotal": "0",
+    "spentTotal": "0",
+    "allocationCount": "0",
+    "spent": {
+      "0x62aA3E9c3ce29032CF1d127Da63c2f2e4c74A428": "0"
+    }
+  },
+  "allocate": {
+    "inflow": "10000",
+    "refs": [
+      {
+        "authorizer": "0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b",
+        "nonce": "0x15e898406f1a5cda6a17ca9b3f69c3201f01ee7b489c431b86446ffdb9811993",
+        "amount": "10000",
+        "tx": "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03",
+        "block": "69325590"
+      }
+    ],
+    "refsTotal": "10000",
+    "transfersIn": "10000",
+    "unattributed": "0",
+    "claimedLeftOut": 0,
+    "lastAllocation": null,
+    "scanned": {
+      "from": "69071177",
+      "to": "69390583"
+    },
+    "simulated": {
+      "ok": true,
+      "gasUsed": "248053",
+      "investTo": "6000"
+    },
+    "gas": "310066",
+    "decision": "planned"
+  },
+  "buys": [
+    {
+      "token": "0x62aA3E9c3ce29032CF1d127Da63c2f2e4c74A428",
+      "budgetLeft": "6000",
+      "capRoom": "2400",
+      "usdIn": "0",
+      "decision": "skip",
+      "why": "BUDGET_LEFT_UNDER_MINIMUM"
+    }
+  ],
+  "stopped": null,
+  "sent": [],
+  "code": 0,
+  "file": "/root/stocksmaxxing/evidence/agent/agent-84532-2026-12-09T07-06-25-851Z-3108703-1-dry-run.json"
+}

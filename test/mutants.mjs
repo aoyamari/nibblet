@@ -1,10 +1,10 @@
-// Mutation check for all three suites. Each mutant is one source file with one deliberate bug, run through its
+// Mutation check for all four suites. Each mutant is one source file with one deliberate bug, run through its
 // unchanged suite in a throwaway copy of the project. SIMULATION / READ ONLY, like the suites themselves.
 //
-//   node test/mutants.mjs [vault|chain|server ...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
+//   node test/mutants.mjs [vault|chain|server|agent ...] [--jobs N] [--dry]   (--dry: only check that every patch applies)
 //     writes evidence/t3_mutation_result.txt; exit 0 only if every mutant run is caught
 //
-// Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER]) and no
+// Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER], [AGENT]) and no
 // [HARNESS] failure. A mutant that does not compile, or a harness failure, counts as INVALID (not caught), so a
 // broken patch can never pass for a kill. Every patch text must occur exactly once in the current source.
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -18,6 +18,7 @@ const TARGETS = {
   vault: { file: 'contracts/Vault.sol', suite: 'test/vault.sim.mjs', tag: 'VAULT' },
   chain: { file: 'lib/chain.mjs', suite: 'test/chain.sim.mjs', tag: 'CHAIN' },
   server: { file: 'server.mjs', suite: 'test/server.sim.mjs', tag: 'SERVER' },
+  agent: { file: 'agent.mjs', suite: 'test/agent.sim.mjs', tag: 'AGENT' },
 };
 
 const STALE = `        (, int256 answer,, uint256 updatedAt,) = IFeed(r.feed).latestRoundData();
@@ -120,6 +121,33 @@ const MUTANTS = [
   ['server', 'agent-vault-unchecked', 'the server starts holding a key that is not vault.agent() (T10)', [['  agentMatchesVault(agent, setup.agent);\n', '']]],
   ['server', 'agent-checksum', 'an unchecksummed agent address is accepted in the config (T10)', [['\n      && getAddress(a.address) === a.address && (a.envFile', '\n      && (a.envFile']]],
   ['server', 'retry-after-fixed', '409 Retry-After is a fixed 5 s, not the time left (undoes Hermes r2 #12)', [["if (live) return refuse(res, 409, 'PAYMENT_IN_FLIGHT', holdRetryAfter(live));", "if (live) return refuse(res, 409, 'PAYMENT_IN_FLIGHT', 5);"]]],
+  // agent.mjs (T10, agent loop): every check that stands between a cycle and a transaction.
+  ['agent', 'send-no-mainnet', '--send accepted without --mainnet on a mainnet config', [["  if (send && !(mainnetFlag && chainId === MAINNET)) throw", "  if (send && !(chainId === MAINNET)) throw"]]],
+  ['agent', 'send-testnet', '--send --mainnet accepted on a testnet config', [["  if (mainnetFlag && chainId !== MAINNET) throw new Error(`--mainnet with a chain ${chainId} config`);\n", ''], ["  if (send && !(mainnetFlag && chainId === MAINNET)) throw", "  if (send && !mainnetFlag) throw"]]],
+  ['agent', 'go-skipped', 'a buy is planned/sent whatever the preflight verdict', [["      if (v.verdict !== 'GO') {", '      if (false) {']]],
+  ['agent', 'exec-only', 'only the executable verdict counts (market hours, feed margin, deviation probe ignored)', [["      if (v.verdict !== 'GO') {", "      if (v.executableVerdict !== 'GO') {"]]],
+  ['agent', 'unavailable-skip', 'an unavailable preflight skips the token instead of stopping the cycle', [["      if (v.unavailable) return stop('UNAVAILABLE', { step: 'buy', token: r.token, reasons: step.verdict.reasons });\n", '']]],
+  ['agent', 'no-close-margin', 'a GO minutes before the close is bought', [['      if (!chain.marketStatus(BigInt(v.source.blockTime) + CLOSE_MARGIN).open) {', '      if (false) {']]],
+  ['agent', 'no-budget', 'usdIn ignores the investment budget left', [['      const usdIn = (min(cfg.maxBuy, budgetLeft, capRoom) / CENT) * CENT;', '      const usdIn = (min(cfg.maxBuy, capRoom) / CENT) * CENT;']]],
+  ['agent', 'budget-kept', 'the budget is not reduced by a buy earlier in the cycle', [['      budgetLeft -= usdIn;\n', '']]],
+  ['agent', 'no-cap', 'usdIn ignores the 40% cap room', [['      const usdIn = (min(cfg.maxBuy, budgetLeft, capRoom) / CENT) * CENT;', '      const usdIn = (min(cfg.maxBuy, budgetLeft) / CENT) * CENT;']]],
+  ['agent', 'buy-twice', 'the token list is walked twice in one cycle (two buys per token)', [['    for (const r of params.routes) {\n      const capRoom', '    for (const r of [...params.routes, ...params.routes]) {\n      const capRoom']]],
+  ['agent', 'dry-run-sends', 'dry-run sends its allocate and buys', [["      if (!mode.send) {\n        plan.push({ from: account.address, to: params.address, data });\n        ev.allocate.decision = 'planned';", "      if (false) {\n        plan.push({ from: account.address, to: params.address, data });\n        ev.allocate.decision = 'planned';"], ["      if (!mode.send) {\n        plan.push({ from: account.address, to: params.address, data });\n        step.decision = 'planned';", "      if (false) {\n        plan.push({ from: account.address, to: params.address, data });\n        step.decision = 'planned';"]]],
+  ['agent', 'dry-run-journal', 'dry-run writes the journal file', [['  if (!j.persist) return;\n', '']]],
+  ['agent', 'no-nonce-gap', 'sends although pending nonce != latest', [["  if (pending !== latest) return { ok: false, why: 'NONCE_GAP', latest, pending };\n", '']]],
+  ['agent', 'no-gas-cap', 'sends at any maxFeePerGas', [["  if (fees.maxFeePerGas > cfg.maxFeeWei) return", '  if (false) return']]],
+  ['agent', 'no-eth-check', 'sends without enough ETH for gas', [["  if (have < need) return { ok: false, why: 'AGENT_ETH_LOW', haveWei: have, needWei: need };\n", '']]],
+  ['agent', 'journal-late', 'the journal entry is written only after the receipt, not before the broadcast', [['  saveJournal(journal); // before the broadcast: a crash or a lost answer still leaves the hash to look up\n', '']]],
+  ['agent', 'no-journal-resolve', 'pending journal entries are ignored at the start of a cycle', [['    if (journal.data.pending.length) {', '    if (false) {']]],
+  ['agent', 'pending-ignored', 'a hash still in the mempool is not waited for', [["    if (await io.tx(e.hash)) return { stop: 'TX_PENDING', hash: e.hash, out };\n", '']]],
+  ['agent', 'nonce-elsewhere-ignored', 'a journal nonce used by another tx is not a stop', [["    if (latest > BigInt(e.nonce)) return { stop: 'NONCE_USED_ELSEWHERE', hash: e.hash, nonce: e.nonce, out };\n", '']]],
+  ['agent', 'drop-unknown-now', 'an unknown hash is dropped (and its step re-signed) at once, not after dropAfterSec', [["    if (Math.floor(Date.now() / 1000) - e.sentAt < cfg.dropAfterSec) return { stop: 'TX_UNKNOWN_RECENT', hash: e.hash, out };\n", '']]],
+  ['agent', 'revert-ignored', 'a reverted receipt is treated as success', [["  if (receipt.status !== 'success') {", '  if (false) {']]],
+  ['agent', 'inflow-unexplained', 'inflow the logs do not explain is allocated anyway', [["      if (found.transfersTotal !== inflow) return stop('INFLOW_UNEXPLAINED', { inflow, transfersIn: found.transfersTotal });\n", '']]],
+  ['agent', 'allocate-unsimulated', 'allocate is sent whatever eth_simulateV1 said', [["      if (c.status !== '0x1') return stop('ALLOCATE_SIM_REVERTS', { code: errorName(revertData(c)) });\n", ''], ["      if (!al || al.args.inflow !== inflow || al.args.refs.length !== refs.length) return stop('ALLOCATE_SIM_MISMATCH', { simulatedInflow: al?.args.inflow ?? null });\n", '']]],
+  ['agent', 'key-vault-unchecked', 'a key that is not vault.agent() runs the cycle', [['      agentMatchesVault(account, params.agent);\n', '']]],
+  ['agent', 'block-stale-ignored', 'a lagging pinned block is used', [["    if (lag > chain.MAX_BLOCK_LAG) return stop('BLOCK_STALE', { lagSec: lag });\n", '']]],
+  ['agent', 'no-redact', 'cycle errors go to the evidence unredacted (RPC URL included)', [['{ detail: chain.redact(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 300) }', '{ detail: String(e?.shortMessage ?? e?.message ?? String(e)).slice(0, 300) }']]],
 ];
 
 const args = process.argv.slice(2);
@@ -148,7 +176,7 @@ if (args.includes('--dry')) {
 function runOne({ target, name, what, code }) {
   const T = TARGETS[target];
   const dir = mkdtempSync(join(tmpdir(), `mutant-${target}-${name}-`));
-  for (const p of ['contracts', 'lib', 'test', 'config', 'deploy', 'package.json', 'server.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
+  for (const p of ['contracts', 'lib', 'test', 'config', 'deploy', 'package.json', 'server.mjs', 'agent.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
   cpSync(`${ROOT}evidence`, join(dir, 'evidence'), { recursive: true, filter: (s) => !s.includes('base-std') });
   symlinkSync(`${ROOT}node_modules`, join(dir, 'node_modules'));
   writeFileSync(join(dir, T.file), code);

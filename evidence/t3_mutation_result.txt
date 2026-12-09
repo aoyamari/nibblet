@@ -1,8 +1,9 @@
-Mutation check, 2026-12-09T05:52:04.276Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Mutation check, 2026-12-09T08:08:44.308Z. Simulation only (eth_simulateV1 on Base mainnet state).
 Each mutant = one source file with one deliberate bug, run through its unchanged suite:
   vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
   chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
   server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
 
 == vault/order: CAUGHT (exit 1, 178/182 pass) | StalePrice checked after BelowMinimum again (old R6 order; undoes Hermes #2)
 FAIL [VAULT] S3 revert buy | check $1.30 with stale feed -> StalePrice | got "0x4ed6f97b", want "0x19abf40e"
@@ -134,7 +135,7 @@ FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request,
 
 == server/no-validate: CAUGHT (exit 1, 102/104 pass) | bad input reaches the payment middleware
 FAIL [SERVER] A free | bad input -> 400 before any payment is asked (never 402, facilitator untouched) | token=NVDAc&usd=abc:400 token=FOO&usd=0.5:402 token=NVDAc&usd=0:400 token=NVDAc&usd=0.0000001:400 token=NVDAc:400 usd=0.5:402 token=0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9&usd=0.5:402
-FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T05:18:04.449Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":1,"token":null,"usd":null,"code"
+FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T07:19:57.747Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":1,"token":null,"usd":null,"code"
 
 == server/payto-usdc: CAUGHT (exit 1, 60/104 pass) | payTo is not the vault
 FAIL [SERVER] A free | 402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01), maxTimeoutSeconds 120 (T7) | exact eip155:8453 payTo 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 1
@@ -202,12 +203,12 @@ FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settle
 FAIL [SERVER] B paid | Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold) | 200 NO_GO MARKET_CLOSED executable GO
 FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 200 GO
 FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 5
-FAIL [SERVER] B paid | request log: one JSON line per request, no payment header content; no hold left behind | 65 request lines, e.g. {"at":"2026-12-09T05:22:38.813Z","event":"request","method":"GET","path":"/preflight","status":200,"ms":389,"token":"NVDAc","usd":"0.5","verdict":"GO"}
+FAIL [SERVER] B paid | request log: one JSON line per request, no payment header content; no hold left behind | 65 request lines, e.g. {"at":"2026-12-09T07:24:30.515Z","event":"request","method":"GET","path":"/preflight","status":200,"ms":409,"token":"NVDAc","usd":"0.5","verdict":"GO"}
 FAIL [SERVER] C faults | handler throws -> 500 INTERNAL_ERROR, no-store, settle never called, hold released, log redacted (T8) | 500 {"error":"INTERNAL_ERROR"} log boom near [url]
 FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot released on close at once, handler answers 499 (client_closed), settle never called (Hermes #1, #5) | held true AbortError released false client_closed true settle +0
 FAIL [SERVER] C faults | defaults: 4 paid requests in flight per IP (the next from it -> 429 BUSY), 20 in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5) | per IP 429 BUSY, global 429 BUSY, at full 20 in flight / 20 held, then 20 x 40
-FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry in 606 ms, freed false
-FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2004 ms, chain reads 0
+FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry in 607 ms, freed false
+FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2002 ms, chain reads 0
 FAIL [SERVER] C faults | chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4) | 503 CHAIN_TIMEOUT
 
 == server/hold-ttl-validbefore: CAUGHT (exit 1, 103/104 pass) | a hold lasts until validBefore, however far (undoes Hermes #1)
@@ -266,7 +267,7 @@ FAIL [SERVER] C faults | buyer aborts mid-read -> hold and in-flight slot releas
 FAIL [SERVER] C faults | the same authorization after the abort -> 200 on the next try, settled once (the abort charged nothing) | 429 undefined
 FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | AbortError / 409 PAYMENT_IN_FLIGHT Retry-After 8 slot 
 FAIL [SERVER] C faults | defaults: 4 paid requests in flight per IP (the next from it -> 429 BUSY), 20 in all (the next, from a new IP -> 429 BUSY); holds = slots; all released after, the IP can pay again (Hermes r2 #5) | per IP 429 BUSY, global 429 BUSY, at full 20 in flight / 20 held, then 20 x 40
-FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry in 608 ms, freed false
+FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 502 FACILITATOR_TIMEOUT: not charged, retry in 610 ms, freed false
 FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2005 ms, chain reads 0
 
 == server/no-settle-throttle: CAUGHT (exit 1, 103/104 pass) | failed settles never throttle a payer (undoes Hermes #13)
@@ -281,13 +282,13 @@ FAIL [SERVER] C faults | facilitator 5xx on settle, nothing sent -> 502 SETTLEME
 FAIL [SERVER] C faults | facilitator 5xx three times for one payer from one IP -> 502 each, never 429 (facilitator errors count against no one); the next payment -> 200 (Hermes r2 #7) | 502,502,429 then 429, failedSettle 2
 
 == server/timeout-any: CAUGHT (exit 1, 103/104 pass) | maxTimeoutSeconds not validated (undoes Hermes #8)
-FAIL [SERVER] D process | maxTimeoutSeconds: "120", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8) | "120":120 0:0 601:601 1.5:1.5 120:120 absent:120 | app refused false | PASS config | /tmp/server-test-xjikLW/cfg-7c14297536d7a.json: port 
+FAIL [SERVER] D process | maxTimeoutSeconds: "120", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8) | "120":120 0:0 601:601 1.5:1.5 120:120 absent:120 | app refused false | PASS config | /tmp/server-test-0LMrFu/cfg-fcb67fa8b4c2.json: port 4
 
 == server/no-minbuy: CAUGHT (exit 1, 103/104 pass) | an amount under the vault minimum is sold (undoes Hermes #12)
 FAIL [SERVER] A free | usd under the vault minimum ($0.49 < $0.50) -> 400 BELOW_MINIMUM for free, before payment (Hermes #12) | 402 {"error":"Payment required"}
 
 == server/log-raw-query: CAUGHT (exit 1, 103/104 pass) | the request log takes the raw query instead of the parsed token (undoes Hermes #7)
-FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T05:33:52.333Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":0,"token":"NVDAc??INJECT\"}","us
+FAIL [SERVER] A free | request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7) | [{"at":"2026-12-09T07:35:26.949Z","event":"request","method":"GET","path":"/preflight","status":400,"ms":1,"token":"NVDAc??INJECT\"}","us
 
 == server/head-sold: CAUGHT (exit 1, 103/104 pass) | HEAD /preflight goes on to payment (undoes Hermes T8)
 FAIL [SERVER] A free | HEAD /preflight (even with a valid payment) and POST -> 405 Allow GET; nothing verified or settled (HEAD would pay for no body) | 402 405
@@ -326,8 +327,8 @@ FAIL [SERVER] C faults | payer spends the same nonce on a transfer to another ad
 FAIL [SERVER] C faults | settlement probe: nonce spent to another address or for 1 unit to the vault -> used_elsewhere; the real settlement -> paid; unused + expired or + reverted tx -> final; unused, valid, no tx -> not final (T1, Hermes r2 #3) | paid used_elsewhere paid unused/final unused/final u
 
 == server/verify-no-timeout: CAUGHT (exit 1, 102/104 pass) | verify unbounded and not abandoned when the buyer goes (undoes Hermes r2 #4)
-FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 0 undefined in 10003 ms, freed true
-FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2004 ms, chain reads 0
+FAIL [SERVER] C faults | verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7) | 0 undefined in 10001 ms, freed true
+FAIL [SERVER] C faults | buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4) | AbortError freed false in 2003 ms, chain reads 0
 
 == server/chain-read-unbounded: CAUGHT (exit 1, 103/104 pass) | the chain read has no time bound (undoes Hermes r2 #4)
 FAIL [SERVER] C faults | chain read slower than handlerTimeoutMs (1 s here) -> 503 CHAIN_TIMEOUT, not charged (settle never called), hold released (Hermes r2 #4) | 200 undefined
@@ -347,7 +348,7 @@ FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and 
 FAIL [SERVER] C faults | maxDone 2: three paid answers -> 2 kept, in memory and in the file, the oldest dropped first (its retry goes back to the facilitator: 402, nonce used) (Hermes r2 #8) | 200,200,200 cached 3 file 3 oldest again 200
 
 == server/etag: CAUGHT (exit 1, 103/104 pass) | paid answers carry an ETag again (undoes Hermes r2 #10)
-FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag W/"5f7-oy7E
+FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag W/"5f7-9+1C
 
 == server/conditional-304: CAUGHT (exit 1, 103/104 pass) | conditional headers kept: If-None-Match: * gets an empty, settled 304 (Hermes r2 #10)
 FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or If-Modified-Since, and a new payment with If-None-Match: * (raw HTTP, no Cache-Control, as curl sends them) -> 200 with the full body, never a 304 (which would be settled with no body) (Hermes r2 #10) | etag null / retr
@@ -356,12 +357,12 @@ FAIL [SERVER] B paid | no ETag on paid answers; a retry with If-None-Match: * or
 FAIL [SERVER] B paid | the same authorization with usd=0.50, or token=nvdac&usd=00.500000 -> the same cached 200 (one request: $0.50 of NVDAc); the answer says usd "0.5" (Hermes r2 #11) | 402 402 usd 0.5
 
 == server/agent-env-kept: CAUGHT (exit 1, 102/104 pass) | the agent key stays in process.env after it is loaded (T10)
-FAIL [SERVER] D process | agent key from the environment -> an account for the configured address; the variable and AGENT_PRIVATE_KEY are gone from env, the rest kept; the account object never carries the key (T10) | 0x50DAC27B3c7B478f9D7eC372EdBcB87FAe6F48fB env T10_AGENT_KEY,AGENT_PRIVATE_KEY,KEEP
+FAIL [SERVER] D process | agent key from the environment -> an account for the configured address; the variable and AGENT_PRIVATE_KEY are gone from env, the rest kept; the account object never carries the key (T10) | 0xFcc5a6cF34C2532F3Bf7Ee72d2729e643A875Ce6 env T10_AGENT_KEY,AGENT_PRIVATE_KEY,KEEP
 FAIL [SERVER] D process | a config without an agent (the Sepolia one) -> no account, and AGENT_PRIVATE_KEY is still deleted from env (T10) | null env AGENT_PRIVATE_KEY
 
 == server/agent-key-in-error: CAUGHT (exit 1, 101/104 pass) | an invalid agent key is quoted in the error, and so in the journal (T10)
 FAIL [SERVER] D process | agent key invalid, someone else's, or absent -> refused, the message names the variable and address only; from the envFile when the environment has none (T10) | T10_AGENT_KEY is not a valid private key: 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff / T1
-FAIL [SERVER] D process | no output of those four processes holds any agent key, with or without 0x (T10) | 2091 chars
+FAIL [SERVER] D process | no output of those four processes holds any agent key, with or without 0x (T10) | 2092 chars
 FAIL [SERVER] E leaks | no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (4 checked, the real one from /etc/stocksmaxxing/server.env included, with or without 0x) | an
 
 == server/agent-address-unchecked: CAUGHT (exit 1, 103/104 pass) | any agent key is accepted, whatever address the config names (T10)
@@ -371,9 +372,192 @@ FAIL [SERVER] D process | agent key invalid, someone else's, or absent -> refuse
 FAIL [SERVER] D process | start with an agent key that is not vault.agent() -> refused before the facilitator, exit 1, both addresses named; start with no agent in the config and AGENT_PRIVATE_KEY in the environment (the live Sepolia unit) -> serves, "key not loaded" (T10) | preflight on [url]
 
 == server/agent-checksum: CAUGHT (exit 1, 103/104 pass) | an unchecksummed agent address is accepted in the config (T10)
-FAIL [SERVER] D process | config agent: lowercase (unchecksummed) address or a bad keyVar refused, checksummed accepted; vault.agent() must equal the key's address (case-blind), no agent -> nothing to check (T10) | accepted | agent key 0x7b92089f6Bc8037F56b677B0cE1AfdE301dad262 is not vault.agent() 
+FAIL [SERVER] D process | config agent: lowercase (unchecksummed) address or a bad keyVar refused, checksummed accepted; vault.agent() must equal the key's address (case-blind), no agent -> nothing to check (T10) | accepted | agent key 0x2bC43460874A1df5fEd007b8D0BB32eBf4b74007 is not vault.agent() 
 
 == server/retry-after-fixed: CAUGHT (exit 1, 103/104 pass) | 409 Retry-After is a fixed 5 s, not the time left (undoes Hermes r2 #12)
 FAIL [SERVER] C faults | buyer aborts during settlement -> the hold stays: a retry meanwhile gets 409 PAYMENT_IN_FLIGHT, Retry-After = settle time left (7..8 s of 8), no second verify; hold and slot released once it settles (Hermes r2 #2, #12) | AbortError / 409 PAYMENT_IN_FLIGHT Retry-After 5 slot 
 
-Result: all 70 mutants caught.
+== agent/send-no-mainnet: CAUGHT (exit 1, 62/63 pass) | --send accepted without --mainnet on a mainnet config
+FAIL [AGENT] A pure | --send without --mainnet is refused on a mainnet config | got "no throw", want true
+
+== agent/send-testnet: CAUGHT (exit 1, 60/63 pass) | --send --mainnet accepted on a testnet config
+FAIL [AGENT] A pure | --send --mainnet is refused on a Sepolia config (no testnet send path) | got "no throw", want true
+FAIL [AGENT] A pure | --mainnet with a Sepolia config is refused even in dry-run | got "no throw", want true
+FAIL [AGENT] H CLI | Sepolia config --send --mainnet -> refused (exit 2) | got [2,false], want [2,true]
+
+== agent/go-skipped: CAUGHT (exit 1, 55/63 pass) | a buy is planned/sent whatever the preflight verdict
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,"planned",["skip MARKET_CLOSING","skip MARKET_CLOSING","skip MARKET_CLOSING"],[true,true,true]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]]
+FAIL [AGENT] D preflight | feed 4 h - 30 s old: the vault would buy (executable GO) but preflight says FEED_STALE -> no buy (the 60 s margin alone) | got ["14370","GO","NO_GO",["FEED_STALE"],"planned"], want ["14370","GO","NO_GO",["FEED_STALE"],"skip"]
+FAIL [AGENT] D preflight | feed 5% off the pool -> DEVIATION in the probe and Deviation in the simulated buy -> no buy | got ["NO_GO",true,true,"planned"], want ["NO_GO",true,true,"skip"]
+FAIL [AGENT] D preflight | feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned | got ["NO_GO",true,true,0,3], want ["NO_GO",true,true,0,0]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [1,[[null,null]],true,4], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb20000000000000000000078ee7ce2fE4908108C"], want ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",4], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,4], want [1,"UNAVAILABLE",true,6]
+
+== agent/exec-only: CAUGHT (exit 1, 60/63 pass) | only the executable verdict counts (market hours, feed margin, deviation probe ignored)
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,"planned",["skip MARKET_CLOSING","skip MARKET_CLOSING","skip MARKET_CLOSING"],[true,true,true]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]]
+FAIL [AGENT] D preflight | feed 4 h - 30 s old: the vault would buy (executable GO) but preflight says FEED_STALE -> no buy (the 60 s margin alone) | got ["14370","GO","NO_GO",["FEED_STALE"],"planned"], want ["14370","GO","NO_GO",["FEED_STALE"],"skip"]
+FAIL [AGENT] D preflight | feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned | got ["NO_GO",true,true,0,1], want ["NO_GO",true,true,0,0]
+
+== agent/unavailable-skip: CAUGHT (exit 1, 62/63 pass) | an unavailable preflight skips the token instead of stopping the cycle
+FAIL [AGENT] G RPC | preflight unavailable for token 1 -> the cycle stops (no skip to the next token) | got [0,null,null,3,true,false], want [1,"UNAVAILABLE","buy",1,true,false]
+
+== agent/no-close-margin: CAUGHT (exit 1, 62/63 pass) | a GO minutes before the close is bought
+FAIL [AGENT] C market | 2 min before the close: preflight GO, but no buy (closed within the 5 min margin) | got [0,[["GO","planned",null],["GO","planned",null],["GO","planned",null]]], want [0,[["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"]]]
+
+== agent/no-budget: CAUGHT (exit 1, 61/63 pass) | usdIn ignores the investment budget left
+FAIL [AGENT] B cycles | dry-run: buys judged after the planned allocate: $0.50 of token 1 and 2 on GO, token 3 skipped (budget $0.34 left < $0.50) | got [["0xb20000000000000000000078ee7ce2fE4908108C","500000","planned",null],["0xb200000000000000000000C2e324d24d7eEcd1fb","500000","planned",null],["0x
+FAIL [AGENT] B cycles | next cycle, nothing new: no allocate, every buy skipped on budget ($0.34 left), nothing sent | got [0,null,["BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM","NO_GO"],3], want [0,null,["BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM"],
+
+== agent/budget-kept: CAUGHT (exit 1, 62/63 pass) | the budget is not reduced by a buy earlier in the cycle
+FAIL [AGENT] B cycles | dry-run: buys judged after the planned allocate: $0.50 of token 1 and 2 on GO, token 3 skipped (budget $0.34 left < $0.50) | got [["0xb20000000000000000000078ee7ce2fE4908108C","500000","planned",null],["0xb200000000000000000000C2e324d24d7eEcd1fb","500000","planned",null],["0x
+
+== agent/no-cap: CAUGHT (exit 1, 62/63 pass) | usdIn ignores the 40% cap room
+FAIL [AGENT] B cycles | second payment: allocate with 1 ref; tokens 1-2 skipped on the 40% cap ($0.176 room), token 3 bought | got [0,1,"500000","1690000",[["0xb20000000000000000000078ee7ce2fE4908108C","500000","skip","NO_GO"],["0xb200000000000000000000C2e324d24d7eEcd1fb","500000","skip","NO_GO"],["
+
+== agent/buy-twice: CAUGHT (exit 1, 53/63 pass) | the token list is walked twice in one cycle (two buys per token)
+FAIL [AGENT] B cycles | dry-run: buys judged after the planned allocate: $0.50 of token 1 and 2 on GO, token 3 skipped (budget $0.34 left < $0.50) | got [["0xb20000000000000000000078ee7ce2fE4908108C","500000","planned",null],["0xb200000000000000000000C2e324d24d7eEcd1fb","500000","planned",null],["0x
+FAIL [AGENT] B cycles | next cycle, nothing new: no allocate, every buy skipped on budget ($0.34 left), nothing sent | got [0,null,["BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM","BUDGET_LEFT_UNDER_MINIMUM"]
+FAIL [AGENT] B cycles | second payment: allocate with 1 ref; tokens 1-2 skipped on the 40% cap ($0.176 room), token 3 bought | got [0,1,"500000","1690000",[["0xb20000000000000000000078ee7ce2fE4908108C","170000","skip","CAP_ROOM_UNDER_MINIMUM"],["0xb200000000000000000000C2e324d24d7eEcd1fb","170000","
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO","skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true,true,true,true]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[tr
+FAIL [AGENT] C market | Saturday: the vault itself would have bought (executable GO), so the market rule alone stopped it | got ["GO","GO","GO","GO","GO","GO"], want ["GO","GO","GO"]
+FAIL [AGENT] C market | 2 min before the close: preflight GO, but no buy (closed within the 5 min margin) | got [0,[["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null],["skip","NO_GO"],["sent",null],["sent",null]],true,8], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d7eEcd1fb
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",8], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,8], want [1,"UNAVAILABLE",true,6]
+
+== agent/dry-run-sends: CAUGHT (exit 1, 47/63 pass) | dry-run sends its allocate and buys
+FAIL [AGENT] B cycles | dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed | got [0,"sent","2200000",[["0x72bBBB1fD7FAA437f7a199e51DC2af4515800e34","1000000"],["0xaea90DCB2C4FD8fcd8aD89d6F3C87E23A09db2C3","1000000"]],"200000","2200000"], want [
+FAIL [AGENT] B cycles | dry-run: buys judged after the planned allocate: $0.50 of token 1 and 2 on GO, token 3 skipped (budget $0.34 left < $0.50) | got [["0xb20000000000000000000078ee7ce2fE4908108C","500000","sent",null],["0xb200000000000000000000C2e324d24d7eEcd1fb","500000","sent",null],["0xb20000
+FAIL [AGENT] B cycles | dry-run: nothing signed or broadcast, chain unchanged, no journal file | got [3,3,false,["0xd8aa8baf6dbf4c85183e17f00a372f1237657464b44bba386ec614bb9f1e9163","0x29d1998ef635cafd7d6f1c49cebcec4cfe92d0c232cbc7910f12e36c32bbcf8e","0x2e00689373afc73ee56fb2821e7b6dedbddcfa0d324ced
+FAIL [AGENT] B cycles | send: allocate sent and landed with that inflow and 2 refs; buys follow the dry-run plan exactly | got [0,null,null,null,[["0xb20000000000000000000078ee7ce2fE4908108C","30000","skip","BUDGET_LEFT_UNDER_MINIMUM"],["0xb200000000000000000000C2e324d24d7eEcd1fb","30000","skip","BU
+FAIL [AGENT] B cycles | send: 3 transactions, nonces 0,1,2 in order, each in the journal file before its broadcast | got [3,[0,1,2],[]], want [3,[0,1,2],[true,true,true]]
+FAIL [AGENT] B cycles | send: journal has no pending entry and 3 successful ones (allocate, buy, buy) | got [0,[]], want [0,[["allocate","success",0],["buy","success",1],["buy","success",2]]]
+FAIL [AGENT] B cycles | send: tx gas = simulated gas x 1.25 (buy gas from preflight, under the 600k cap) | got false, want true
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,"sent",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]]
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [["success"],true,5], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,6], want [1,[["allocate","success"]],null,"TX_UNKNOWN",
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[["buy","success"]],"TX_REVERTED","Blackout",1,7], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,9], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb20000000000000000000078ee7ce2fE4908108C
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",9], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,9], want [1,"UNAVAILABLE",true,6]
+FAIL [AGENT] H Sepolia | live Sepolia dry-run (read only): cycle completes, nothing sent, agent nonce unchanged (latest and pending), no journal written | code 1, nonce [6,6] -> [6,6], stopped {"why":"UNAVAILABLE","detail":"account.signTransaction is not a function"}
+
+== agent/dry-run-journal: CAUGHT (exit 1, 61/63 pass) | dry-run writes the journal file
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [["success"],false,2], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[],null,"TX_UNKNOWN",1,1,3], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3]
+
+== agent/no-nonce-gap: CAUGHT (exit 1, 49/63 pass) | sends although pending nonce != latest
+FAIL [AGENT] F send faults | pending nonce != latest (a foreign tx in flight) -> stop NONCE_GAP, nothing signed | got [0,null,4,true], want [1,"NONCE_GAP",0,false]
+FAIL [AGENT] F send faults | maxFeePerGas over the cap -> stop GAS_PRICE_OVER_CAP, nothing signed | got [1,"GAS_PRICE_OVER_CAP",4], want [1,"GAS_PRICE_OVER_CAP",0]
+FAIL [AGENT] F send faults | agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed | got [1,"AGENT_ETH_LOW",4], want [1,"AGENT_ETH_LOW",0]
+FAIL [AGENT] F send faults | node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal | got [1,"TX_UNKNOWN",5,4,["0xff403084ea5136af09d030775815ec90b7148c326f4f50a2fe447684550cbc55"]], want [1,"TX_UNKNOWN",1,0,["0xff403084ea5136af09d030775815ec90b7148c326f4f50a2fe44768455
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [1,"TX_UNKNOWN_RECENT",5,0], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,["dropped"],"TX_UNKNOWN",6,true,[0,1,2,3,4,4]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"TX_PENDING",true,6], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [["success"],true,6], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[["buy","success"]],null,"TX_UNKNOWN",1,1,7], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[["buy","success"]],"TX_REVERTED","Blackout",1,8], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,10], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb20000000000000000000078ee7ce2fE4908108C
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",10], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,10], want [1,"UNAVAILABLE",true,6]
+
+== agent/no-gas-cap: CAUGHT (exit 1, 50/63 pass) | sends at any maxFeePerGas
+FAIL [AGENT] F send faults | maxFeePerGas over the cap -> stop GAS_PRICE_OVER_CAP, nothing signed | got [0,null,4], want [1,"GAS_PRICE_OVER_CAP",0]
+FAIL [AGENT] F send faults | agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed | got [1,"AGENT_ETH_LOW",4], want [1,"AGENT_ETH_LOW",0]
+FAIL [AGENT] F send faults | node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal | got [1,"TX_UNKNOWN",5,4,["0x7f9d4fb09d2abc58969551ec69c689d7c81d79fd2e74ee80b620b930466b2074"]], want [1,"TX_UNKNOWN",1,0,["0x7f9d4fb09d2abc58969551ec69c689d7c81d79fd2e74ee80b620b93046
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [1,"TX_UNKNOWN_RECENT",5,0], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,["dropped"],"TX_UNKNOWN",6,true,[0,1,2,3,4,4]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"TX_PENDING",true,6], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [["success"],true,6], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[["buy","success"]],null,"TX_UNKNOWN",1,1,7], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[["buy","success"]],"TX_REVERTED","Blackout",1,8], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,10], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb20000000000000000000078ee7ce2fE4908108C
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",10], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,10], want [1,"UNAVAILABLE",true,6]
+
+== agent/no-eth-check: CAUGHT (exit 1, 51/63 pass) | sends without enough ETH for gas
+FAIL [AGENT] F send faults | agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed | got [0,null,4], want [1,"AGENT_ETH_LOW",0]
+FAIL [AGENT] F send faults | node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal | got [1,"TX_UNKNOWN",5,4,["0xbb0121a45def2d0396ac4264b28cab96a173b01a1b7582c422e6b81596ecfde5"]], want [1,"TX_UNKNOWN",1,0,["0xbb0121a45def2d0396ac4264b28cab96a173b01a1b7582c422e6b81596
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [1,"TX_UNKNOWN_RECENT",5,0], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,["dropped"],"TX_UNKNOWN",6,true,[0,1,2,3,4,4]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"TX_PENDING",true,6], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [["success"],true,6], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[["buy","success"]],null,"TX_UNKNOWN",1,1,7], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[["buy","success"]],"TX_REVERTED","Blackout",1,8], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,10], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb20000000000000000000078ee7ce2fE4908108C
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",10], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,10], want [1,"UNAVAILABLE",true,6]
+
+== agent/journal-late: CAUGHT (exit 1, 51/63 pass) | the journal entry is written only after the receipt, not before the broadcast
+FAIL [AGENT] B cycles | send: 3 transactions, nonces 0,1,2 in order, each in the journal file before its broadcast | got [3,[0,1,2],[false,false,false]], want [3,[0,1,2],[true,true,true]]
+FAIL [AGENT] F send faults | node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal | got [1,"TX_UNKNOWN",1,0,[]], want [1,"TX_UNKNOWN",1,0,["0xa3a730eba4a08526d53490eb5e6830c7fcea0253c69921be3f861b0bc8bade7e"]]
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [0,null,5,5], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,[],"TX_UNKNOWN",6,true,[0,0,1,2,3,4]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"NONCE_GAP",false,6], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [[],true,6], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[],null,"TX_UNKNOWN",1,1,7], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3]
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[],"TX_REVERTED","Blackout",1,8], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,10], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb20000000000000000000078ee7ce2fE4908108C
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",10], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,10], want [1,"UNAVAILABLE",true,6]
+
+== agent/no-journal-resolve: CAUGHT (exit 1, 52/63 pass) | pending journal entries are ignored at the start of a cycle
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [0,null,5,5], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,[],"TX_UNKNOWN",6,true,[0,0,1,2,3,4]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"NONCE_GAP",false,6], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [[],true,6], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[],null,"TX_UNKNOWN",1,1,7], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3]
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[],"TX_REVERTED","Blackout",1,8], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | the reverted tx is in the journal as reverted with its reason; nothing pending | got ["reverted","Blackout",2], want ["reverted","Blackout",0]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,10], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb20000000000000000000078ee7ce2fE4908108C
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [0,null,12], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,12], want [1,"UNAVAILABLE",true,6]
+
+== agent/pending-ignored: CAUGHT (exit 1, 62/63 pass) | a hash still in the mempool is not waited for
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"TX_UNKNOWN_RECENT",true,2], want [1,"TX_PENDING",true,2]
+
+== agent/nonce-elsewhere-ignored: CAUGHT (exit 1, 62/63 pass) | a journal nonce used by another tx is not a stop
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"TX_UNKNOWN_RECENT",6], want [1,"NONCE_USED_ELSEWHERE",6]
+
+== agent/drop-unknown-now: CAUGHT (exit 1, 53/63 pass) | an unknown hash is dropped (and its step re-signed) at once, not after dropAfterSec
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [0,null,5,5], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,[],"TX_UNKNOWN",6,true,[0,0,1,2,3,4]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"TX_PENDING",true,6], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run after it was mined: resolves it from the receipt for its report, but leaves the journal file untouched and sends nothing | got [["success"],true,6], want [["success"],true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[["buy","success"]],null,"TX_UNKNOWN",1,1,7], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[["buy","success"]],"TX_REVERTED","Blackout",1,8], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,10], want [0,[["skip","NO_GO"],["sent",null],["sent",null]],true,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb20000000000000000000078ee7ce2fE4908108C
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",10], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop, nothing read or sent | got [1,"UNAVAILABLE",true,10], want [1,"UNAVAILABLE",true,6]
+
+== agent/revert-ignored: CAUGHT (exit 1, 61/63 pass) | a reverted receipt is treated as success
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[["buy","success"]],"BUY_NO_EVENT",null,1,4], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | the reverted tx is in the journal as reverted with its reason; nothing pending | got ["reverted",null,0], want ["reverted","Blackout",0]
+
+== agent/inflow-unexplained: CAUGHT (exit 1, 62/63 pass) | inflow the logs do not explain is allocated anyway
+FAIL [AGENT] E fail-closed | inflow the logs do not explain -> stop INFLOW_UNEXPLAINED, no allocate simulated, no buy judged | got [0,null,{"ok":true,"gasUsed":"213723","investTo":"1900000"},3], want [1,"INFLOW_UNEXPLAINED",null,0]
+
+== agent/allocate-unsimulated: CAUGHT (exit 1, 62/63 pass) | allocate is sent whatever eth_simulateV1 said
+FAIL [AGENT] E fail-closed | allocate reverts in eth_simulateV1 -> stop ALLOCATE_SIM_REVERTS before any signing (send mode) | got [1,"UNAVAILABLE",null,0,false], want [1,"ALLOCATE_SIM_REVERTS","EXTERNAL_REVERT",0,false]
+
+== agent/key-vault-unchecked: CAUGHT (exit 1, 62/63 pass) | a key that is not vault.agent() runs the cycle
+FAIL [AGENT] E fail-closed | a key that is not vault.agent() -> refused (exit 2) before any allocate or buy | got [1,"ALLOCATE_SIM_REVERTS",{"inflow":"5000000","refs":[{"authorizer":"0xA6A0679A2EA337772C0D48D788FDF51F9CF99afB","nonce":"0x5ab5313377e5320c3e31d15197587fff4b2802731449f60090c4879ff58fce
+
+== agent/block-stale-ignored: CAUGHT (exit 1, 62/63 pass) | a lagging pinned block is used
+FAIL [AGENT] E fail-closed | pinned block 10 min behind the clock -> stop BLOCK_STALE | got [0,null,{"inflow":"5000000","refs":[{"authorizer":"0x979530800E56e4f21720ca92ca7A1Ae6620Bd226","nonce":"0x57f7dfe3ab1da1523c19153ad4e4c2d37338909860976bed6c46c4ca99fe01a3","amount":"5000000","tx":"0xc96abb137
+
+== agent/no-redact: CAUGHT (exit 1, 61/63 pass) | cycle errors go to the evidence unredacted (RPC URL included)
+FAIL [AGENT] G RPC | RPC down at the start -> stop UNAVAILABLE (exit 1); evidence carries [url], never the RPC URL | got [1,"UNAVAILABLE",true,false], want [1,"UNAVAILABLE",false,true]
+FAIL [AGENT] L leaks | no RPC URL (fake or real) in any output or file | 1 hits
+
+Result: all 96 mutants caught.

@@ -119,7 +119,9 @@ npm start                 # config/server.base.json; the VPS runs deploy/stocksm
 npm run test:sim          # vault (simulation, Base mainnet state)
 npm run test:chain        # lib/chain.mjs
 npm run test:server       # server.mjs end to end against a simulated facilitator
+npm run test:agent        # agent.mjs: dry-run and send cycles inside eth_simulateV1, read-only Base Sepolia
 npm run test:mutants      # every suite must catch every deliberate bug
+npm run agent:dry-run     # one agent cycle on Base mainnet, planned and simulated only
 ```
 
 Nothing in the tests sends a transaction. Keys are read from the environment or an env file inside the process and
@@ -144,3 +146,50 @@ Both the agent and the opexWallet are immutable in the vault.
   - It then deletes `AGENT_PRIVATE_KEY` from its environment, and does so even without an `agent` block.
   - Only the address is printed.
   - The server holds the key but signs nothing with it yet.
+
+## Agent
+
+`agent.mjs` is the vault's agent: it calls `allocate` when USDC came in and `buy` for the allowlisted tokens.
+
+```
+node agent.mjs config/agent.base.json                    # dry-run (default): plans and simulates, signs nothing
+node agent.mjs config/agent.base.json --send --mainnet   # sends; refused without both flags and a chain 8453 config
+node agent.mjs <config> ... --every 300                  # one cycle every 5 minutes; a cycle that stops ends the loop
+```
+
+`--send` has no testnet path: on any config other than Base mainnet it is refused (exit 2). Testnets and the tests use
+dry-run, or the simulated chain in `test/agent.sim.mjs`.
+
+**One cycle.**
+
+1. **Journal.** Every transaction this agent signed earlier without a known outcome is resolved first, from its
+   receipt, the mempool and the agent's nonce. A hash that is still unclear stops the cycle: nothing is resent blind.
+2. **Allocate.** When the vault's USDC balance is above `recordedBalance`:
+   - the payments behind it are read from chain logs: a USDC `Transfer` to the vault with the payer's
+     `AuthorizationUsed` right before it in the same transaction, after the last `Allocated`;
+   - the `Transfer` logs must add up to the whole inflow, or the cycle stops (`INFLOW_UNEXPLAINED`);
+   - `allocate(refs)` must succeed in `eth_simulateV1` from the agent, with `Allocated` showing that inflow, before it
+     is sent.
+3. **Buys.** At most one buy per token per cycle:
+   - `usdIn = min(maxBuyUsd, budget left, the token's room under the 40% cap)`, in whole cents; under the vault minimum
+     the token is skipped;
+   - a buy is sent only on GO from `lib/chain.mjs` `preflight()`: market open (NYSE calendar, block time), feed age,
+     blackout, canonical route, B20 policy, quote deviation, and `vault.buy` simulated from the agent;
+   - no buy when the market closes within 5 minutes of the pinned block (the vault does not know market hours).
+
+**Fail-closed.** These stop the cycle (exit 1) and nothing more is sent: a failed read, a lagging block, a nonce gap
+(pending ≠ latest), `maxFeePerGas` over `maxFeeGwei`, too little ETH (gas × maxFee + 2 × L1 fee), a simulation that
+reverts, a reverted receipt, or no receipt.
+
+**Sending.**
+
+- Each transaction is signed locally with an explicit nonce and gas = simulated gas × 1.25.
+- Its journal entry (`state/agent-<chainId>.json`, mode 600, not in git) is written before the broadcast, and the
+  cycle waits for the receipt before the next step.
+- In dry-run, each planned buy is judged after the allocate and buys planned before it, so the plan is the one a send
+  would follow at that block.
+
+**Output.** One evidence file per cycle (`evidence/agent/`) holds addresses, hashes, verdicts and amounts only. The
+key comes from the config's `agent` block (the environment, else `/etc/stocksmaxxing/server.env`), must be
+`vault.agent()`, and is never printed.
+

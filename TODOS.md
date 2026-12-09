@@ -38,6 +38,21 @@
 **Priority:** P1
 **Depends on:** deploy vault mainnet
 
+### Jalanin agent di mainnet (izin builder)
+
+**What:** Setelah vault mainnet ada (`deployments/base.json`) dan agent udah punya ETH: jalanin `npm run agent:dry-run` dulu (cuma plan + simulasi). Cek baris ringkasannya dan file evidence di `evidence/agent/`: allocate harus `planned` dengan ref yang cocok sama pembayaran x402, tiap buy `planned` atau `skip` dengan alasan. Kalau rencananya bener, builder sendiri yang jalanin `node agent.mjs config/agent.base.json --send --mainnet` (sekali, atau `--every 300` buat tiap 5 menit). Siklus yang berhenti (exit 1) juga ngakhirin loop-nya; baca `stopped.why` di evidence sebelum jalanin lagi.
+
+**Why:** agent.mjs (T10, loop agent) baru dites di simulasi `eth_simulateV1` dan dry-run read-only di Base Sepolia. `--send` belum pernah jalan di chain beneran, dan nggak ada jalur `--send` di testnet (ditolak by design).
+
+**Context:**
+- Journal tx ada di `state/agent-8453.json` (lokal, nggak masuk git). Jangan dihapus pas ada entri `pending`: isinya hash yang harus dicek dulu sebelum agent boleh kirim lagi.
+- Alasan revert di chain beneran diambil dengan replay `eth_call` di blok sebelumnya (best effort). Kalau penyebabnya muncul di blok yang sama, alasannya bisa `REVERT_NO_DATA`.
+- `maxFeeGwei` 0,05 (±10× base fee Base sekarang). Kalau base fee naik di atas itu, siklusnya berhenti `GAS_PRICE_OVER_CAP` tanpa ngirim apa pun.
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** deploy vault mainnet, isi ETH agent
+
 ## Infrastructure
 
 ### Bersihin key dan wallet setelah penjurian

@@ -1,0 +1,10 @@
+{
+  "server": "config/server.base.json",
+  "maxBuyUsd": "0.5",
+  "maxFeeGwei": "0.05",
+  "receiptTimeoutSec": 120,
+  "dropAfterSec": 600,
+  "logChunk": 10000,
+  "evidenceDir": "evidence/agent",
+  "journal": "state/agent-8453.json"
+}
