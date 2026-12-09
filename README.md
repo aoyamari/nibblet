@@ -291,6 +291,7 @@ An unreadable lock counts as held. Dry-run takes no lock: it never signs.
 - `dropAfterSec`: 600 by default; 300 at least.
 - `maxTxPerDay`: 6 by default, 1 to 50 (see below).
 - `minAgentEth`: `"0.0002"` by default.
+- `minAllocateUsd`: `"0.10"` by default, whole cents; `maxAllocatePerDay`: 2 by default, 1 to 20 (see below).
 
 **One cycle.**
 
@@ -303,10 +304,19 @@ An unreadable lock counts as held. Dry-run takes no lock: it never signs.
 2. **Allocate.** When the vault's USDC balance is above `recordedBalance`:
    - the payments behind it are read from chain logs: a USDC `Transfer` to the vault with the payer's
      `AuthorizationUsed` right before it in the same transaction, after the last `Allocated`;
-   - the `Transfer` logs must add up to the whole inflow, or the cycle stops (`INFLOW_UNEXPLAINED`);
+   - the `Transfer` logs must add up to the whole inflow, or the allocate is not sent (`INFLOW_UNEXPLAINED`);
+   - at most 200 refs (`MAX_REFS`) go into one allocate: the largest payments, kept in chain order. The rest stays
+     unattributed (`REFS_TRUNCATED`, with the count and USD left out in the evidence and the run log); the allocate
+     still takes the whole inflow. A 200-ref allocate simulates at 10.51M gas (13.14M with the 25% margin), under
+     `ALLOCATE_GAS_CAP` 14M;
    - `allocate(refs)` must succeed in `eth_simulateV1` from the agent before it is sent. The simulated `Allocated` must
      show that inflow and exactly those refs (authorizer, nonce and amount of each, in order). The landed event is
-     checked the same way (`ALLOCATE_EVENT_MISMATCH`).
+     checked the same way (`ALLOCATE_EVENT_MISMATCH`);
+   - an allocate that cannot go (a read or log scan that fails, logs that do not explain the inflow, a simulation that
+     reverts, disagrees with the second RPC or needs more than the gas cap, ETH short for its gas, a revert on chain)
+     is recorded as `failed` with its reason, and the buys go on from the budget already allocated, exit 0. It still
+     stops the cycle when its fate is unknown (`TX_UNKNOWN`), on a nonce gap or change (a foreign tx on the agent
+     key), a fee over the cap, or a landed `Allocated` that is not the one sent.
 3. **Buys.** At most one buy per token per cycle:
    - `usdIn = min(maxBuyUsd, budget left, the token's room under the 40% cap)`, in whole cents; under the vault minimum
      the token is skipped;
@@ -368,19 +378,31 @@ Guards, in the order a run meets them:
 | Lock held by another instance (a manual run, a slow timer run) | before any chain read | refused `LOCK_HELD`, exit 2 |
 | `maxTxPerDay` transactions already sent this UTC day (journal: open and settled, landed, reverted or dropped) | after the journal is resolved, no chain read | skip `DAILY_TX_CAP`, exit 0 |
 | Agent ETH under `minAgentEth` | before the vault is read | stop `AGENT_ETH_UNDER_FLOOR`, exit 1 (top up by hand) |
-| No inflow, and budget left under the vault minimum ($0.50) | after the vault state (both RPCs) | skip `NO_INFLOW_BUDGET_UNDER_MINIMUM`, exit 0 |
+| Inflow under `minAllocateUsd` (dust, Hermes timer A1) | after the vault state, before any log scan | no allocate: the dust waits on the vault; buys go on from the allocated budget |
+| `maxAllocatePerDay` allocates already sent this UTC day (reverted and dropped count) | same | no allocate; buys go on from the allocated budget |
+| No allocate (none of the above, or no inflow) and budget left under the vault minimum ($0.50) | same | skip `NO_INFLOW_BUDGET_UNDER_MINIMUM`, `INFLOW_UNDER_MIN_ALLOCATE` or `ALLOCATE_DAILY_CAP`, exit 0 |
+| The same call (kind, target, calldata) reverted on chain this UTC day (Hermes timer A2) | before that step's simulation | that step skipped `SKIP_REVERTED_TODAY`, the others go on |
+| More than 200 payment refs since the last allocate (a dust flood) | after the log scan | the 200 largest go into the allocate, the rest stays unattributed (`REFS_TRUNCATED`) |
+| The allocate fails before or on chain (see Allocate above) | before signing, or at its receipt | allocate `failed`, the buys go on, exit 0 |
 | Kill switch, then the daily cap, again | right before each transaction (allocate, every buy) | that step and the rest of the cycle skipped, exit 0 |
 
 The fixed path of the kill switch is not a config key, so no config can move it. Dry-run passes the same guards,
 and its planned calls count toward the cap, but it writes no run log.
 
 **Run log.** Every send run prints one line (`journalctl -u stocksmaxxing-agent`) and appends one JSON line to
-`state/agent-8453-runs.jsonl` (mode 600, not in git): `at`, `mode`, `code`, `decision`, `why`, `block`, `tx`. The
-`decision` is `skip`, `sent`, `no-tx`, `stopped` or `refused`.
+`state/agent-8453-runs.jsonl` (mode 600, not in git): `at`, `mode`, `code`, `decision`, `why`, `block`, `tx`, and
+`allocate` (`decision`, `why`, `refs`, plus `refsLeftOut` and `usdLeftOut` after a truncation) when an allocate was
+tried. The `decision` is `skip`, `sent`, `no-tx`, `stopped` or `refused`.
 
 **A stop is not the end.** With `--every`, a cycle that stops ends the loop. Under the timer, the next run 15 minutes
-later tries again, and the unit shows `failed` meanwhile. Reverts cost gas on each retry; the daily cap bounds that at
-6 transactions a day. A stop that needs a human (corrupt journal, a nonce used elsewhere) repeats on every run without
+later tries again, and the unit shows `failed` meanwhile. A reverted call is not sent again the same UTC day (each
+journal entry keeps the keccak256 of its calldata); the daily cap bounds everything else at 6 transactions a day.
+
+**Dust and x402 revenue.** With `minAllocateUsd` $0.10, a $0.01 preflight payment is not allocated on its own: it waits
+on the vault until $0.10 has come in, then one allocate takes all of it with every payment as a ref (the 200 largest,
+past 200). Each ref costs about 52.5k gas (two fresh storage slots), so 1-unit dust sent to the vault on purpose makes
+the next allocate pay to attribute it: about 0.0001 ETH for 200 refs at 0.0087 gwei, at most twice a UTC day
+(`maxAllocatePerDay`). An attacker pays about as much in transfer gas. A stop that needs a human (corrupt journal, a nonce used elsewhere) repeats on every run without
 sending anything.
 
 At the first mainnet dry-run with these guards (9 Dec 2026, block 68227774), the run skipped

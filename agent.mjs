@@ -12,6 +12,9 @@
 //      (budget, cap, minimum, deviation as the vault itself checks them). NO_GO skips that token.
 // Fail-closed: a read that fails, a block that lags, a nonce gap, gas over the cap, too little ETH, a simulation that
 // reverts, a receipt that reverts, a transaction whose fate is unknown -> the cycle stops (exit 1), sends nothing more.
+// Except the allocate: whatever keeps it from going (a read, the logs, its simulation, its gas, its ETH, a revert) is
+// recorded as failed and the buys go on from the budget already allocated; only an unknown fate, a nonce gap or change,
+// a fee over the cap or a landed Allocated that differs still stop the cycle there.
 // Second RPC (crossRpc, another provider): the block hash, the vault state (so the inflow), the allocate simulation and
 // every buy simulation are read again from it at the same block; any difference stops the cycle (RPC_MISMATCH).
 //
@@ -39,8 +42,15 @@
 //   the lock (send mode, above);
 //   in the cycle, after the journal is resolved: the daily cap (maxTxPerDay, default 6: transactions in the journal sent
 //     this UTC day, open or settled; reached -> exit 0 with no chain read), the agent's ETH floor (minAgentEth, default
-//     0.0002 -> stop, exit 1, a human tops it up), then nothing to do (no inflow and an investment budget left under the
-//     vault minimum -> exit 0);
+//     0.0002 -> stop, exit 1, a human tops it up), then nothing to do (no allocate and an investment budget left under
+//     the vault minimum -> exit 0);
+//   allocate gating (Hermes timer A1, dust): an inflow under minAllocateUsd (default $0.10) waits on the vault, and at
+//     most maxAllocatePerDay (default 2) allocates are signed per UTC day, reverted ones included; no log scan, no
+//     simulation, the buys go on from the budget already allocated (INFLOW_UNDER_MIN_ALLOCATE, ALLOCATE_DAILY_CAP);
+//   a step whose exact call (kind, to, calldata) reverted on chain this UTC day is skipped, the others go on
+//     (SKIP_REVERTED_TODAY, Hermes timer A2);
+//   a dust flood: past MAX_REFS (200) payment refs, the 200 largest go into the allocate and the rest stays
+//     unattributed (REFS_TRUNCATED, count and USD left out in the evidence and the run log);
 //   right before each transaction (the allocate, every buy): the kill switch and the daily cap again (-> that step and
 //     the rest of the cycle are skipped, exit 0). Dry-run applies every guard, its planned calls counting toward the cap.
 // Every run prints one line. In send mode it also appends one JSON line (time, decision, reason, block, tx hashes) to
@@ -62,8 +72,11 @@ const ROOT = new URL('.', import.meta.url).pathname;
 export const MAINNET = 8453;
 const CENT = 10_000n;
 const JOURNAL_KEEP = 200;
-export const MAX_REFS = 200; // payments per allocate; more -> stop and look (at $0.01 a call that is $2 of fees)
-export const ALLOCATE_GAS_CAP = 3_000_000n; // simulated allocate gas x 1.25 must fit
+const SEND_STOPS = new Set(['TX_UNKNOWN', 'NONCE_GAP', 'NONCE_CHANGED', 'GAS_PRICE_OVER_CAP']);
+export const MAX_REFS = 200; // refs per allocate: the largest payments; the rest stays unattributed (pickRefs)
+// Simulated allocate gas x 1.25 must fit. 200 refs (MAX_REFS) measured 10.51M gas used, 13.14M with the margin (about
+// 52.5k per ref: two fresh Claim slots and an authorizationState call); 14M stays under EIP-7825's 2^24 per tx.
+export const ALLOCATE_GAS_CAP = 14_000_000n;
 export const CLOSE_MARGIN_DEFAULT = 900; // seconds: no buy when the market is closed this long after the pinned block
 export const CLOSE_MARGIN_MIN = 300; // closeMarginSec may not go below 5 minutes
 export const DROP_AFTER_MIN = 300; // dropAfterSec may not go below 5 minutes
@@ -71,6 +84,8 @@ export const DRY_RUN_LABEL = 'dry-run, belum on-chain';
 export const KILL_SWITCH = '/etc/stocksmaxxing/agent.disabled'; // fixed, not in the config: no config can move it away
 export const MAX_TX_PER_DAY_DEFAULT = 6;
 export const MIN_AGENT_ETH_DEFAULT = '0.0002';
+export const MIN_ALLOCATE_DEFAULT = '0.10'; // USD: smaller inflow waits on the vault (Hermes timer A1, dust)
+export const MAX_ALLOCATE_PER_DAY_DEFAULT = 2;
 const DAY_SEC = 86_400;
 const HASH_RE = /^0x[0-9a-f]{64}$/;
 let evidenceSeq = 0;
@@ -128,7 +143,8 @@ function writePrivate(file, text) {
 /**
  * An agent config: { server: <server config path>, crossRpc, agent?: { keyVar, address, envFile? }, maxBuyUsd,
  * maxFeeGwei, closeMarginSec, receiptTimeoutSec, dropAfterSec, evidenceDir, journal, logChunk, maxTxPerDay (1..50,
- * default 6), minAgentEth (default "0.0002") }. The kill switch path and the run log are not configurable. The server config
+ * default 6), minAgentEth (default "0.0002"), minAllocateUsd (whole cents, default "0.10"), maxAllocatePerDay (1..20,
+ * default 2) }. The kill switch path and the run log are not configurable. The server config
  * gives network, RPC and the deploy record (the vault); its agent block is used unless this config has its own.
  * crossRpc is a second https RPC from another provider than the server's.
  */
@@ -156,9 +172,12 @@ export function loadAgentConfig(path) {
   let minAgentEthWei;
   try { minAgentEthWei = parseEther(String(a.minAgentEth ?? MIN_AGENT_ETH_DEFAULT)); } catch { bad('minAgentEth must be a decimal ETH amount'); }
   if (!(minAgentEthWei > 0n) || minAgentEthWei > parseEther('0.1')) bad('minAgentEth must be above 0 and at most 0.1');
+  const minAllocate = parseUsd(String(a.minAllocateUsd ?? MIN_ALLOCATE_DEFAULT));
+  if (minAllocate === null || minAllocate <= 0n || minAllocate % CENT !== 0n) bad('minAllocateUsd must be a positive USD amount in whole cents');
   return {
     path, server, agent, maxBuy, maxFeeWei, crossRpc: a.crossRpc,
     maxTxPerDay: int('maxTxPerDay', MAX_TX_PER_DAY_DEFAULT, 1, 50), minAgentEthWei,
+    minAllocate, maxAllocatePerDay: int('maxAllocatePerDay', MAX_ALLOCATE_PER_DAY_DEFAULT, 1, 20),
     killSwitch: KILL_SWITCH, runLog: `state/agent-${server.chainId}-runs.jsonl`,
     closeMargin: BigInt(int('closeMarginSec', CLOSE_MARGIN_DEFAULT, CLOSE_MARGIN_MIN, 3_600)),
     receiptTimeoutSec: int('receiptTimeoutSec', 120, 1, 900),
@@ -303,10 +322,22 @@ function saveJournal(j) {
 
 // ------------------------------------------------------------------ guards of the autonomous runs
 
-/** Transactions this agent signed in the UTC day of nowSec, from the journal: open and settled (landed, reverted, dropped). */
-export function txsToday(data, nowSec) {
+/** Journal entries this agent signed in the UTC day of nowSec: open and settled (landed, reverted, dropped). */
+function todaysEntries(data, nowSec) {
   const day = nowSec - (nowSec % DAY_SEC);
-  return [...data.pending, ...data.done].filter((e) => Number(e.sentAt) >= day).length;
+  return [...data.pending, ...data.done].filter((e) => Number(e.sentAt) >= day);
+}
+/** Transactions signed this UTC day (the daily cap). */
+export const txsToday = (data, nowSec) => todaysEntries(data, nowSec).length;
+/** Allocates signed this UTC day, whatever became of them: a reverted or dropped one counts (Hermes timer A1). */
+export const allocatesToday = (data, nowSec) => todaysEntries(data, nowSec).filter((e) => e.kind === 'allocate').length;
+/**
+ * The same call (kind, to, calldata) reverted on chain this UTC day (Hermes timer A2): sent again it would most likely
+ * revert again and burn a slot of the daily cap. Entries carry keccak256 of their calldata (dataHash).
+ */
+export function revertedToday(data, nowSec, kind, to, calldata) {
+  const h = keccak256(calldata);
+  return todaysEntries(data, nowSec).some((e) => e.status === 'reverted' && e.kind === kind && same(e.to, to) && e.dataHash === h);
 }
 
 /** The kill switch is on when its file exists, or when that cannot be told (no permission, a file as a parent): fail-closed. */
@@ -381,6 +412,19 @@ async function paymentRefs(io, ctx, params, toBlock, chunk) {
   };
 }
 
+/**
+ * At most `max` refs for one allocate (dust floods): the largest amounts, a tie to the earlier payment, kept in chain
+ * order. The rest stays unattributed: allocate takes the whole inflow either way, refs only attribute it.
+ * Returns { refs, leftOut: null | { refs, units } }.
+ */
+export function pickRefs(refs, max = MAX_REFS) {
+  if (refs.length <= max) return { refs, leftOut: null };
+  const byAmount = refs.map((r, i) => [r.amount, i]).sort((a, b) => (a[0] === b[0] ? a[1] - b[1] : a[0] > b[0] ? -1 : 1));
+  const keep = new Set(byAmount.slice(0, max).map(([, i]) => i));
+  const out = refs.filter((_, i) => !keep.has(i));
+  return { refs: refs.filter((_, i) => keep.has(i)), leftOut: { refs: out.length, units: out.reduce((a, r) => a + r.amount, 0n) } };
+}
+
 // ------------------------------------------------------------------ sending
 
 async function waitReceipt(io, hash, timeoutSec) {
@@ -423,7 +467,7 @@ async function sendTx(io, cfg, account, journal, { kind, to, data, gas, meta }, 
   if (latestNow !== latest || pendingNow !== latest) return { ok: false, why: 'NONCE_CHANGED', latest, latestNow, pendingNow };
   const signed = await account.signTransaction(tx);
   const hash = keccak256(signed);
-  const entry = { hash, nonce: Number(latest), kind, to, ...meta, gas, maxFeePerGas: fees.maxFeePerGas, sentAt: nowSec() };
+  const entry = { hash, nonce: Number(latest), kind, to, dataHash: keccak256(data), ...meta, gas, maxFeePerGas: fees.maxFeePerGas, sentAt: nowSec() };
   journal.data.pending.push(entry);
   saveJournal(journal); // before the broadcast: a crash or a lost answer still leaves the hash to look up
   try {
@@ -604,36 +648,69 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
     // ---------------- allocate
     if (st.balance < st.recorded) return stop('BALANCE_BELOW_RECORDED', { balance: st.balance, recorded: st.recorded });
     const inflow = st.balance - st.recorded;
-    // Nothing to do: no new USDC and an investment budget left under the vault minimum -> no transaction at all.
     const budget = st.investTotal - st.spentTotal;
-    if (inflow === 0n && budget < params.limits.minBuy) {
-      ev.idle = { why: 'NO_INFLOW_BUDGET_UNDER_MINIMUM', budgetLeft: budget, minBuy: params.limits.minBuy };
+    // No allocate this cycle, decided before any log scan or simulation (Hermes timer A1): no inflow; dust under
+    // minAllocateUsd (it stays on the vault until an inflow at or above it is allocated with it); or maxAllocatePerDay
+    // allocates already signed this UTC day. Checked once: nothing signs between here and the allocate (one per cycle,
+    // under the lock), so a second check right before signing could never differ.
+    const noAllocate = inflow === 0n ? 'NO_INFLOW'
+      : inflow < cfg.minAllocate ? 'INFLOW_UNDER_MIN_ALLOCATE'
+        : allocatesToday(journal.data, nowSec()) >= cfg.maxAllocatePerDay ? 'ALLOCATE_DAILY_CAP'
+          : null;
+    // Nothing to do: no allocate and an investment budget left under the vault minimum -> no transaction at all.
+    if (noAllocate && budget < params.limits.minBuy) {
+      ev.idle = { why: noAllocate === 'NO_INFLOW' ? 'NO_INFLOW_BUDGET_UNDER_MINIMUM' : noAllocate, inflow, budgetLeft: budget, minBuy: params.limits.minBuy };
       return 0;
     }
-    if (inflow > 0n) {
-      const found = await paymentRefs(io, ctx, params, ctx.tip ?? ctx.block, cfg.logChunk);
-      const sum = found.refs.reduce((a, r) => a + r.amount, 0n);
-      ev.allocate = {
-        inflow, refs: found.refs, refsTotal: sum, transfersIn: found.transfersTotal, unattributed: found.unattributed,
-        claimedLeftOut: found.claimed, lastAllocation: found.lastAllocation, scanned: found.scanned,
-      };
-      // The logs must explain the whole inflow: a lagging log node, or USDC that came in without a Transfer to the
-      // vault (an override, a rebase), is a doubt, not something to allocate around.
-      if (found.transfersTotal !== inflow) return stop('INFLOW_UNEXPLAINED', { inflow, transfersIn: found.transfersTotal });
-      if (sum > inflow) return stop('REFS_EXCEED_INFLOW', { inflow, refsTotal: sum });
-      if (found.refs.length > MAX_REFS) return stop('TOO_MANY_REFS', { refs: found.refs.length, max: MAX_REFS });
-      const refs = found.refs.map(({ authorizer, nonce, amount }) => ({ authorizer, nonce, amount }));
-      const data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'allocate', args: [refs] });
-      const simOne = async (on) => (await chain.simulate(on, [{ calls: [{ from: account.address, to: params.address, data }] }]))[0].calls[0];
-      const [c, c2] = await Promise.all([simOne(ctx), simOne(x0.cctx)]);
-      if (c.status !== '0x1') return stop('ALLOCATE_SIM_REVERTS', { code: errorName(revertData(c)) });
-      const al = allocatedIn(c.logs, params.address)[0];
-      if (!al || al.args.inflow !== inflow || !sameRefs(al.args.refs, refs)) return stop('ALLOCATE_SIM_MISMATCH', { simulatedInflow: al?.args.inflow ?? null, simulatedRefs: al?.args.refs?.length ?? null });
-      if (callFacts(c2) !== callFacts(c)) return stop('RPC_MISMATCH', { step: 'allocate', block: ctx.block, primary: c.status, cross: c2.status });
-      ev.cross.push({ step: 'allocate', block: ctx.block, ok: true });
-      const gas = (BigInt(c.gasUsed) * 125n) / 100n;
-      Object.assign(ev.allocate, { simulated: { ok: true, gasUsed: BigInt(c.gasUsed), investTo: al.args.investTo }, gas });
-      if (gas > ALLOCATE_GAS_CAP) return stop('ALLOCATE_GAS_HIGH', { gas, cap: ALLOCATE_GAS_CAP });
+    // A skipped allocate leaves the buys to the budget already allocated.
+    if (noAllocate && noAllocate !== 'NO_INFLOW') ev.allocate = { inflow, refs: [], decision: 'skip', why: noAllocate };
+    // A failed allocate never blocks the buys from the budget already allocated: whatever stops it before signing (a
+    // read that fails, logs that do not explain the inflow, a simulation that reverts or disagrees between the RPCs,
+    // gas over the cap) or a revert on chain is recorded (decision 'failed', why) and the cycle goes on. Fail-closed
+    // stays where the chain is unclear: an allocate whose fate is unknown (TX_UNKNOWN), or one that landed with
+    // another Allocated than the one sent.
+    allocate: if (!noAllocate) {
+      const failed = (why, extra = {}) => { Object.assign(ev.allocate ??= { inflow, refs: [] }, { decision: 'failed', why, ...extra }); };
+      let refs; let data; let gas;
+      try {
+        const found = await paymentRefs(io, ctx, params, ctx.tip ?? ctx.block, cfg.logChunk);
+        const pick = pickRefs(found.refs);
+        const sum = pick.refs.reduce((a, r) => a + r.amount, 0n);
+        ev.allocate = {
+          inflow, refs: pick.refs, refsTotal: sum, transfersIn: found.transfersTotal, unattributed: found.unattributed,
+          claimedLeftOut: found.claimed, lastAllocation: found.lastAllocation, scanned: found.scanned,
+        };
+        if (pick.leftOut) {
+          ev.allocate.truncated = { why: 'REFS_TRUNCATED', max: MAX_REFS, refsFound: found.refs.length, refsLeftOut: pick.leftOut.refs, unitsLeftOut: pick.leftOut.units, usdLeftOut: formatUsd(pick.leftOut.units) };
+        }
+        // The logs must explain the whole inflow: a lagging log node, or USDC that came in without a Transfer to the
+        // vault (an override, a rebase), is a doubt, not something to allocate around.
+        if (found.transfersTotal !== inflow) { failed('INFLOW_UNEXPLAINED', { transfersIn: found.transfersTotal }); break allocate; }
+        if (sum > inflow) { failed('REFS_EXCEED_INFLOW', { refsTotal: sum }); break allocate; }
+        refs = pick.refs.map(({ authorizer, nonce, amount }) => ({ authorizer, nonce, amount }));
+        data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'allocate', args: [refs] });
+        if (revertedToday(journal.data, nowSec(), 'allocate', params.address, data)) {
+          Object.assign(ev.allocate, { decision: 'skip', why: 'SKIP_REVERTED_TODAY' });
+          break allocate; // on to the buys, with the budget already allocated
+        }
+        const simOne = async (on) => (await chain.simulate(on, [{ calls: [{ from: account.address, to: params.address, data }] }]))[0].calls[0];
+        const [c, c2] = await Promise.all([simOne(ctx), simOne(x0.cctx)]);
+        if (c.status !== '0x1') { failed('ALLOCATE_SIM_REVERTS', { code: errorName(revertData(c)) }); break allocate; }
+        const al = allocatedIn(c.logs, params.address)[0];
+        if (!al || al.args.inflow !== inflow || !sameRefs(al.args.refs, refs)) { failed('ALLOCATE_SIM_MISMATCH', { simulatedInflow: al?.args.inflow ?? null, simulatedRefs: al?.args.refs?.length ?? null }); break allocate; }
+        if (callFacts(c2) !== callFacts(c)) {
+          ev.cross.push({ step: 'allocate', block: ctx.block, ok: false });
+          failed('RPC_MISMATCH', { step: 'allocate', block: ctx.block, primary: c.status, cross: c2.status });
+          break allocate;
+        }
+        ev.cross.push({ step: 'allocate', block: ctx.block, ok: true });
+        gas = (BigInt(c.gasUsed) * 125n) / 100n;
+        Object.assign(ev.allocate, { simulated: { ok: true, gasUsed: BigInt(c.gasUsed), investTo: al.args.investTo }, gas });
+        if (gas > ALLOCATE_GAS_CAP) { failed('ALLOCATE_GAS_HIGH', { cap: ALLOCATE_GAS_CAP }); break allocate; }
+      } catch (e) {
+        failed('ALLOCATE_UNAVAILABLE', { detail: chain.redact(`${e instanceof chain.ChainError ? `${e.code}: ` : ''}${e?.shortMessage ?? e?.message ?? String(e)}`).slice(0, 300) });
+        break allocate;
+      }
       const heldBy = held();
       if (heldBy) {
         Object.assign(ev.allocate, { decision: 'skip', why: heldBy });
@@ -646,7 +723,15 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         const res = await sendTx(io, cfg, account, journal, { kind: 'allocate', to: params.address, data, gas, meta: { refs: refs.length, inflow } }, nowSec);
         ev.allocate.tx = res;
         if (res.hash) ev.sent.push(res.hash);
-        if (!res.ok) return stop(res.why, { step: 'allocate', hash: res.hash ?? null, reason: res.reason ?? null });
+        if (!res.ok) {
+          // What would stop any transaction stops here too: a fate unknown (the next cycle resolves it from the journal
+          // first), a foreign tx on the agent key, a fee over the cap. What belongs to this allocate (ETH short for its
+          // gas, a revert that used its nonce) leaves the buys to go on.
+          if (SEND_STOPS.has(res.why)) return stop(res.why, { step: 'allocate', hash: res.hash ?? null, reason: res.reason ?? null });
+          failed(res.why, { hash: res.hash ?? null, reason: res.reason ?? null });
+          if (res.block) minBlock = res.block; // a revert used its nonce: the buys read at or after its block
+          break allocate;
+        }
         const got = allocatedIn(res.receipt.logs, params.address)[0];
         ev.allocate.decision = 'sent';
         ev.allocate.landed = got ? { id: got.args.id, inflow: got.args.inflow, refs: got.args.refs.length, investTo: got.args.investTo } : null;
@@ -674,6 +759,11 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         step.decision = 'skip';
         step.why = budgetLeft < params.limits.minBuy ? 'BUDGET_LEFT_UNDER_MINIMUM' : capRoom < params.limits.minBuy ? 'CAP_ROOM_UNDER_MINIMUM' : 'UNDER_MINIMUM';
         continue;
+      }
+      const data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'buy', args: [r.token, usdIn] });
+      if (revertedToday(journal.data, nowSec(), 'buy', params.address, data)) {
+        Object.assign(step, { decision: 'skip', why: 'SKIP_REVERTED_TODAY' });
+        continue; // the next token goes on
       }
       const vctx = await io.ctx({ minBlock, prelude: planBlocks() });
       const v = await chain.preflight(vctx, { vault: params.address, token: r.token, usdIn, caller: account.address });
@@ -704,7 +794,6 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         Object.assign(step, { decision: 'skip', why: heldBy });
         return 0;
       }
-      const data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'buy', args: [r.token, usdIn] });
       if (!mode.send) {
         plan.push({ from: account.address, to: params.address, data });
         step.decision = 'planned';
@@ -829,11 +918,16 @@ function runLine(cfg, mode, entry) {
 
 /** The run log entry of a cycle: decision skip | sent | planned | no-tx | stopped, and why. */
 export function summaryOf(ev) {
-  const skips = [ev.allocate?.why, ...ev.buys.map((b) => b.why)].filter(Boolean);
+  const a = ev.allocate;
+  const skips = [a?.why, a?.truncated?.why, ...ev.buys.map((b) => b.why)].filter(Boolean);
   const planned = ev.allocate?.decision === 'planned' || ev.buys.some((b) => b.decision === 'planned');
   const decision = ev.stopped ? 'stopped' : ev.idle ? 'skip' : ev.sent.length ? 'sent' : planned ? 'planned' : 'no-tx';
   const why = ev.stopped?.why ?? ev.idle?.why ?? (skips.length ? [...new Set(skips)].join(' ') : null);
-  return { at: ev.at, mode: ev.mode, code: ev.code, decision, why, block: ev.state?.block ?? null, tx: ev.sent };
+  const allocate = a ? {
+    decision: a.decision ?? null, why: a.why ?? null, refs: a.refs.length,
+    ...(a.truncated ? { refsLeftOut: a.truncated.refsLeftOut, usdLeftOut: a.truncated.usdLeftOut } : {}),
+  } : null;
+  return { at: ev.at, mode: ev.mode, code: ev.code, decision, why, block: ev.state?.block ?? null, tx: ev.sent, ...(allocate ? { allocate } : {}) };
 }
 
 /**
@@ -885,8 +979,9 @@ function line(ev) {
   if (ev.journal.length) parts.push(`journal ${ev.journal.map((j) => `${j.kind} ${j.status}`).join(', ')}`);
   const i = ev.idle;
   if (i) {
-    parts.push(`skip ${i.why} (${i.why === 'DAILY_TX_CAP' ? `${i.sentToday} of ${i.max} tx sent this UTC day` : `no inflow, budget left ${usd(i.budgetLeft)} < vault minimum ${usd(i.minBuy)}, block ${ev.state?.block}`})`);
-  } else if (a) parts.push(`allocate ${a.decision ?? 'not done'}${a.why ? ` ${a.why}` : ''} (inflow ${usd(a.inflow)}, ${a.refs.length} ref${a.refs.length === 1 ? '' : 's'}${a.tx?.hash ? `, tx ${a.tx.hash}` : ''})`);
+    const inflow = { NO_INFLOW_BUDGET_UNDER_MINIMUM: 'no inflow', INFLOW_UNDER_MIN_ALLOCATE: `inflow ${usd(i.inflow ?? 0n)} under minAllocateUsd`, ALLOCATE_DAILY_CAP: `inflow ${usd(i.inflow ?? 0n)}, allocate cap of the UTC day reached` }[i.why];
+    parts.push(`skip ${i.why} (${i.why === 'DAILY_TX_CAP' ? `${i.sentToday} of ${i.max} tx sent this UTC day` : `${inflow}, budget left ${usd(i.budgetLeft)} < vault minimum ${usd(i.minBuy)}, block ${ev.state?.block}`})`);
+  } else if (a) parts.push(`allocate ${a.decision ?? 'not done'}${a.why ? ` ${a.why}` : ''} (inflow ${usd(a.inflow)}, ${a.refs.length} ref${a.refs.length === 1 ? '' : 's'}${a.truncated ? `, REFS_TRUNCATED ${a.truncated.refsLeftOut} refs $${a.truncated.usdLeftOut} left unattributed` : ''}${a.tx?.hash ? `, tx ${a.tx.hash}` : ''})`);
   else if (ev.state) parts.push('allocate: no inflow');
   for (const b of ev.buys) parts.push(`buy ${b.token} ${usd(b.usdIn)}: ${b.decision}${b.why ? ` ${b.why}` : ''}${b.verdict?.reasons?.length ? ` [${b.verdict.reasons.join(' ')}]` : ''}${b.tx?.hash ? ` tx ${b.tx.hash}` : ''}`);
   if (ev.stopped) parts.push(`STOPPED ${ev.stopped.why}${/^(JOURNAL_|RPC_MISMATCH)/.test(ev.stopped.why) && ev.stopped.detail ? `: ${ev.stopped.detail}` : ''}${ev.stopped.why === 'RPC_MISMATCH' ? ` (${ev.stopped.step}${ev.stopped.mismatch ? ` ${ev.stopped.mismatch}` : ''})` : ''}`);

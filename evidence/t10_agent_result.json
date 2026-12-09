@@ -1,6 +1,6 @@
 {
- "at": "2026-12-09T17:38:19.827Z",
- "passed": 112,
+ "at": "2026-12-09T22:44:53.881Z",
+ "passed": 128,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
@@ -19,7 +19,7 @@
    "29029935669"
   ],
   "mainFlow": {
-   "vault": "0xad90967f4E665423E85b1e4A1AEC8490a4A370d2",
+   "vault": "0x34138554504751B1cadB6bc59Ec551B955f9C2db",
    "txs": 5
   },
   "lockChildren": [
@@ -27,20 +27,30 @@
     "code": 2,
     "signed": 0,
     "sendRaw": 0,
-    "ms": 30,
+    "ms": 27,
     "refused": true
    },
    {
     "code": 0,
     "signed": 4,
     "sendRaw": 4,
-    "ms": 3300,
+    "ms": 2415,
     "refused": false
    }
   ],
+  "refsFlood": {
+   "gas": "13135651",
+   "gasUsed": "10508521",
+   "cap": "14000000"
+  },
+  "refs201": {
+   "gas": "13138561",
+   "gasUsed": "10510849",
+   "why": null
+  },
   "sepolia": {
    "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
-   "block": "69580085",
+   "block": "69672078",
    "inflow": "10000",
    "refs": [
     "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
@@ -56,17 +66,17 @@
    "cross": [
     {
      "step": "state",
-     "block": "69580085",
+     "block": "69672078",
      "ok": true
     },
     {
      "step": "allocate",
-     "block": "69580085",
+     "block": "69672078",
      "ok": true
     },
     {
      "step": "buys",
-     "block": "69580114",
+     "block": "69672114",
      "ok": true
     }
    ],
@@ -166,6 +176,12 @@
   },
   {
    "group": "A pure",
+   "case": "config (Hermes timer A1): minAllocateUsd $0.10 and maxAllocatePerDay 2 by default and on mainnet; sub-cent or 0 minAllocateUsd and maxAllocatePerDay 0 refused",
+   "pass": true,
+   "detail": "got [\"100000\",2,\"100000\",2,true,true,true]"
+  },
+  {
+   "group": "A pure",
    "case": "mainnet and Sepolia agent configs: crossRpc on another provider than the server RPC, close margin 900 s",
    "pass": true,
    "detail": "got [[true,\"900\"],[true,\"900\"]]"
@@ -174,7 +190,7 @@
    "group": "B cycles",
    "case": "dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed",
    "pass": true,
-   "detail": "got [0,\"planned\",\"2200000\",[[\"0x9eA6552A149cfd80114cee090Dc3841c28195b17\",\"1000000\"],[\"0xFB682AAB338588e9C69BF29604050546b612C360\",\"1000000\"]],\"200000\",\"2200000\"]"
+   "detail": "got [0,\"planned\",\"2200000\",[[\"0x4f1e653aDF747ed92Dd65CD3C8C7596166c3F168\",\"1000000\"],[\"0xCad90C7F74F801503e155827F5Db7BCf2241a9a9\",\"1000000\"]],\"200000\",\"2200000\"]"
   },
   {
    "group": "B cycles",
@@ -316,15 +332,15 @@
   },
   {
    "group": "E fail-closed",
-   "case": "inflow the logs do not explain -> stop INFLOW_UNEXPLAINED, no allocate simulated, no buy judged",
+   "case": "inflow the logs do not explain -> allocate failed INFLOW_UNEXPLAINED, not simulated; the cycle goes on to the buys (budget $0: skipped), exit 0",
    "pass": true,
-   "detail": "got [1,\"INFLOW_UNEXPLAINED\",null,0]"
+   "detail": "got [0,null,\"failed\",\"INFLOW_UNEXPLAINED\",null,[\"BUDGET_LEFT_UNDER_MINIMUM\",\"BUDGET_LEFT_UNDER_MINIMUM\",\"BUDGET_LEFT_UNDER_MINIMUM\"]]"
   },
   {
    "group": "E fail-closed",
-   "case": "allocate reverts in eth_simulateV1 -> stop ALLOCATE_SIM_REVERTS before any signing (send mode)",
+   "case": "allocate reverts in eth_simulateV1 -> allocate failed ALLOCATE_SIM_REVERTS, nothing signed (send mode), exit 0",
    "pass": true,
-   "detail": "got [1,\"ALLOCATE_SIM_REVERTS\",\"EXTERNAL_REVERT\",0,false]"
+   "detail": "got [0,\"failed\",\"ALLOCATE_SIM_REVERTS\",\"EXTERNAL_REVERT\",0,false]"
   },
   {
    "group": "E fail-closed",
@@ -340,9 +356,9 @@
   },
   {
    "group": "E fail-closed",
-   "case": "simulated Allocated with the right count and inflow but one ref changed -> stop ALLOCATE_SIM_MISMATCH, nothing signed (Hermes #9)",
+   "case": "simulated Allocated with the right count and inflow but one ref changed -> allocate failed ALLOCATE_SIM_MISMATCH, nothing signed (Hermes #9)",
    "pass": true,
-   "detail": "got [1,\"ALLOCATE_SIM_MISMATCH\",null,0,0,0]"
+   "detail": "got [0,\"failed\",\"ALLOCATE_SIM_MISMATCH\",0,0]"
   },
   {
    "group": "E fail-closed",
@@ -370,15 +386,15 @@
   },
   {
    "group": "F send faults",
-   "case": "agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed",
+   "case": "agent ETH < gas x maxFee + 2 x L1 fee for the allocate -> allocate failed AGENT_ETH_LOW, nothing signed, the buys judged on (no budget: skipped)",
    "pass": true,
-   "detail": "got [1,\"AGENT_ETH_LOW\",0]"
+   "detail": "got [0,\"failed\",\"AGENT_ETH_LOW\",0,3]"
   },
   {
    "group": "F send faults",
    "case": "node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal",
    "pass": true,
-   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0x017a59cc8be8ab05e5e63f8ddc9efa7148787a778b968a3c3256e9d8d463f928\"]]"
+   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0xaf79c2865911fc2f06f3b01fc41453525cd1a6d29ab96e2bce2102e01cbea711\"]]"
   },
   {
    "group": "F send faults",
@@ -418,15 +434,15 @@
   },
   {
    "group": "F send faults",
-   "case": "the reverted tx is in the journal as reverted with its reason; nothing pending",
+   "case": "the reverted tx is in the journal as reverted with its reason and the hash of its calldata (buy token 1 $0.50); nothing pending",
    "pass": true,
-   "detail": "got [\"reverted\",\"Blackout\",0]"
+   "detail": "got [\"reverted\",\"Blackout\",true,0]"
   },
   {
    "group": "F send faults",
-   "case": "next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle",
+   "case": "next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought",
    "pass": true,
-   "detail": "got [0,[[\"skip\",\"NO_GO\"],[\"sent\",null],[\"sent\",null]],true,6]"
+   "detail": "got [0,[[\"skip\",\"SKIP_REVERTED_TODAY\"],[\"sent\",null],[\"sent\",null]],null,6]"
   },
   {
    "group": "F send faults",
@@ -502,9 +518,9 @@
   },
   {
    "group": "J cross",
-   "case": "allocate succeeds in the primary simulation and reverts on the second RPC -> stop RPC_MISMATCH (allocate), nothing signed or sent",
+   "case": "allocate succeeds in the primary simulation and reverts on the second RPC -> allocate failed RPC_MISMATCH (allocate), nothing signed or sent",
    "pass": true,
-   "detail": "got [1,\"RPC_MISMATCH\",\"allocate\",0,0]"
+   "detail": "got [\"failed\",\"RPC_MISMATCH\",\"allocate\",false,0,0]"
   },
   {
    "group": "J cross",
@@ -522,7 +538,7 @@
    "group": "I lock",
    "case": "first acquire takes the lock (file mode 600, names this pid); a second acquire while it is held -> held by this pid",
    "pass": true,
-   "detail": "got [\"function\",384,3211116,\"undefined\",3211116]"
+   "detail": "got [\"function\",384,3246124,\"undefined\",3246124]"
   },
   {
    "group": "I lock",
@@ -664,6 +680,96 @@
   },
   {
    "group": "K guards",
+   "case": "allocatesToday (A1): allocates of this UTC day, open, reverted and dropped included, buys not, 23:59:59 the day before not; the next UTC day starts at 0",
+   "pass": true,
+   "detail": "got [3,0]"
+  },
+  {
+   "group": "K guards",
+   "case": "A1 dust: 1 unit of USDC in by x402, budget $0 -> exit 0, skip INFLOW_UNDER_MIN_ALLOCATE, no log scan, nothing signed, no evidence file, one run log line",
+   "pass": true,
+   "detail": "got [0,[[\"skip\",\"INFLOW_UNDER_MIN_ALLOCATE\"]],false,0,0,true]"
+  },
+  {
+   "group": "K guards",
+   "case": "A1: exactly $0.10 in -> allocate planned with that inflow and its one ref",
+   "pass": true,
+   "detail": "got [0,\"planned\",\"100000\",1]"
+  },
+  {
+   "group": "K guards",
+   "case": "A1 dust with $6.80 budget allocated: no allocate (skip INFLOW_UNDER_MIN_ALLOCATE), the 3 buys sent from that budget; one Allocated on chain, the dust still unallocated",
+   "pass": true,
+   "detail": "got [0,\"skip\",\"INFLOW_UNDER_MIN_ALLOCATE\",[[\"sent\",null],[\"sent\",null],[\"sent\",null]],1,\"1\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain",
+   "pass": true,
+   "detail": "got [0,\"skip\",\"ALLOCATE_DAILY_CAP\",\"1000000\",false,[\"sent\",\"sent\",\"sent\"],2,3]"
+  },
+  {
+   "group": "K guards",
+   "case": "revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata",
+   "pass": true,
+   "detail": "got [true,false,false,false,false,false]"
+  },
+  {
+   "group": "K guards",
+   "case": "A2: the same allocate reverted earlier this UTC day -> skip SKIP_REVERTED_TODAY before its simulation, nothing signed, the cycle goes on to the buys (budget $0: skipped), exit 0",
+   "pass": true,
+   "detail": "got [0,\"skip\",\"SKIP_REVERTED_TODAY\",null,0,3]"
+  },
+  {
+   "group": "K guards",
+   "case": "pickRefs: 200 refs kept as they are; 201 -> the 200 largest in chain order, the smallest left out; ties keep the earlier payment; 250 dust + $1 -> the first 199 dust and the $1, in chain order ($1 last)",
+   "pass": true,
+   "detail": "got [200,null,200,false,true,{\"refs\":1,\"units\":\"1\"},199,2,true,true,{\"refs\":51,\"units\":\"51\"},200]"
+  },
+  {
+   "group": "K guards",
+   "case": "REFS_TRUNCATED: 250 dust (1 unit each) + one $1 payment -> allocate sent with the 200 largest refs ($1 included) and the whole inflow; 51 refs ($0.000051) left unattributed, in the run log and the evidence",
+   "pass": true,
+   "detail": "got [0,1,200,true,\"1000250\",true,{\"decision\":\"sent\",\"why\":null,\"refs\":200,\"refsLeftOut\":51,\"usdLeftOut\":\"0.000051\"},51,\"0.000051\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "REFS_TRUNCATED at 201 refs exactly: allocate simulated and planned with 200 refs, the 1-unit one left out",
+   "pass": true,
+   "detail": "got [0,\"planned\",200,true,1,\"1\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "allocate fails (simulated Allocated does not match) -> allocate failed, the 3 buys sent from the budget already allocated, exit 0",
+   "pass": true,
+   "detail": "got [0,\"failed\",\"ALLOCATE_SIM_MISMATCH\",[[\"sent\",null],[\"sent\",null],[\"sent\",null]],1]"
+  },
+  {
+   "group": "K guards",
+   "case": "the log scan of the allocate fails (RPC error) -> allocate failed ALLOCATE_UNAVAILABLE (detail redacted), the 3 buys still sent, exit 0",
+   "pass": true,
+   "detail": "got [0,\"failed\",\"ALLOCATE_UNAVAILABLE\",false,true,[\"sent\",\"sent\",\"sent\"]]"
+  },
+  {
+   "group": "K guards",
+   "case": "the allocate simulates over ALLOCATE_GAS_CAP -> allocate failed ALLOCATE_GAS_HIGH, nothing signed for it, the 3 buys still sent, exit 0",
+   "pass": true,
+   "detail": "got [0,\"failed\",\"ALLOCATE_GAS_HIGH\",true,[\"sent\",\"sent\",\"sent\"],1]"
+  },
+  {
+   "group": "K guards",
+   "case": "the allocate reverts on chain (the owner allocated the same refs first: AlreadyClaimed) -> allocate failed TX_REVERTED, the buys go on from the budget the owner allocated, exit 0",
+   "pass": true,
+   "detail": "got [0,\"failed\",\"TX_REVERTED\",\"AlreadyClaimed\",[\"sent\",\"sent\",\"sent\"],[[\"allocate\",\"reverted\"],[\"buy\",\"success\"],[\"buy\",\"success\"],[\"buy\",\"success\"]]]"
+  },
+  {
+   "group": "K guards",
+   "case": "after the reverted allocate the buys read state at or after its block (minBlock), as after a landed one",
+   "pass": true,
+   "detail": "got [\"bigint\",true]"
+  },
+  {
+   "group": "K guards",
    "case": "units: oneshot as root in the project (the journal and lock of manual runs), one --send --mainnet cycle, root-only env file with the CDP keys unset, IPv4 first, only state/ and evidence/agent/ writable; timer every 15 min, Persistent=false",
    "pass": true,
    "detail": "got [true,true,true,true,true,true,true,true,true,true,true,true]"
@@ -720,7 +826,7 @@
    "group": "H Sepolia",
    "case": "live Sepolia: the second RPC (another provider) agrees on the block hash and the vault state at the pinned block (Hermes #4)",
    "pass": true,
-   "detail": "[{\"step\":\"state\",\"block\":\"69580085\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69580085\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69580114\",\"ok\":true}]"
+   "detail": "[{\"step\":\"state\",\"block\":\"69672078\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69672078\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69672114\",\"ok\":true}]"
   },
   {
    "group": "H Sepolia",
@@ -732,11 +838,11 @@
    "group": "H CLI",
    "case": "CLI dry-run on live Sepolia with the testnet key from .env: exit 0, one summary line labelled \"dry-run, belum on-chain\", agent nonce unchanged, no journal, no lock",
    "pass": true,
-   "detail": "dry-run, belum on-chain | base-sepolia vault 0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52 agent 0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b | a | nonce [6,6] -> [6,6]"
+   "detail": "dry-run, belum on-chain | base-sepolia vault 0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52 agent 0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b | s | nonce [6,6] -> [6,6]"
   },
   {
    "group": "L leaks",
-   "case": "no private key (26: throwaway agent keys, the real agent key, the testnet key) in 119 printed lines or 61 evidence/journal/run log files",
+   "case": "no private key (37: throwaway agent keys, the real agent key, the testnet key) in 135 printed lines or 87 evidence/journal/run log files",
    "pass": true,
    "detail": ""
   },

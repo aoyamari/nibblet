@@ -29,7 +29,7 @@ import * as chain from '../lib/chain.mjs';
 import * as S from './sim-vault.mjs';
 import {
   runCycle, runAgent, acquireLock, modeFrom, loadAgentConfig, errorName, liveIo, vaultAgentAbi, MAINNET, CLOSE_MARGIN_DEFAULT, DRY_RUN_LABEL,
-  gate, killSwitchOn, txsToday, summaryOf, KILL_SWITCH,
+  gate, killSwitchOn, txsToday, allocatesToday, revertedToday, summaryOf, pickRefs, KILL_SWITCH, MAX_REFS, ALLOCATE_GAS_CAP,
 } from '../agent.mjs';
 import { vaultFromDeployment } from '../server.mjs';
 
@@ -180,9 +180,9 @@ function simChain({ base, agent, owner, vault }) {
   const f = {
     queue: [], pendingExtra: 0, balance: 10n ** 16n, l1: 30_000_000_000n, ctxThrows: false, ctxDownFrom: 0, onBroadcast: null,
     fees: { baseFeePerGas: 5_000_000n, maxFeePerGas: 11_000_000n, maxPriorityFeePerGas: 1_000_000n },
-    feeSpikeAt: 0, spike: 0n, foreignAt: 0, tamperAllocated: false, crossExtra: [], crossHash: null,
+    feeSpikeAt: 0, spike: 0n, foreignAt: 0, tamperAllocated: false, allocateGasTimes: 1n, crossExtra: [], crossHash: null,
   };
-  const stats = { sendRaw: 0, landed: 0, ctx: 0, crossCtx: 0, nonces: [], nonceCalls: 0, feesCalls: 0, lookups: 0, signed: 0 };
+  const stats = { minBlocks: [], sendRaw: 0, landed: 0, ctx: 0, crossCtx: 0, nonces: [], nonceCalls: 0, feesCalls: 0, lookups: 0, signed: 0 };
   let mined = 0;
   const all = () => [...base, ...history];
   const downPub = {
@@ -195,6 +195,9 @@ function simChain({ base, agent, owner, vault }) {
       const out = await pub.request(args);
       if (f.tamperAllocated && args.method === 'eth_simulateV1') {
         for (const b of out) for (const c of b.calls) c.logs = (c.logs ?? []).map((l) => (isAllocated(l, vault) ? tamperAllocated(l) : l));
+      }
+      if (f.allocateGasTimes !== 1n && args.method === 'eth_simulateV1') {
+        for (const b of out) for (const c of b.calls) if ((c.logs ?? []).some((l) => isAllocated(l, vault))) c.gasUsed = toHex(BigInt(c.gasUsed) * f.allocateGasTimes);
       }
       return out;
     },
@@ -216,8 +219,9 @@ function simChain({ base, agent, owner, vault }) {
   }
   const io = {
     chainId: MAINNET, pollMs: 20,
-    async ctx({ prelude: extra } = {}) {
+    async ctx({ prelude: extra, minBlock = 0n } = {}) {
       stats.ctx += 1;
+      stats.minBlocks.push(minBlock);
       if (f.ctxThrows) throw new Error(`HTTP request failed.\n\nURL: ${FAKE_RPC}\nDetails: fetch failed`);
       const p = f.ctxDownFrom && stats.ctx >= f.ctxDownFrom ? downPub : simPub;
       return chain.context(p, { block: FIX, prelude: [...all(), ...(extra ?? [])], tip: FIX + BigInt(all().length) });
@@ -271,6 +275,7 @@ function simChain({ base, agent, owner, vault }) {
         const [token] = tx.data ? [`0x${tx.data.slice(34, 74)}`] : [];
         await landCalls([{ from: owner, to: vault, data: encodeFunctionData({ abi: C.Vault.abi, functionName: 'setBlackout', args: [getAddress(token), T.open + DAY] }) }]);
       }
+      if (mode === 'ownerfirst') await landCalls([{ from: owner, to: vault, data: tx.data }]); // the owner's same allocate lands first
       if (mode === 'otherhash') {
         const other = keccak256(toHex(`another hash for ${hash}`));
         await landTx(other, from, tx);
@@ -324,7 +329,7 @@ function simCfg(over = {}) {
   return {
     path: '(test)', server: { network: 'base', chainId: MAINNET }, agent: null, maxBuy: USD, maxFeeWei: parseGwei('0.05'),
     crossRpc: '(test: the simulated second RPC)', closeMargin: BigInt(CLOSE_MARGIN_DEFAULT), receiptTimeoutSec: 1, dropAfterSec: 600, logChunk: 10_000n, evidenceDir: EV_DIR, journal: join(TMP, `journal-${cfgSeq}.json`),
-    maxTxPerDay: 6, minAgentEthWei: parseEther('0.0002'), killSwitch: join(TMP, `agent.disabled-${cfgSeq}`), runLog: join(TMP, `runs-${cfgSeq}.jsonl`), ...over,
+    maxTxPerDay: 6, minAgentEthWei: parseEther('0.0002'), minAllocate: 100_000n, maxAllocatePerDay: 2, killSwitch: join(TMP, `agent.disabled-${cfgSeq}`), runLog: join(TMP, `runs-${cfgSeq}.jsonl`), ...over,
   };
 }
 const SEND = { send: true, every: 0 };
@@ -385,6 +390,12 @@ function pure() {
     throws(() => loadAgentConfig(cfgFile({ agent: K, minAgentEth: 'lots' })), /minAgentEth must be a decimal/),
     loadAgentConfig(cfgFile({ agent: K, killSwitch: join(TMP, 'elsewhere') })).killSwitch,
   ], [true, true, true, true, KILL_SWITCH]);
+  eq(g, 'config (Hermes timer A1): minAllocateUsd $0.10 and maxAllocatePerDay 2 by default and on mainnet; sub-cent or 0 minAllocateUsd and maxAllocatePerDay 0 refused', [
+    d.minAllocate, d.maxAllocatePerDay, m.minAllocate, m.maxAllocatePerDay,
+    throws(() => loadAgentConfig(cfgFile({ agent: K, minAllocateUsd: '0.105' })), /minAllocateUsd must be a positive USD amount in whole cents/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, minAllocateUsd: '0' })), /minAllocateUsd must be a positive USD amount in whole cents/),
+    throws(() => loadAgentConfig(cfgFile({ agent: K, maxAllocatePerDay: 0 })), /maxAllocatePerDay must be an integer 1\.\.20/),
+  ], [100_000n, 2, 100_000n, 2, true, true, true]);
   eq(g, 'mainnet and Sepolia agent configs: crossRpc on another provider than the server RPC, close margin 900 s', [MAINNET_CFG, SEPOLIA_CFG].map((f) => { const c = loadAgentConfig(f); return [providerOf(c.crossRpc) !== providerOf(c.server.rpc), c.closeMargin]; }),
     [[true, 900n], [true, 900n]]);
 }
@@ -493,14 +504,15 @@ async function allocateChecks() {
   // USDC on the vault without a Transfer (balance override): the logs do not explain it.
   const un = await scenario({ extraBase: (p) => [{ stateOverrides: { [USDC]: { stateDiff: { [S.slotOf(p.vault)]: toHex(3_000_000n, { size: 32 }) } } }, calls: [] }] });
   const u = await cycle(un, simCfg(), DRY);
-  eq(g, 'inflow the logs do not explain -> stop INFLOW_UNEXPLAINED, no allocate simulated, no buy judged', [u.code, u.ev.stopped?.why, u.ev.allocate?.simulated ?? null, u.ev.buys.length], [1, 'INFLOW_UNEXPLAINED', null, 0]);
+  eq(g, 'inflow the logs do not explain -> allocate failed INFLOW_UNEXPLAINED, not simulated; the cycle goes on to the buys (budget $0: skipped), exit 0', [u.code, u.ev.stopped, u.ev.allocate?.decision, u.ev.allocate?.why, u.ev.allocate?.simulated ?? null, decisions(u.ev).map((d) => d[3])],
+    [0, null, 'failed', 'INFLOW_UNEXPLAINED', null, ['BUDGET_LEFT_UNDER_MINIMUM', 'BUDGET_LEFT_UNDER_MINIMUM', 'BUDGET_LEFT_UNDER_MINIMUM']]);
 
   // A real x402 payment, then USDC paused: allocate (opex transfer) would revert.
   const pays = [{ acct: privateKeyToAccount(generatePrivateKey()), value: 5_000_000n }];
   const pz = await scenario({ pays, extraBase: () => [{ stateOverrides: { [USDC]: { stateDiff: { [USDC_PAUSE_SLOT]: toHex(1n << 160n, { size: 32 }) } } }, calls: [] }] });
   const pcfg = simCfg();
   const p = await cycle(pz, pcfg, SEND);
-  eq(g, 'allocate reverts in eth_simulateV1 -> stop ALLOCATE_SIM_REVERTS before any signing (send mode)', [p.code, p.ev.stopped?.why, p.ev.stopped?.code, pz.sim.stats.sendRaw, existsSync(pcfg.journal)], [1, 'ALLOCATE_SIM_REVERTS', 'EXTERNAL_REVERT', 0, false]);
+  eq(g, 'allocate reverts in eth_simulateV1 -> allocate failed ALLOCATE_SIM_REVERTS, nothing signed (send mode), exit 0', [p.code, p.ev.allocate?.decision, p.ev.allocate?.why, p.ev.allocate?.code, pz.sim.stats.sendRaw, existsSync(pcfg.journal)], [0, 'failed', 'ALLOCATE_SIM_REVERTS', 'EXTERNAL_REVERT', 0, false]);
 
   const ok = await scenario({ pays });
   const other = privateKeyToAccount(throwaway('a non-agent key'));
@@ -516,8 +528,8 @@ async function allocateChecks() {
   tz.sim.f.tamperAllocated = true;
   const tcfg = simCfg();
   const t = await cycle(tz, tcfg, SEND);
-  eq(g, 'simulated Allocated with the right count and inflow but one ref changed -> stop ALLOCATE_SIM_MISMATCH, nothing signed (Hermes #9)',
-    [t.code, t.ev.stopped?.why, t.ev.allocate?.decision ?? null, t.ev.buys.length, tz.sim.stats.signed, tz.sim.stats.sendRaw], [1, 'ALLOCATE_SIM_MISMATCH', null, 0, 0, 0]);
+  eq(g, 'simulated Allocated with the right count and inflow but one ref changed -> allocate failed ALLOCATE_SIM_MISMATCH, nothing signed (Hermes #9)',
+    [t.code, t.ev.allocate?.decision ?? null, t.ev.allocate?.why, tz.sim.stats.signed, tz.sim.stats.sendRaw], [0, 'failed', 'ALLOCATE_SIM_MISMATCH', 0, 0]);
 
   // Hermes #10: a journal that cannot be trusted stops the cycle and is left exactly as it is.
   const ccfg = simCfg();
@@ -560,7 +572,7 @@ async function sendFaults() {
   const bal = f.balance;
   f.balance = 1_000n;
   r = await cycle(sc, { ...cfg, minAgentEthWei: 1n }, SEND); // floor at 1 wei: the per-transaction check alone
-  eq(g, 'agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed', [r.code, r.ev.stopped?.why, stats.sendRaw], [1, 'AGENT_ETH_LOW', 0]);
+  eq(g, 'agent ETH < gas x maxFee + 2 x L1 fee for the allocate -> allocate failed AGENT_ETH_LOW, nothing signed, the buys judged on (no budget: skipped)', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, stats.sendRaw, r.ev.buys.length], [0, 'failed', 'AGENT_ETH_LOW', 0, 3]);
   f.balance = bal;
 
   f.queue.push('reject');
@@ -600,11 +612,12 @@ async function sendFaults() {
   r = await cycle(sc, cfg, SEND);
   eq(g, 'lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded', [r.code, r.ev.journal.map((e) => [e.kind, e.status]), r.ev.stopped?.why, r.ev.stopped?.reason, r.ev.buys.length, stats.sendRaw],
     [1, [['buy', 'success']], 'TX_REVERTED', 'Blackout', 1, 4]);
-  eq(g, 'the reverted tx is in the journal as reverted with its reason; nothing pending', [journalOf(cfg).done.at(-1)?.status, journalOf(cfg).done.at(-1)?.reason, journalOf(cfg).pending.length], ['reverted', 'Blackout', 0]);
+  const t1Buy = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'buy', args: [t1, USD] });
+  eq(g, 'the reverted tx is in the journal as reverted with its reason and the hash of its calldata (buy token 1 $0.50); nothing pending', [journalOf(cfg).done.at(-1)?.status, journalOf(cfg).done.at(-1)?.reason, journalOf(cfg).done.at(-1)?.dataHash === keccak256(t1Buy), journalOf(cfg).pending.length], ['reverted', 'Blackout', true, 0]);
 
   r = await cycle(sc, cfg, SEND);
-  eq(g, 'next cycle: token 1 NO_GO (BLACKOUT), tokens 2 and 3 bought; one buy per token per cycle', [r.code, decisions(r.ev).map((d) => [d[2], d[3]]), reasonsOf(r.ev.buys[0]).includes('BLACKOUT'), stats.sendRaw],
-    [0, [['skip', 'NO_GO'], ['sent', null], ['sent', null]], true, 6]);
+  eq(g, 'next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought', [r.code, decisions(r.ev).map((d) => [d[2], d[3]]), r.ev.buys[0]?.verdict ?? null, stats.sendRaw],
+    [0, [['skip', 'SKIP_REVERTED_TODAY'], ['sent', null], ['sent', null]], null, 6]);
   eq(g, 'on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each', (await sc.sim.events('Purchased')).map((e) => e.args.token).sort(), [t1, t2, t3].sort());
 
   const jf = journalOf(cfg);
@@ -692,8 +705,8 @@ async function crossChecks() {
 
   f.crossExtra = [{ stateOverrides: { [USDC]: { stateDiff: { [USDC_PAUSE_SLOT]: toHex(1n << 160n, { size: 32 }) } } }, calls: [] }];
   r = await cycle(sc, simCfg(), SEND);
-  eq(g, 'allocate succeeds in the primary simulation and reverts on the second RPC -> stop RPC_MISMATCH (allocate), nothing signed or sent', [r.code, r.ev.stopped?.why, r.ev.stopped?.step, stats.signed, stats.sendRaw],
-    [1, 'RPC_MISMATCH', 'allocate', 0, 0]);
+  eq(g, 'allocate succeeds in the primary simulation and reverts on the second RPC -> allocate failed RPC_MISMATCH (allocate), nothing signed or sent', [r.ev.allocate?.decision, r.ev.allocate?.why, r.ev.allocate?.step, r.ev.cross.find((x) => x.step === 'allocate')?.ok, stats.signed, stats.sendRaw],
+    ['failed', 'RPC_MISMATCH', 'allocate', false, 0, 0]);
 
   f.crossExtra = [{ calls: [{ from: sc.owner, to: sc.vault, data: encodeFunctionData({ abi: C.Vault.abi, functionName: 'setBlackout', args: [t1, T.open + DAY] }) }] }];
   r = await cycle(sc, simCfg(), DRY);
@@ -908,6 +921,124 @@ async function guards() {
   r = await cycle(ms, mcfg, SEND, { now: OPEN });
   eq(g, 'kill switch turned on while the allocate is in flight: the allocate lands, the first buy is skipped KILL_SWITCH, the cycle ends (exit 0)', [r.code, r.ev.allocate?.decision, steps(r.ev), ms.sim.stats.sendRaw], [0, 'sent', [['skip', 'KILL_SWITCH']], 1]);
 
+  // Hermes timer A1: dust and the allocate cap.
+  const ja = { pending: [{ kind: 'allocate', sentAt: mid + 5 }], done: [{ kind: 'allocate', status: 'reverted', sentAt: mid + 60 }, { kind: 'allocate', status: 'dropped', sentAt: mid + 80 }, { kind: 'allocate', status: 'success', sentAt: mid - 1 }, { kind: 'buy', status: 'success', sentAt: mid + 70 }] };
+  eq(g, 'allocatesToday (A1): allocates of this UTC day, open, reverted and dropped included, buys not, 23:59:59 the day before not; the next UTC day starts at 0', [allocatesToday(ja, mid + 7200), allocatesToday(ja, mid + 86_400)], [3, 0]);
+  const dust = await scenario({ pays: [{ acct: privateKeyToAccount(generatePrivateKey()), value: 1n }] });
+  const dc = counting(dust.sim.io);
+  const dcfg = simCfg();
+  const dlines = [];
+  const ev1 = evCount();
+  code = await runAgent({ cfg: dcfg, mode: SEND, io: dc.io, account: dust.agentAcct, vault: dust.vault, lockPath: join(TMP, 'k-dust.lock'), log: (x) => dlines.push(x), now: OPEN });
+  const dl = (readOr(dcfg.runLog) ?? '').split('\n').filter(Boolean).map((x) => JSON.parse(x));
+  eq(g, 'A1 dust: 1 unit of USDC in by x402, budget $0 -> exit 0, skip INFLOW_UNDER_MIN_ALLOCATE, no log scan, nothing signed, no evidence file, one run log line', [code, dl.map((x) => [x.decision, x.why]), dc.calls.includes('logs'), dust.sim.stats.signed, evCount() - ev1, /\| skip INFLOW_UNDER_MIN_ALLOCATE \(inflow \$0\.000001 under minAllocateUsd/.test(dlines[0])],
+    [0, [['skip', 'INFLOW_UNDER_MIN_ALLOCATE']], false, 0, 0, true]);
+  const ten = await scenario({ pays: [{ acct: privateKeyToAccount(generatePrivateKey()), value: 100_000n }] });
+  r = await cycle(ten, simCfg(), DRY, { now: OPEN });
+  eq(g, 'A1: exactly $0.10 in -> allocate planned with that inflow and its one ref', [r.code, r.ev.allocate?.decision, r.ev.allocate?.inflow, r.ev.allocate?.refs.length], [0, 'planned', 100_000n, 1]);
+  const db = await scenario({ pays: pays() });
+  const dbcfg = simCfg({ maxTxPerDay: 1 });
+  await cycle(db, dbcfg, SEND, { now: OPEN }); // the allocate only (cap 1): $6.80 budget
+  await db.sim.pay([{ acct: privateKeyToAccount(generatePrivateKey()), value: 1n }]);
+  r = await cycle(db, simCfg({ journal: dbcfg.journal }), SEND, { now: OPEN });
+  eq(g, 'A1 dust with $6.80 budget allocated: no allocate (skip INFLOW_UNDER_MIN_ALLOCATE), the 3 buys sent from that budget; one Allocated on chain, the dust still unallocated', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, steps(r.ev), (await db.sim.events('Allocated')).length, r.ev.state?.balance - r.ev.state?.recorded],
+    [0, 'skip', 'INFLOW_UNDER_MIN_ALLOCATE', [['sent', null], ['sent', null], ['sent', null]], 1, 1n]);
+  const a3 = await scenario({ pays: pays() });
+  const a3cfg = simCfg({ maxTxPerDay: 50 });
+  const oneUsd = () => [{ acct: privateKeyToAccount(generatePrivateKey()), value: 1_000_000n }];
+  await cycle(a3, a3cfg, SEND, { now: OPEN }); // allocate 1 and buys
+  await a3.sim.pay(oneUsd());
+  await cycle(a3, a3cfg, SEND, { now: OPEN }); // allocate 2 and buys
+  await a3.sim.pay(oneUsd());
+  const sent0 = a3.sim.stats.sendRaw;
+  const a3c = counting(a3.sim.io);
+  r = await runCycle({ cfg: a3cfg, mode: SEND, io: a3c.io, account: a3.agentAcct, vault: a3.vault, now: OPEN });
+  eq(g, 'A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, r.ev.allocate?.inflow, a3c.calls.includes('logs'), steps(r.ev).map((x) => x[0]), (await a3.sim.events('Allocated')).length, a3.sim.stats.sendRaw - sent0],
+    [0, 'skip', 'ALLOCATE_DAILY_CAP', 1_000_000n, false, ['sent', 'sent', 'sent'], 2, 3]);
+
+  // Hermes timer A2: a call that reverted today is not sent again today.
+  const VA = TOKENS[2].token; // two addresses standing in for the vault
+  const VB = TOKENS[1].token;
+  const D1 = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'buy', args: [TOKENS[0].token, USD] });
+  const D2 = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'buy', args: [TOKENS[1].token, USD] });
+  const rev = (o = {}) => ({ pending: [], done: [{ kind: 'buy', to: VA, dataHash: keccak256(D1), status: 'reverted', sentAt: mid + 60, ...o }] });
+  eq(g, 'revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata', [
+    revertedToday(rev(), mid + 7200, 'buy', VA, D1), revertedToday(rev({ status: 'success' }), mid + 7200, 'buy', VA, D1),
+    revertedToday(rev({ sentAt: mid - 1 }), mid + 7200, 'buy', VA, D1), revertedToday(rev(), mid + 7200, 'buy', VA, D2),
+    revertedToday(rev(), mid + 7200, 'buy', VB, D1), revertedToday(rev({ kind: 'allocate' }), mid + 7200, 'buy', VA, D1),
+  ], [true, false, false, false, false, false]);
+  const ar = await scenario({ pays: pays() });
+  const arcfg = simCfg();
+  const planned = await cycle(ar, arcfg, DRY, { now: OPEN });
+  const arData = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'allocate', args: [(planned.ev.allocate?.refs ?? []).map(({ authorizer, nonce, amount }) => ({ authorizer, nonce, amount }))] });
+  writeFileSync(arcfg.journal, chain.toJson({ version: 1, agent: ar.agentAcct.address, chainId: MAINNET, pending: [], done: [
+    { hash: keccak256(toHex('a reverted allocate')), nonce: 0, kind: 'allocate', to: ar.vault, dataHash: keccak256(arData), sentAt: Number(T.open) - 60, status: 'reverted', reason: 'Deviation' }] }, 2));
+  r = await cycle(ar, arcfg, SEND, { now: OPEN });
+  eq(g, 'A2: the same allocate reverted earlier this UTC day -> skip SKIP_REVERTED_TODAY before its simulation, nothing signed, the cycle goes on to the buys (budget $0: skipped), exit 0', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, r.ev.allocate?.simulated ?? null, ar.sim.stats.signed, r.ev.buys.length],
+    [0, 'skip', 'SKIP_REVERTED_TODAY', null, 0, 3]);
+
+  // Dust floods: at most MAX_REFS refs per allocate, the largest; a failed allocate never blocks the buys.
+  const R = (amount) => ({ amount });
+  const p200 = pickRefs(Array.from({ length: 200 }, () => R(5n)));
+  const mixed = Array.from({ length: 201 }, (_, i) => R(i === 50 ? 1n : 1_000n));
+  const p201 = pickRefs(mixed);
+  const tie = pickRefs(Array.from({ length: 202 }, (_, i) => ({ amount: 5n, i })));
+  const big = pickRefs([...Array.from({ length: 250 }, (_, i) => ({ amount: 1n, i })), { amount: 1_000_000n, i: 250 }]);
+  eq(g, 'pickRefs: 200 refs kept as they are; 201 -> the 200 largest in chain order, the smallest left out; ties keep the earlier payment; 250 dust + $1 -> the first 199 dust and the $1, in chain order ($1 last)', [
+    p200.refs.length, p200.leftOut, p201.refs.length, p201.refs.includes(mixed[50]), p201.refs.every((r, i, a) => i === 0 || mixed.indexOf(a[i - 1]) < mixed.indexOf(r)), p201.leftOut,
+    tie.refs.at(-1).i, tie.leftOut?.refs, big.refs.some((r) => r.amount === 1_000_000n), big.refs.map((r) => r.i).join() === [...Array(199).keys(), 250].join(), big.leftOut, MAX_REFS,
+  ], [200, null, 200, false, true, { refs: 1, units: 1n }, 199, 2, true, true, { refs: 51, units: 51n }, 200]);
+  const fill = (n, value) => Array.from({ length: n }, () => ({ acct: privateKeyToAccount(generatePrivateKey()), value }));
+  const flood = await scenario({ pays: [...fill(250, 1n), ...fill(1, 1_000_000n)] });
+  const fcfg2 = simCfg();
+  const flines = [];
+  code = await runAgent({ cfg: fcfg2, mode: SEND, io: flood.sim.io, account: flood.agentAcct, vault: flood.vault, lockPath: join(TMP, 'k-flood.lock'), log: (x) => flines.push(x), now: OPEN });
+  const fl = (readOr(fcfg2.runLog) ?? '').split('\n').filter(Boolean).map((x) => JSON.parse(x)).at(-1);
+  const fpath = flines[0]?.match(/\nevidence (\S+)/)?.[1] ?? null;
+  const fev = JSON.parse((fpath && readOr(fpath.startsWith('/') ? fpath : `${ROOT}${fpath}`)) ?? 'null');
+  const landedAl = await flood.sim.events('Allocated');
+  eq(g, 'REFS_TRUNCATED: 250 dust (1 unit each) + one $1 payment -> allocate sent with the 200 largest refs ($1 included) and the whole inflow; 51 refs ($0.000051) left unattributed, in the run log and the evidence', [
+    code, landedAl.length, landedAl[0]?.args.refs.length, landedAl[0]?.args.refs.some((x) => x.amount === 1_000_000n), landedAl[0]?.args.inflow,
+    fl?.why?.split(' ').includes('REFS_TRUNCATED'), fl?.allocate, fev?.allocate?.truncated?.refsLeftOut ?? null, fev?.allocate?.truncated?.usdLeftOut ?? null,
+  ], [0, 1, 200, true, 1_000_250n, true, { decision: 'sent', why: null, refs: 200, refsLeftOut: 51, usdLeftOut: '0.000051' }, 51, '0.000051']);
+  info.refsFlood = { gas: fev?.allocate?.gas ?? null, gasUsed: fev?.allocate?.simulated?.gasUsed ?? null, cap: ALLOCATE_GAS_CAP };
+  const r201 = await scenario({ pays: [...fill(200, 600n), ...fill(1, 1n)] });
+  r = await cycle(r201, simCfg(), DRY, { now: OPEN });
+  eq(g, 'REFS_TRUNCATED at 201 refs exactly: allocate simulated and planned with 200 refs, the 1-unit one left out', [r.code, r.ev.allocate?.decision, r.ev.allocate?.refs.length, r.ev.allocate?.simulated?.ok, r.ev.allocate?.truncated?.refsLeftOut, r.ev.allocate?.truncated?.unitsLeftOut],
+    [0, 'planned', 200, true, 1, 1n]);
+  info.refs201 = { gas: r.ev.allocate?.gas ?? null, gasUsed: r.ev.allocate?.simulated?.gasUsed ?? null, why: r.ev.allocate?.why ?? null };
+
+  // An allocate that fails leaves the buys to the budget already allocated.
+  const withBudget = async () => {
+    const sc2 = await scenario({ pays: pays() });
+    const cfg2 = simCfg({ maxTxPerDay: 1 });
+    await cycle(sc2, cfg2, SEND, { now: OPEN }); // the allocate only (cap 1): $6.80 budget
+    await sc2.sim.pay(oneUsd());
+    return { sc2, cfg2: simCfg({ journal: cfg2.journal }) };
+  };
+  let wb = await withBudget();
+  wb.sc2.sim.f.tamperAllocated = true;
+  r = await cycle(wb.sc2, wb.cfg2, SEND, { now: OPEN });
+  eq(g, 'allocate fails (simulated Allocated does not match) -> allocate failed, the 3 buys sent from the budget already allocated, exit 0', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, steps(r.ev), (await wb.sc2.sim.events('Allocated')).length],
+    [0, 'failed', 'ALLOCATE_SIM_MISMATCH', [['sent', null], ['sent', null], ['sent', null]], 1]);
+  wb = await withBudget();
+  const downLogs = new Proxy(wb.sc2.sim.io, { get: (t, k) => (k === 'logs' ? async () => { throw new Error(`HTTP request failed.\n\nURL: ${FAKE_RPC}\nDetails: too many topics`); } : t[k]) });
+  r = await runCycle({ cfg: wb.cfg2, mode: SEND, io: downLogs, account: wb.sc2.agentAcct, vault: wb.sc2.vault, now: OPEN });
+  eq(g, 'the log scan of the allocate fails (RPC error) -> allocate failed ALLOCATE_UNAVAILABLE (detail redacted), the 3 buys still sent, exit 0', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, /FAKEKEY|127\.0\.0\.1:9/.test(r.ev.allocate?.detail ?? ''), (r.ev.allocate?.detail ?? '').includes('[url]'), steps(r.ev).map((x) => x[0])],
+    [0, 'failed', 'ALLOCATE_UNAVAILABLE', false, true, ['sent', 'sent', 'sent']]);
+  wb = await withBudget();
+  wb.sc2.sim.f.allocateGasTimes = 1_000n;
+  r = await cycle(wb.sc2, wb.cfg2, SEND, { now: OPEN });
+  eq(g, 'the allocate simulates over ALLOCATE_GAS_CAP -> allocate failed ALLOCATE_GAS_HIGH, nothing signed for it, the 3 buys still sent, exit 0', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, (r.ev.allocate?.gas ?? 0n) > ALLOCATE_GAS_CAP, steps(r.ev).map((x) => x[0]), journalOf(wb.cfg2).done.filter((e) => e.kind === 'allocate').length],
+    [0, 'failed', 'ALLOCATE_GAS_HIGH', true, ['sent', 'sent', 'sent'], 1]);
+  const of = await scenario({ pays: pays() });
+  of.sim.f.queue.push('ownerfirst');
+  const ocfg2 = simCfg();
+  r = await cycle(of, ocfg2, SEND, { now: OPEN });
+  eq(g, 'the allocate reverts on chain (the owner allocated the same refs first: AlreadyClaimed) -> allocate failed TX_REVERTED, the buys go on from the budget the owner allocated, exit 0', [r.code, r.ev.allocate?.decision, r.ev.allocate?.why, r.ev.allocate?.reason, steps(r.ev).map((x) => x[0]), journalOf(ocfg2).done.map((e) => [e.kind, e.status])],
+    [0, 'failed', 'TX_REVERTED', 'AlreadyClaimed', ['sent', 'sent', 'sent'], [['allocate', 'reverted'], ['buy', 'success'], ['buy', 'success'], ['buy', 'success']]]);
+  eq(g, 'after the reverted allocate the buys read state at or after its block (minBlock), as after a landed one', [typeof r.ev.allocate?.tx?.block, of.sim.stats.minBlocks.at(1) === r.ev.allocate?.tx?.block && r.ev.allocate?.tx?.block > 0n], ['bigint', true]);
+
   // The unit files in deploy/ (installed by the builder).
   const unit = readFileSync(`${ROOT}deploy/stocksmaxxing-agent.service`, 'utf8').split('\n');
   const timer = readFileSync(`${ROOT}deploy/stocksmaxxing-agent.timer`, 'utf8').split('\n');
@@ -958,7 +1089,9 @@ async function cliAndSepolia() {
   const spub = chain.client(scfg.server.rpc, scfg.server.chainId);
   const agentAddr = scfg.agent.address;
   const n0 = await Promise.all([spub.getTransactionCount({ address: agentAddr }), spub.getTransactionCount({ address: agentAddr, blockTag: 'pending' })]);
-  const cfg = { ...scfg, evidenceDir: EV_DIR, journal: join(TMP, 'journal-sepolia.json') };
+  // minAllocate $0.01: the vault holds the $0.01 T10 payment, under the default $0.10 (Hermes timer A1); this run keeps the
+  // live log scan and allocate simulation covered.
+  const cfg = { ...scfg, evidenceDir: EV_DIR, journal: join(TMP, 'journal-sepolia.json'), minAllocate: 10_000n };
   const sio = liveIo(spub, scfg.server.chainId, { cross: chain.client(scfg.crossRpc, scfg.server.chainId) });
   const live = await runCycle({ cfg, mode: DRY, io: sio, account: { address: agentAddr }, vault });
   const n1 = await Promise.all([spub.getTransactionCount({ address: agentAddr }), spub.getTransactionCount({ address: agentAddr, blockTag: 'pending' })]);

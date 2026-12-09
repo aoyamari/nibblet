@@ -9,6 +9,8 @@
   "logChunk": 10000,
   "maxTxPerDay": 6,
   "minAgentEth": "0.0002",
+  "minAllocateUsd": "0.10",
+  "maxAllocatePerDay": 2,
   "evidenceDir": "evidence/agent",
   "journal": "state/agent-8453.json"
 }

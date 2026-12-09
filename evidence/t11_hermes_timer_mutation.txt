@@ -1,0 +1,266 @@
+Mutation check, 2026-12-09T18:53:55.668Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+
+== agent/cap-done-only: CAUGHT (exit 1, 117/119 pass) | T11: open (pending) journal entries do not count toward the cap
+FAIL [AGENT] K guards | txsToday: open and settled entries sent since 00:00 UTC count, 23:59:59 the day before does not; the next UTC day starts at 0 | got [2,0], want [3,0]
+FAIL [AGENT] K guards | allocatesToday (A1): allocates of this UTC day, open, reverted and dropped included, buys not, 23:59:59 the day before not; the next UTC day starts at 0 | got [2,0], want [3,0]
+
+== agent/cap-rolling-day: CAUGHT (exit 1, 116/119 pass) | T11: the cap counts the last 24 hours, not the UTC day
+FAIL [AGENT] K guards | txsToday: open and settled entries sent since 00:00 UTC count, 23:59:59 the day before does not; the next UTC day starts at 0 | got [4,3], want [3,0]
+FAIL [AGENT] K guards | allocatesToday (A1): allocates of this UTC day, open, reverted and dropped included, buys not, 23:59:59 the day before not; the next UTC day starts at 0 | got [4,3], want [3,0]
+FAIL [AGENT] K guards | revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata | got [true,false,true,false,false,false], want [true,false,false,false,false,false]
+
+== agent/no-idle: CAUGHT (exit 1, 116/119 pass) | T11: no allocate and a budget under the minimum still walks the buys
+FAIL [AGENT] B cycles | next cycle, nothing new (T11 guard): no inflow and $0.34 left < $0.50 -> skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing sent, no evidence file | got [0,null,null,null,3,"/tmp/agent-sim-QBblzZ/evidence/agent-8453-2026-12-09T18-17-57-733Z-3215469-3-send.json",3], w
+FAIL [AGENT] K guards | nothing to do (no inflow, budget $0 < $0.50): exit 0, skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing signed, no evidence file | got [0,null,3,0,"/tmp/agent-sim-QBblzZ/evidence/agent-8453-2026-12-10T16-00-00-000Z-3215469-43-send.json","no-tx"], want [0,"NO_INFLOW_
+FAIL [AGENT] K guards | A1 dust: 1 unit of USDC in by x402, budget $0 -> exit 0, skip INFLOW_UNDER_MIN_ALLOCATE, no log scan, nothing signed, no evidence file, one run log line | got [0,[["no-tx","INFLOW_UNDER_MIN_ALLOCATE BUDGET_LEFT_UNDER_MINIMUM"]],false,0,1,false], want [0,[["skip","INFLOW_UNDER
+
+== agent/idle-ignores-inflow: INVALID (exit 2, at async [url]) | T11: new inflow is left unallocated when the budget is under the minimum
+FAIL [AGENT] B cycles | dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed | got [0,null,null,null,null,null], want [0,"planned","2200000",[["0xD33a998082BB189564003F0d3fF1c58A76AA33E0","1000000"],["0x819676ee4793481c0049877134Fb0190d661218a","
+FAIL [AGENT] B cycles | dry-run: buys judged after the planned allocate: $0.50 of token 1 and 2 on GO, token 3 skipped (budget $0.34 left < $0.50) | got [], want [["0xb20000000000000000000078ee7ce2fE4908108C","500000","planned",null],["0xb200000000000000000000C2e324d24d7eEcd1fb","500000","planned",n
+FAIL [AGENT] B cycles | dry-run: every planned buy had verdict GO with market and executable GO, no reasons | got [], want [["GO","GO","GO",[]],["GO","GO","GO",[]]]
+FAIL [AGENT] B cycles | dry-run: the evidence file is the cycle record | got false, want true
+FAIL [AGENT] B cycles | dry-run evidence (Hermes #2, #4): labelled "dry-run, belum on-chain" as its first field, file mode 600 | got [null,"dry-run, belum on-chain",null], want ["label","dry-run, belum on-chain",384]
+FAIL [AGENT] B cycles | dry-run (Hermes #4): block hash and vault state, the allocate simulation, the state for the buys and each planned buy agree on the second RPC | got [["state",true]], want [["state",true],["allocate",true],["buys",true],["buy 0xb20000000000000000000078ee7ce2fE4908108C",true],[
+FAIL [AGENT] B cycles | send: allocate sent and landed with that inflow and 2 refs; buys follow the dry-run plan exactly | got [0,null,null,null,[]], want [0,"sent","2200000",2,[]]
+FAIL [AGENT] B cycles | send: 3 transactions, nonces 0,1,2 in order, each in the journal file before its broadcast | got [0,[],[]], want [3,[0,1,2],[true,true,true]]
+FAIL [AGENT] B cycles | send: journal has no pending entry and 3 successful ones (allocate, buy, buy) | got [0,[]], want [0,[["allocate","success",0],["buy","success",1],["buy","success",2]]]
+FAIL [AGENT] B cycles | send: vault state = investTotal $1.34, spent $1.00, $0.50 per bought token | got ["0","0","0","0"], want ["1340000","1000000","500000","0"]
+FAIL [AGENT] B cycles | send: label "send", evidence and journal files mode 600, no temp file left (Hermes #2) | got ["send",null,null,0,0], want ["send",384,384,0,3]
+FAIL [AGENT] B cycles | next cycle, nothing new (T11 guard): no inflow and $0.34 left < $0.50 -> skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing sent, no evidence file | got [0,null,null,"0",0,null,0], want [0,null,"NO_INFLOW_BUDGET_UNDER_MINIMUM","340000",0,null,3]
+FAIL [AGENT] B cycles | second payment: allocate with 1 ref; tokens 1-2 skipped on the 40% cap ($0.176 room), token 3 bought | got [0,null,null,null,[]], want [0,1,"500000","1690000",[["0xb20000000000000000000078ee7ce2fE4908108C","170000","skip","CAP_ROOM_UNDER_MINIMUM"],["0xb200000000000000000000C2
+FAIL [AGENT] B cycles | cap room = investTotal x 40% - spent, and every buy kept spent within it | got [null,0,"0"], want ["176000",3,"1500000"]
+FAIL [AGENT] B cycles | one Allocated per inflow, refs claimed once each | got [[]], want [[2,1]]
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,null,[],[]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]]
+FAIL [AGENT] C market | Saturday: the vault itself would have bought (executable GO), so the market rule alone stopped it | got [], want ["GO","GO","GO"]
+FAIL [AGENT] C market | 10 min before the close, default margin 15 min (Hermes #6): preflight GO, but no buy | got [0,[]], want [0,[["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"]]]
+FAIL [AGENT] C market | same block with closeMarginSec 300: the buys are planned | got [0,[]], want [0,[["planned",null],["planned",null],["planned",null]]]
+FAIL [AGENT] D preflight | feed 4 h - 30 s old: the vault would buy (executable GO) but preflight says FEED_STALE -> no buy (the 60 s margin alone) | got [null,null,null,[],null], want ["14370","GO","NO_GO",["FEED_STALE"],"skip"]
+FAIL [AGENT] D preflight | feed 5% off the pool -> DEVIATION in the probe and Deviation in the simulated buy -> no buy | got [null,false,false,null], want ["NO_GO",true,true,"skip"]
+FAIL [AGENT] D preflight | feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned | got [null,false,false,0,0], want ["NO_GO",true,true,0,0]
+FAIL [AGENT] E fail-closed | inflow the logs do not explain -> stop INFLOW_UNEXPLAINED, no allocate simulated, no buy judged | got [0,null,null,0], want [1,"INFLOW_UNEXPLAINED",null,0]
+FAIL [AGENT] E fail-closed | allocate reverts in eth_simulateV1 -> stop ALLOCATE_SIM_REVERTS before any signing (send mode) | got [0,null,null,0,false], want [1,"ALLOCATE_SIM_REVERTS","EXTERNAL_REVERT",0,false]
+FAIL [AGENT] E fail-closed | simulated Allocated with the right count and inflow but one ref changed -> stop ALLOCATE_SIM_MISMATCH, nothing signed (Hermes #9) | got [0,null,null,0,0,0], want [1,"ALLOCATE_SIM_MISMATCH",null,0,0,0]
+FAIL [AGENT] F send faults | pending nonce != latest (a foreign tx in flight) -> stop NONCE_GAP, nothing signed | got [0,null,0,false], want [1,"NONCE_GAP",0,false]
+FAIL [AGENT] F send faults | maxFeePerGas over the cap -> stop GAS_PRICE_OVER_CAP at the first fee read (before the L1 fee and balance reads), nothing signed | got [0,null,null,0], want [1,"GAS_PRICE_OVER_CAP",null,0]
+FAIL [AGENT] F send faults | agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed | got [0,null,0], want [1,"AGENT_ETH_LOW",0]
+FAIL [AGENT] F send faults | node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal | got [0,null,0,0,[]], want [1,"TX_UNKNOWN",1,0,[null]]
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [0,null,0,1], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,[],"JOURNAL_CORRUPT",0,false,[]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"JOURNAL_CORRUPT",true,0], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run with an open journal entry (mined meanwhile): not resolved (no receipt or mempool lookup), journal untouched, stop JOURNAL_PENDING (Hermes #5) | got [1,"JOURNAL_CORRUPT",[],0,true,0], want [1,"JOURNAL_PENDING",[[true,"pending"]],0,true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[],null,"JOURNAL_CORRUPT",0,0,0], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3]
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[],"JOURNAL_CORRUPT",null,0,0], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | the reverted tx is in the journal as reverted with its reason and the hash of its calldata (buy token 1 $0.50); nothing pending | got [null,null,false,0], want ["reverted","Blackout",true,0]
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [1,[],null,0], want [0,[["skip","SKIP_REVERTED_TODAY"],["sent",null],["sent",null]],null,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got [], want ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d7eEcd1fb"]
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"JOURNAL_CORRUPT",0], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop JOURNAL_FOREIGN naming the file, nothing read or sent | got [1,"JOURNAL_CORRUPT",true,0], want [1,"JOURNAL_FOREIGN",true,6]
+FAIL [AGENT] F send faults | fees over the cap at the last read before signing -> stop GAS_PRICE_OVER_CAP (at sign), nothing signed or sent, no journal (Hermes #8) | got [0,null,null,0,0,false], want [1,"GAS_PRICE_OVER_CAP","sign",0,0,false]
+FAIL [AGENT] F send faults | a foreign tx appears between the first nonce read and the re-read right before signing -> stop NONCE_CHANGED, nothing signed or sent (Hermes #1) | got [0,null,null,0,0], want [1,"NONCE_CHANGED",1,0,0]
+FAIL [AGENT] F send faults | node answers another hash -> stop TX_UNKNOWN; the journal keeps both hashes (Hermes #3) | got [0,null,true,false], want [1,"TX_UNKNOWN",true,true]
+FAIL [AGENT] F send faults | next cycle: the tx is known only by the other hash -> resolved as success from its receipt, no second allocate, the buys go on (Hermes #3) | got [0,[],true,0,[]], want [0,[["allocate","success",true]],true,1,["sent","sent","sent"]]
+FAIL [AGENT] F send faults | landed Allocated names a ref other than the one sent -> stop ALLOCATE_EVENT_MISMATCH, no buy (Hermes #9) | got [0,null,0,0], want [1,"ALLOCATE_EVENT_MISMATCH",0,1]
+FAIL [AGENT] G RPC | preflight unavailable for token 1 -> the cycle stops (no skip to the next token) | got [0,null,null,0,null,false], want [1,"UNAVAILABLE","buy",1,true,false]
+FAIL [AGENT] J cross | allocate succeeds in the primary simulation and reverts on the second RPC -> stop RPC_MISMATCH (allocate), nothing signed or sent | got [0,null,null,0,0], want [1,"RPC_MISMATCH","allocate",0,0]
+FAIL [AGENT] J cross | token 1 buy GO on the primary but Blackout on the second RPC -> stop RPC_MISMATCH (buy, token 1), that buy not planned | got [0,null,null,null,null,null], want [1,"RPC_MISMATCH","buy","0xb20000000000000000000078ee7ce2fE4908108C","planned",null]
+FAIL [AGENT] J cross | both RPCs agree again -> the same vault runs, every cross step ok | got [0,true,1,[]], want [0,true,6,["planned","planned","planned"]]
+FAIL [AGENT] I lock | two agent processes on one lock: exactly one signs and sends (exit 0); the other exits 2 at once, refused, nothing signed or sent, done first | got [[0,2],0,false,0,0,true,true], want [[0,2],1,true,0,0,true,true]
+FAIL [AGENT] K guards | send run, market open: the cycle runs under the lock; run log line "sent" with the 4 hashes (allocate + 3 buys), lock released | got [0,"skip",0,true,0,false,4], want [0,"sent",4,true,4,false,4]
+FAIL [AGENT] K guards | daily cap 1: the allocate is sent, the first buy is skipped DAILY_TX_CAP and the cycle ends there (exit 0) | got [0,null,[],0], want [0,"sent",[["skip","DAILY_TX_CAP"]],1]
+FAIL [AGENT] K guards | same UTC day, cap reached: exit 0, skip DAILY_TX_CAP from the journal alone (no chain call), no evidence file | got [0,null,null,["balance","ctx","blockHash"],null], want [0,"DAILY_TX_CAP",1,[],null]
+FAIL [AGENT] K guards | cap 3 on that journal: no inflow but $6.80 budget left (not idle) -> 2 buys sent, the third skipped DAILY_TX_CAP | got [0,{"why":null,"inflow":"10000000","budgetLeft":"0","minBuy":"500000"},null,[],0], want [0,null,null,[["sent",null],["sent",null],["skip","DAILY_TX_CAP"]],3]
+FAIL [AGENT] K guards | dry-run, cap 2: planned calls count toward the cap -> allocate and buy 1 planned, buy 2 skipped DAILY_TX_CAP | got [0,null,[]], want [0,"planned",[["planned",null],["skip","DAILY_TX_CAP"]]]
+FAIL [AGENT] K guards | agent ETH exactly at the floor: the cycle goes on (allocate planned) | got [0,null,null], want [0,null,"planned"]
+FAIL [AGENT] K guards | kill switch on when the allocate is ready to sign: allocate skipped KILL_SWITCH, nothing signed, exit 0 | got [0,null,null,0], want [0,"skip","KILL_SWITCH",0]
+FAIL [AGENT] K guards | kill switch turned on while the allocate is in flight: the allocate lands, the first buy is skipped KILL_SWITCH, the cycle ends (exit 0) | got [0,null,[],0], want [0,"sent",[["skip","KILL_SWITCH"]],1]
+FAIL [AGENT] K guards | A1: exactly $0.10 in -> allocate planned with that inflow and its one ref | got [0,null,null,null], want [0,"planned","100000",1]
+FAIL [AGENT] K guards | A1 dust with $6.80 budget allocated: no allocate (skip INFLOW_UNDER_MIN_ALLOCATE), the 3 buys sent from that budget; one Allocated on chain, the dust still unallocated | got [0,null,null,[],0,"10000001"], want [0,"skip","INFLOW_UNDER_MIN_ALLOCATE",[["sent",null],["sent",null]
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,null,null,null,false,[],0,0], want [0,"skip","ALLOCATE_DAILY_CAP","1000000",false,["sent","sent"
+, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,null,null,null,false,[],0,0], want [0,"skip","ALLOCATE_DAILY_CAP","1000000",false,["sent","sent","sent"],2,3]
+PASS K guards | revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata | got [true,false,false,false,false,false]
+FAIL [HARNESS] TypeError: Cannot read properties of null (reading 'refs')
+    at guards ([url])
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async [url]
+
+44/105 pass | harness: TypeError: Cannot read properties of null (reading 'refs')
+    at guards ([url])
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async [url] | written to evidence/t10_agent_result.json
+
+
+== agent/idle-ignores-budget: CAUGHT (exit 1, 108/119 pass) | T11: a budget left for buys is not used when there is no allocate
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [0,[["allocate","success"]],null,null,0,1,2], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3]
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [0,[],null,null,0,2], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | the reverted tx is in the journal as reverted with its reason and the hash of its calldata (buy token 1 $0.50); nothing pending | got ["success",null,false,0], want ["reverted","Blackout",true,0]
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [0,[],null,2], want [0,[["skip","SKIP_REVERTED_TODAY"],["sent",null],["sent",null]],null,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got [], want ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d7eEcd1fb"]
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",2], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop JOURNAL_FOREIGN naming the file, nothing read or sent | got [1,"JOURNAL_FOREIGN",true,2], want [1,"JOURNAL_FOREIGN",true,6]
+FAIL [AGENT] F send faults | next cycle: the tx is known only by the other hash -> resolved as success from its receipt, no second allocate, the buys go on (Hermes #3) | got [0,[["allocate","success",true]],true,1,[]], want [0,[["allocate","success",true]],true,1,["sent","sent","sent"]]
+FAIL [AGENT] K guards | cap 3 on that journal: no inflow but $6.80 budget left (not idle) -> 2 buys sent, the third skipped DAILY_TX_CAP | got [0,{"why":"NO_INFLOW_BUDGET_UNDER_MINIMUM","inflow":"0","budgetLeft":"6800000","minBuy":"500000"},null,[],1], want [0,null,null,[["sent",null],["sent",null],
+FAIL [AGENT] K guards | A1 dust with $6.80 budget allocated: no allocate (skip INFLOW_UNDER_MIN_ALLOCATE), the 3 buys sent from that budget; one Allocated on chain, the dust still unallocated | got [0,null,null,[],1,"1"], want [0,"skip","INFLOW_UNDER_MIN_ALLOCATE",[["sent",null],["sent",null],["sent
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,null,null,null,false,[],2,0], want [0,"skip","ALLOCATE_DAILY_CAP","1000000",false,["sent","sent"
+
+== agent/min-allocate-ignored: CAUGHT (exit 1, 117/119 pass) | timer A1: dust under minAllocateUsd is allocated (one tx slot per dust payment)
+FAIL [AGENT] K guards | A1 dust: 1 unit of USDC in by x402, budget $0 -> exit 0, skip INFLOW_UNDER_MIN_ALLOCATE, no log scan, nothing signed, no evidence file, one run log line | got [0,[["sent","BUDGET_LEFT_UNDER_MINIMUM"]],true,1,1,false], want [0,[["skip","INFLOW_UNDER_MIN_ALLOCATE"]],false,0,0,t
+FAIL [AGENT] K guards | A1 dust with $6.80 budget allocated: no allocate (skip INFLOW_UNDER_MIN_ALLOCATE), the 3 buys sent from that budget; one Allocated on chain, the dust still unallocated | got [0,"sent",null,[["sent",null],["sent",null],["sent",null]],2,"1"], want [0,"skip","INFLOW_UNDER_MIN_AL
+
+== agent/min-allocate-inclusive: CAUGHT (exit 1, 117/119 pass) | timer A1: an inflow of exactly minAllocateUsd is not allocated
+FAIL [AGENT] K guards | A1: exactly $0.10 in -> allocate planned with that inflow and its one ref | got [0,null,null,null], want [0,"planned","100000",1]
+FAIL [AGENT] H Sepolia | live Sepolia: no inflow to allocate (already allocated) | {"block":"69595720","blockTime":"1796841012","balance":"10000","recorded":"0","investTotal":"0","spentTotal":"0","allocationCount":"0","spent":{"0x62aA3E9c3ce29032CF1d127Da63c2f2e4c74A428":"0"}}
+
+== agent/allocate-cap-ignored: CAUGHT (exit 1, 118/119 pass) | timer A1: no limit on allocates per UTC day
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,"sent",null,"1000000",true,["sent","sent","sent"],3,4], want [0,"skip","ALLOCATE_DAILY_CAP","100
+
+== agent/allocate-cap-off-by-one: CAUGHT (exit 1, 118/119 pass) | timer A1: one allocate more than maxAllocatePerDay
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,"sent",null,"1000000",true,["sent","sent","sent"],3,4], want [0,"skip","ALLOCATE_DAILY_CAP","100
+
+== agent/allocate-count-success-only: CAUGHT (exit 1, 118/119 pass) | timer A1: reverted, dropped and open allocates do not count toward the allocate cap
+FAIL [AGENT] K guards | allocatesToday (A1): allocates of this UTC day, open, reverted and dropped included, buys not, 23:59:59 the day before not; the next UTC day starts at 0 | got [0,0], want [3,0]
+
+== agent/allocate-count-any-kind: CAUGHT (exit 1, 114/119 pass) | timer A1: buys count toward the allocate cap
+FAIL [AGENT] B cycles | second payment: allocate with 1 ref; tokens 1-2 skipped on the 40% cap ($0.176 room), token 3 bought | got [0,null,null,null,[]], want [0,1,"500000","1690000",[["0xb20000000000000000000078ee7ce2fE4908108C","170000","skip","CAP_ROOM_UNDER_MINIMUM"],["0xb200000000000000000000C2
+FAIL [AGENT] B cycles | cap room = investTotal x 40% - spent, and every buy kept spent within it | got [null,2,"1000000"], want ["176000",3,"1500000"]
+FAIL [AGENT] B cycles | one Allocated per inflow, refs claimed once each | got [[2]], want [[2,1]]
+FAIL [AGENT] K guards | allocatesToday (A1): allocates of this UTC day, open, reverted and dropped included, buys not, 23:59:59 the day before not; the next UTC day starts at 0 | got [4,0], want [3,0]
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,"skip","ALLOCATE_DAILY_CAP","2000000",false,["sent","sent","sent"],1,3], want [0,"skip","ALLOCAT
+
+== agent/skipped-allocate-ends-cycle: CAUGHT (exit 1, 117/119 pass) | timer A1: a skipped allocate (dust, cap) also stops the buys from the allocated budget
+FAIL [AGENT] K guards | A1 dust with $6.80 budget allocated: no allocate (skip INFLOW_UNDER_MIN_ALLOCATE), the 3 buys sent from that budget; one Allocated on chain, the dust still unallocated | got [0,null,null,[],1,"1"], want [0,"skip","INFLOW_UNDER_MIN_ALLOCATE",[["sent",null],["sent",null],["sent
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,null,null,null,false,[],2,0], want [0,"skip","ALLOCATE_DAILY_CAP","1000000",false,["sent","sent"
+
+== agent/skipped-allocate-not-idle: CAUGHT (exit 1, 118/119 pass) | timer A1: dust with a budget under the minimum walks the buys and writes evidence every run
+FAIL [AGENT] K guards | A1 dust: 1 unit of USDC in by x402, budget $0 -> exit 0, skip INFLOW_UNDER_MIN_ALLOCATE, no log scan, nothing signed, no evidence file, one run log line | got [0,[["no-tx","INFLOW_UNDER_MIN_ALLOCATE BUDGET_LEFT_UNDER_MINIMUM"]],false,0,1,false], want [0,[["skip","INFLOW_UNDER
+
+== agent/revert-skip-buy-ignored: CAUGHT (exit 1, 118/119 pass) | timer A2: a buy that reverted today is sent again
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],{"verdict":"NO_GO","marketVerdict":"NO_GO","executableVerdict":"NO_G
+
+== agent/revert-skip-allocate-ignored: CAUGHT (exit 1, 118/119 pass) | timer A2: an allocate that reverted today is simulated and sent again
+FAIL [AGENT] K guards | A2: the same allocate reverted earlier this UTC day -> skip SKIP_REVERTED_TODAY before its simulation, nothing signed, the cycle goes on to the buys (budget $0: skipped), exit 0 | got [0,"sent",null,{"ok":true,"gasUsed":"265204","investTo":"6800000"},4,3], want [0,"skip","SKI
+
+== agent/revert-skip-any-status: CAUGHT (exit 1, 107/119 pass) | timer A2: a successful call of today also blocks the same call
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [0,["dropped"],null,1,true,[0]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [0,null,true,1], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run with an open journal entry (mined meanwhile): not resolved (no receipt or mempool lookup), journal untouched, stop JOURNAL_PENDING (Hermes #5) | got [0,null,[],0,true,1], want [1,"JOURNAL_PENDING",[[true,"pending"]],0,true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [0,[],{"inflow":"10000000","refs":[{"authorizer":"0x6f8484AA7Ac381F0087cc08A4F9b3D74f2434a3a","nonce":"0x
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [0,[],null,null,3,1], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | the reverted tx is in the journal as reverted with its reason and the hash of its calldata (buy token 1 $0.50); nothing pending | got ["dropped",null,false,0], want ["reverted","Blackout",true,0]
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [0,[["skip","BUDGET_LEFT_UNDER_MINIMUM"],["skip","BUDGET_LEFT_UNDER_MINIMUM"],["skip","BUDGET_LEFT_UNDER_MINIMUM"]],nu
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got [], want ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d7eEcd1fb"]
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"TX_UNKNOWN_RECENT",1], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop JOURNAL_FOREIGN naming the file, nothing read or sent | got [1,"JOURNAL_FOREIGN",true,1], want [1,"JOURNAL_FOREIGN",true,6]
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,"skip","ALLOCATE_DAILY_CAP","1000000",false,["skip","skip","skip"],2,0], want [0,"skip","ALLOCAT
+FAIL [AGENT] K guards | revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata | got [true,true,false,false,false,false], want [true,false,false,false,false,false]
+
+== agent/revert-skip-ignores-data: CAUGHT (exit 1, 114/119 pass) | timer A2: any reverted buy blocks every buy (calldata not compared)
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [0,[["skip","SKIP_REVERTED_TODAY"],["skip","SKIP_REVERTED_TODAY"],["skip","SKIP_REVERTED_TODAY"]],null,4], want [0,[["
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb20000000000000000000078ee7ce2fE4908108C"], want ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",4], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop JOURNAL_FOREIGN naming the file, nothing read or sent | got [1,"JOURNAL_FOREIGN",true,4], want [1,"JOURNAL_FOREIGN",true,6]
+FAIL [AGENT] K guards | revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata | got [true,false,false,true,false,false], want [true,false,false,false,false,false]
+
+== agent/revert-skip-ignores-to: CAUGHT (exit 1, 118/119 pass) | timer A2: the target address is not compared
+FAIL [AGENT] K guards | revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata | got [true,false,false,false,true,false], want [true,false,false,false,false,false]
+
+== agent/revert-skip-ignores-kind: CAUGHT (exit 1, 118/119 pass) | timer A2: the step kind is not compared
+FAIL [AGENT] K guards | revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata | got [true,false,false,false,false,true], want [true,false,false,false,false,false]
+
+== agent/revert-skip-any-day: CAUGHT (exit 1, 118/119 pass) | timer A2: a revert of an earlier UTC day still blocks the call
+FAIL [AGENT] K guards | revertedToday (A2): only a reverted entry of this UTC day with the same kind, to and calldata | got [true,false,true,false,false,false], want [true,false,false,false,false,false]
+
+== agent/revert-no-datahash: CAUGHT (exit 1, 117/119 pass) | timer A2: the journal entry does not record the calldata hash
+FAIL [AGENT] F send faults | the reverted tx is in the journal as reverted with its reason and the hash of its calldata (buy token 1 $0.50); nothing pending | got ["reverted","Blackout",false,0], want ["reverted","Blackout",true,0]
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [0,[["skip","NO_GO"],["sent",null],["sent",null]],{"verdict":"NO_GO","marketVerdict":"NO_GO","executableVerdict":"NO_G
+
+== agent/revert-skip-ends-cycle: CAUGHT (exit 1, 115/119 pass) | timer A2: a skipped buy ends the cycle instead of going on to the next token
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [0,[["skip","SKIP_REVERTED_TODAY"]],null,4], want [0,[["skip","SKIP_REVERTED_TODAY"],["sent",null],["sent",null]],null
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got ["0xb20000000000000000000078ee7ce2fE4908108C"], want ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"NONCE_USED_ELSEWHERE",4], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop JOURNAL_FOREIGN naming the file, nothing read or sent | got [1,"JOURNAL_FOREIGN",true,4], want [1,"JOURNAL_FOREIGN",true,6]
+
+== agent/revert-allocate-ends-cycle: CAUGHT (exit 1, 118/119 pass) | timer A2: a skipped allocate ends the cycle instead of going on to the buys
+FAIL [AGENT] K guards | A2: the same allocate reverted earlier this UTC day -> skip SKIP_REVERTED_TODAY before its simulation, nothing signed, the cycle goes on to the buys (budget $0: skipped), exit 0 | got [0,"skip","SKIP_REVERTED_TODAY",null,0,0], want [0,"skip","SKIP_REVERTED_TODAY",null,0,3]
+
+Result: NOT all mutants caught (22/23).
+
+== RERUN after the test fix (planned.ev.allocate?.refs): the INVALID one above was a harness crash in group K after its AGENT failures
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+== agent/idle-ignores-inflow: CAUGHT (exit 1, 56/119 pass) | T11: new inflow is left unallocated when the budget is under the minimum
+FAIL [AGENT] B cycles | dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed | got [0,null,null,null,null,null], want [0,"planned","2200000",[["0x08762D92940807d43c5a1cFE726a0F168BFC8626","1000000"],["0xa98C366714958A050f0fc543452981c117D250E8","
+FAIL [AGENT] B cycles | dry-run: buys judged after the planned allocate: $0.50 of token 1 and 2 on GO, token 3 skipped (budget $0.34 left < $0.50) | got [], want [["0xb20000000000000000000078ee7ce2fE4908108C","500000","planned",null],["0xb200000000000000000000C2e324d24d7eEcd1fb","500000","planned",n
+FAIL [AGENT] B cycles | dry-run: every planned buy had verdict GO with market and executable GO, no reasons | got [], want [["GO","GO","GO",[]],["GO","GO","GO",[]]]
+FAIL [AGENT] B cycles | dry-run: the evidence file is the cycle record | got false, want true
+FAIL [AGENT] B cycles | dry-run evidence (Hermes #2, #4): labelled "dry-run, belum on-chain" as its first field, file mode 600 | got [null,"dry-run, belum on-chain",null], want ["label","dry-run, belum on-chain",384]
+FAIL [AGENT] B cycles | dry-run (Hermes #4): block hash and vault state, the allocate simulation, the state for the buys and each planned buy agree on the second RPC | got [["state",true]], want [["state",true],["allocate",true],["buys",true],["buy 0xb20000000000000000000078ee7ce2fE4908108C",true],[
+FAIL [AGENT] B cycles | send: allocate sent and landed with that inflow and 2 refs; buys follow the dry-run plan exactly | got [0,null,null,null,[]], want [0,"sent","2200000",2,[]]
+FAIL [AGENT] B cycles | send: 3 transactions, nonces 0,1,2 in order, each in the journal file before its broadcast | got [0,[],[]], want [3,[0,1,2],[true,true,true]]
+FAIL [AGENT] B cycles | send: journal has no pending entry and 3 successful ones (allocate, buy, buy) | got [0,[]], want [0,[["allocate","success",0],["buy","success",1],["buy","success",2]]]
+FAIL [AGENT] B cycles | send: vault state = investTotal $1.34, spent $1.00, $0.50 per bought token | got ["0","0","0","0"], want ["1340000","1000000","500000","0"]
+FAIL [AGENT] B cycles | send: label "send", evidence and journal files mode 600, no temp file left (Hermes #2) | got ["send",null,null,0,0], want ["send",384,384,0,3]
+FAIL [AGENT] B cycles | next cycle, nothing new (T11 guard): no inflow and $0.34 left < $0.50 -> skip NO_INFLOW_BUDGET_UNDER_MINIMUM, no buy judged, nothing sent, no evidence file | got [0,null,null,"0",0,null,0], want [0,null,"NO_INFLOW_BUDGET_UNDER_MINIMUM","340000",0,null,3]
+FAIL [AGENT] B cycles | second payment: allocate with 1 ref; tokens 1-2 skipped on the 40% cap ($0.176 room), token 3 bought | got [0,null,null,null,[]], want [0,1,"500000","1690000",[["0xb20000000000000000000078ee7ce2fE4908108C","170000","skip","CAP_ROOM_UNDER_MINIMUM"],["0xb200000000000000000000C2
+FAIL [AGENT] B cycles | cap room = investTotal x 40% - spent, and every buy kept spent within it | got [null,0,"0"], want ["176000",3,"1500000"]
+FAIL [AGENT] B cycles | one Allocated per inflow, refs claimed once each | got [[]], want [[2,1]]
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,null,[],[]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]]
+FAIL [AGENT] C market | Saturday: the vault itself would have bought (executable GO), so the market rule alone stopped it | got [], want ["GO","GO","GO"]
+FAIL [AGENT] C market | 10 min before the close, default margin 15 min (Hermes #6): preflight GO, but no buy | got [0,[]], want [0,[["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"]]]
+FAIL [AGENT] C market | same block with closeMarginSec 300: the buys are planned | got [0,[]], want [0,[["planned",null],["planned",null],["planned",null]]]
+FAIL [AGENT] D preflight | feed 4 h - 30 s old: the vault would buy (executable GO) but preflight says FEED_STALE -> no buy (the 60 s margin alone) | got [null,null,null,[],null], want ["14370","GO","NO_GO",["FEED_STALE"],"skip"]
+FAIL [AGENT] D preflight | feed 5% off the pool -> DEVIATION in the probe and Deviation in the simulated buy -> no buy | got [null,false,false,null], want ["NO_GO",true,true,"skip"]
+FAIL [AGENT] D preflight | feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned | got [null,false,false,0,0], want ["NO_GO",true,true,0,0]
+FAIL [AGENT] E fail-closed | inflow the logs do not explain -> stop INFLOW_UNEXPLAINED, no allocate simulated, no buy judged | got [0,null,null,0], want [1,"INFLOW_UNEXPLAINED",null,0]
+FAIL [AGENT] E fail-closed | allocate reverts in eth_simulateV1 -> stop ALLOCATE_SIM_REVERTS before any signing (send mode) | got [0,null,null,0,false], want [1,"ALLOCATE_SIM_REVERTS","EXTERNAL_REVERT",0,false]
+FAIL [AGENT] E fail-closed | simulated Allocated with the right count and inflow but one ref changed -> stop ALLOCATE_SIM_MISMATCH, nothing signed (Hermes #9) | got [0,null,null,0,0,0], want [1,"ALLOCATE_SIM_MISMATCH",null,0,0,0]
+FAIL [AGENT] F send faults | pending nonce != latest (a foreign tx in flight) -> stop NONCE_GAP, nothing signed | got [0,null,0,false], want [1,"NONCE_GAP",0,false]
+FAIL [AGENT] F send faults | maxFeePerGas over the cap -> stop GAS_PRICE_OVER_CAP at the first fee read (before the L1 fee and balance reads), nothing signed | got [0,null,null,0], want [1,"GAS_PRICE_OVER_CAP",null,0]
+FAIL [AGENT] F send faults | agent ETH < gas x maxFee + 2 x L1 fee -> stop AGENT_ETH_LOW, nothing signed | got [0,null,0], want [1,"AGENT_ETH_LOW",0]
+FAIL [AGENT] F send faults | node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal | got [0,null,0,0,[]], want [1,"TX_UNKNOWN",1,0,[null]]
+FAIL [AGENT] F send faults | next cycle: no receipt, not in the mempool, nonce unused, sent < dropAfterSec ago -> stop TX_UNKNOWN_RECENT, no read, no send | got [0,null,0,1], want [1,"TX_UNKNOWN_RECENT",1,0]
+FAIL [AGENT] F send faults | after dropAfterSec: the dropped hash is recorded, allocate signed again (same nonce 0), still no receipt -> TX_UNKNOWN | got [1,[],"JOURNAL_CORRUPT",0,false,[]], want [1,["dropped"],"TX_UNKNOWN",2,true,[0,0]]
+FAIL [AGENT] F send faults | tx in the mempool -> stop TX_PENDING, nothing resent | got [1,"JOURNAL_CORRUPT",true,0], want [1,"TX_PENDING",true,2]
+FAIL [AGENT] F send faults | dry-run with an open journal entry (mined meanwhile): not resolved (no receipt or mempool lookup), journal untouched, stop JOURNAL_PENDING (Hermes #5) | got [1,"JOURNAL_CORRUPT",[],0,true,0], want [1,"JOURNAL_PENDING",[[true,"pending"]],0,true,2]
+FAIL [AGENT] F send faults | mined later: the journal resolves it from the receipt (no second allocate); the first buy lands but its answer is lost -> stop TX_UNKNOWN, tokens 2-3 untouched | got [1,[],null,"JOURNAL_CORRUPT",0,0,0], want [1,[["allocate","success"]],null,"TX_UNKNOWN",1,1,3]
+FAIL [AGENT] F send faults | lost buy resolved as success from its receipt; the next buy reverts on chain (blackout set in between) -> stop TX_REVERTED, reason Blackout decoded | got [1,[],"JOURNAL_CORRUPT",null,0,0], want [1,[["buy","success"]],"TX_REVERTED","Blackout",1,4]
+FAIL [AGENT] F send faults | the reverted tx is in the journal as reverted with its reason and the hash of its calldata (buy token 1 $0.50); nothing pending | got [null,null,false,0], want ["reverted","Blackout",true,0]
+FAIL [AGENT] F send faults | next cycle (Hermes timer A2): token 1, whose identical buy reverted today, skipped SKIP_REVERTED_TODAY before any preflight; tokens 2 and 3 bought | got [1,[],null,0], want [0,[["skip","SKIP_REVERTED_TODAY"],["sent",null],["sent",null]],null,6]
+FAIL [AGENT] F send faults | on chain: 1 allocate, token 1 bought once (the lost-answer buy), tokens 2-3 once each | got [], want ["0xb2000000000000000000002D0BA3164cc74f58B7","0xb20000000000000000000078ee7ce2fE4908108C","0xb200000000000000000000C2e324d24d7eEcd1fb"]
+FAIL [AGENT] F send faults | a journal hash with no receipt whose nonce is already used -> stop NONCE_USED_ELSEWHERE, nothing sent | got [1,"JOURNAL_CORRUPT",0], want [1,"NONCE_USED_ELSEWHERE",6]
+FAIL [AGENT] F send faults | another agent's journal file -> stop JOURNAL_FOREIGN naming the file, nothing read or sent | got [1,"JOURNAL_CORRUPT",true,0], want [1,"JOURNAL_FOREIGN",true,6]
+FAIL [AGENT] F send faults | fees over the cap at the last read before signing -> stop GAS_PRICE_OVER_CAP (at sign), nothing signed or sent, no journal (Hermes #8) | got [0,null,null,0,0,false], want [1,"GAS_PRICE_OVER_CAP","sign",0,0,false]
+FAIL [AGENT] F send faults | a foreign tx appears between the first nonce read and the re-read right before signing -> stop NONCE_CHANGED, nothing signed or sent (Hermes #1) | got [0,null,null,0,0], want [1,"NONCE_CHANGED",1,0,0]
+FAIL [AGENT] F send faults | node answers another hash -> stop TX_UNKNOWN; the journal keeps both hashes (Hermes #3) | got [0,null,true,false], want [1,"TX_UNKNOWN",true,true]
+FAIL [AGENT] F send faults | next cycle: the tx is known only by the other hash -> resolved as success from its receipt, no second allocate, the buys go on (Hermes #3) | got [0,[],true,0,[]], want [0,[["allocate","success",true]],true,1,["sent","sent","sent"]]
+FAIL [AGENT] F send faults | landed Allocated names a ref other than the one sent -> stop ALLOCATE_EVENT_MISMATCH, no buy (Hermes #9) | got [0,null,0,0], want [1,"ALLOCATE_EVENT_MISMATCH",0,1]
+FAIL [AGENT] G RPC | preflight unavailable for token 1 -> the cycle stops (no skip to the next token) | got [0,null,null,0,null,false], want [1,"UNAVAILABLE","buy",1,true,false]
+FAIL [AGENT] J cross | allocate succeeds in the primary simulation and reverts on the second RPC -> stop RPC_MISMATCH (allocate), nothing signed or sent | got [0,null,null,0,0], want [1,"RPC_MISMATCH","allocate",0,0]
+FAIL [AGENT] J cross | token 1 buy GO on the primary but Blackout on the second RPC -> stop RPC_MISMATCH (buy, token 1), that buy not planned | got [0,null,null,null,null,null], want [1,"RPC_MISMATCH","buy","0xb20000000000000000000078ee7ce2fE4908108C","planned",null]
+FAIL [AGENT] J cross | both RPCs agree again -> the same vault runs, every cross step ok | got [0,true,1,[]], want [0,true,6,["planned","planned","planned"]]
+FAIL [AGENT] I lock | two agent processes on one lock: exactly one signs and sends (exit 0); the other exits 2 at once, refused, nothing signed or sent, done first | got [[0,2],0,false,0,0,true,true], want [[0,2],1,true,0,0,true,true]
+FAIL [AGENT] K guards | send run, market open: the cycle runs under the lock; run log line "sent" with the 4 hashes (allocate + 3 buys), lock released | got [0,"skip",0,true,0,false,4], want [0,"sent",4,true,4,false,4]
+FAIL [AGENT] K guards | daily cap 1: the allocate is sent, the first buy is skipped DAILY_TX_CAP and the cycle ends there (exit 0) | got [0,null,[],0], want [0,"sent",[["skip","DAILY_TX_CAP"]],1]
+FAIL [AGENT] K guards | same UTC day, cap reached: exit 0, skip DAILY_TX_CAP from the journal alone (no chain call), no evidence file | got [0,null,null,["balance","ctx","blockHash"],null], want [0,"DAILY_TX_CAP",1,[],null]
+FAIL [AGENT] K guards | cap 3 on that journal: no inflow but $6.80 budget left (not idle) -> 2 buys sent, the third skipped DAILY_TX_CAP | got [0,{"why":null,"inflow":"10000000","budgetLeft":"0","minBuy":"500000"},null,[],0], want [0,null,null,[["sent",null],["sent",null],["skip","DAILY_TX_CAP"]],3]
+FAIL [AGENT] K guards | dry-run, cap 2: planned calls count toward the cap -> allocate and buy 1 planned, buy 2 skipped DAILY_TX_CAP | got [0,null,[]], want [0,"planned",[["planned",null],["skip","DAILY_TX_CAP"]]]
+FAIL [AGENT] K guards | agent ETH exactly at the floor: the cycle goes on (allocate planned) | got [0,null,null], want [0,null,"planned"]
+FAIL [AGENT] K guards | kill switch on when the allocate is ready to sign: allocate skipped KILL_SWITCH, nothing signed, exit 0 | got [0,null,null,0], want [0,"skip","KILL_SWITCH",0]
+FAIL [AGENT] K guards | kill switch turned on while the allocate is in flight: the allocate lands, the first buy is skipped KILL_SWITCH, the cycle ends (exit 0) | got [0,null,[],0], want [0,"sent",[["skip","KILL_SWITCH"]],1]
+FAIL [AGENT] K guards | A1: exactly $0.10 in -> allocate planned with that inflow and its one ref | got [0,null,null,null], want [0,"planned","100000",1]
+FAIL [AGENT] K guards | A1 dust with $6.80 budget allocated: no allocate (skip INFLOW_UNDER_MIN_ALLOCATE), the 3 buys sent from that budget; one Allocated on chain, the dust still unallocated | got [0,null,null,[],0,"10000001"], want [0,"skip","INFLOW_UNDER_MIN_ALLOCATE",[["sent",null],["sent",null]
+FAIL [AGENT] K guards | A1 allocate cap 2: the third inflow of the UTC day is not allocated (skip ALLOCATE_DAILY_CAP, no log scan), the buys go on from the allocated budget; 2 Allocated on chain | got [0,null,null,null,false,[],0,0], want [0,"skip","ALLOCATE_DAILY_CAP","1000000",false,["sent","sent"
+FAIL [AGENT] K guards | A2: the same allocate reverted earlier this UTC day -> skip SKIP_REVERTED_TODAY before its simulation, nothing signed, the cycle goes on to the buys (budget $0: skipped), exit 0 | got [0,null,null,null,0,0], want [0,"skip","SKIP_REVERTED_TODAY",null,0,3]
+FAIL [AGENT] H Sepolia | live Sepolia: no inflow to allocate (already allocated) | {"block":"69603063","blockTime":"1796842481","balance":"10000","recorded":"0","investTotal":"0","spentTotal":"0","allocationCount":"0","spent":{"0x62aA3E9c3ce29032CF1d127Da63c2f2e4c74A428":"0"}}
+Result: all 1 mutants caught.
+Total: 23/23 caught (22 in the run above + idle-ignores-inflow in this rerun)
