@@ -9,8 +9,9 @@ the Chainlink NAV feed, the canonical Aerodrome pool, the B20 transfer policy an
 payment goes to a vault contract on Base mainnet that has no withdraw function. The vault splits each inflow: 30% to
 a reserve that is never spent, 10% to opex (capped at $0.20 per UTC day and paid to a fixed opex wallet), and the
 rest (60%) to an invest budget. The vault's agent spends that budget on B20 stocks through Aerodrome, and only when
-the same preflight it sells answers `GO` for that buy. The vault then checks the allowlist, the budget, a 40%
-per-token cap, the feed age and a ±2% price deviation again on chain.
+the same preflight it sells answers `GO` for that buy. The vault then checks the allowlist, the budget, a per-token
+cap (40% of all invest budget allocated so far, not of the vault's value), the feed age and a ±2% price deviation
+again on chain.
 
 ## Live
 
@@ -86,6 +87,94 @@ A real line from the run log, `state/agent-8453-runs.jsonl` (not in git):
 
 That is the timer's first run. Every run so far fell before the NYSE open and stopped there without reading the chain.
 The timer has not sent a transaction yet.
+
+## What the contract enforces vs what the agent enforces
+
+Read from `contracts/Vault.sol`, the source of the deployed vault: Sourcify exact match, and the file has not changed
+since the deploy on 9 Dec 2026.
+
+**Every external or public function of the vault.**
+
+| Function | Who may call it | What it does |
+|---|---|---|
+| `allocate(refs)` | agent or owner, anyone else reverts `NotOwner` (`:201-202`, `:360-362`) | splits the USDC that came in since the last allocate into reserve, opex and invest budget, and pays the opex out |
+| `buy(token, usdIn)` | agent or owner (`:243-244`) | swaps `usdIn` of the invest budget for `token` on that token's route |
+| `setBlackout(token, until)` | owner (`:288-292`) | blocks buys of `token` until `until`; moves no money |
+| `check(token, usdIn)` | anyone, view (`:278`) | the reason `buy` would revert with |
+| `tokens()`, `claimOf(authorizer, nonce)` | anyone, view (`:296`, `:300`) | the allowlist; whether a payment was claimed, and by which allocate |
+| getters of the public state: `routes`, `spent`, `blackoutUntil`, `recordedBalance`, `reservedUSDC`, `investTotal`, `spentTotal`, `allocationCount`, `opexDay`, `opexUsedToday`, the 7 constants and the 6 immutables | anyone, view | read only |
+
+**No other setter.** The allowlist and each token's route (feed, router, pool) are set in the constructor only
+(`_addRoute` is private, called at `:195`). `owner`, `agent` and `opexWallet` are `immutable` (`:144-146`), and there is
+no owner transfer. The contract has no proxy, no `delegatecall`, no `selfdestruct` and no `payable` function: it cannot
+be upgraded. `setBlackout` is the only setter, and it can only stop buys.
+
+**Where money can leave the vault.** Two calls, and nothing else:
+1. USDC to the opex wallet, in `allocate` (`:234`). Opex is 10% of each inflow, capped at $0.20 per UTC day
+   (`OPEX_PER_DAY`) so that no inflow, however large, sends more than $0.20 a day out to a wallet, and whatever the
+   cap cuts off stays in the invest budget (`:224-229`: opex is cut to the room left today before
+   `investTotal += inflow - reserve - opex`). That is why the first allocate gave $1.277 to invest, not 60% of $2.11
+   ($1.266).
+2. USDC to the token's pool, in `buy` (`:348-351`). The vault approves exactly `usdIn` to that token's fixed router
+   and swaps with itself as the recipient. Its USDC must fall by exactly `usdIn` (`:264`, `:366-369`).
+
+Shares never leave: the vault has no call that transfers or approves a stock token, it only reads balances. The
+reserve is never spent, since `buy` spends only `investTotal - spentTotal` (`:335`). What a token's own contract lets
+its issuer do is outside the vault.
+
+**Which rule is checked where.** The contract checks every `buy`, whoever sends it. The agent's rules bind only
+`agent.mjs`.
+
+| Rule | Contract, on chain | `agent.mjs`, off chain |
+|---|---|---|
+| Caller is the agent or the owner | yes, `NotOwner` | |
+| Token on the allowlist (fixed at deploy) | yes, `NotAllowed` | |
+| Owner blackout | yes, `Blackout` | |
+| Feed answer > 0, not in the future, at most 4 h old (`MAX_FEED_AGE`) | yes, `StalePrice` | the preflight also wants it 60 s younger |
+| Budget: `usdIn` at most `investTotal - spentTotal` | yes, `ExceedsBudget` | |
+| Per-token cap, 40% of `investTotal` (below) | yes, `CapExceeded` | |
+| At least $0.50 (`MIN_BUY`) | yes, `BelowMinimum` | |
+| Fill within ±2% of `usdIn` / feed (`amountOutMinimum` 98%), more than 0 | yes, `Deviation`, `ZeroAmount` | the preflight also checks a probe swap before sending |
+| Vault USDC falls by exactly `usdIn` | yes, `Deviation` | |
+| Each payment ref claimed once, refs within the inflow (`allocate`) | yes, `AlreadyClaimed`, `UnusedAuthorization`, `ClaimExceedsInflow` | |
+| Split 30/10/60, opex at most $0.20 per UTC day (`allocate`) | yes | |
+| **Buy only on a preflight `GO`** | **no** | yes (`agent.mjs:792-799`) |
+| **US market hours** (NYSE calendar), and no buy in the last 15 min | **no** | yes (`:363-366` wall clock, `:801-805` block time) |
+| **Canonical Aerodrome route and B20 transfer policy at buy time** | **no**, the route is checked once, at deploy | yes, in the preflight |
+| **Kill switch file** | **no** | yes (`:89`, checked again before every transaction) |
+| **At most 6 transactions per UTC day** | **no** | yes (`:90`, `:622`, `:655-656`) |
+| **At most $0.50 per buy, one buy per token per cycle** | **no**, any `usdIn` within budget and cap | yes (`maxBuyUsd`, `:777-778`) |
+| **A second RPC provider agrees** on state and simulations | **no** | yes (`:807-813`) |
+| **ETH floor, fee cap, allocate gas cap, $0.10 minimum allocate, 2 allocates a day** | **no** | yes |
+
+Every rule in **bold** is in `agent.mjs` only. The owner can call `allocate` and `buy` directly, and so can anyone
+holding the agent key outside `agent.mjs`: such a call meets only the contract's checks. No preflight, no market hours,
+no kill switch, no daily cap.
+
+**The 40% cap: its basis.** From `Vault.sol:336`:
+
+```
+buy reverts CapExceeded when  (spent[token] + usdIn) × 10_000 > investTotal × CAP_BPS      CAP_BPS = 4_000
+so a buy fits when            spent[token] + usdIn <= 40% × investTotal
+```
+
+- `investTotal` is the sum of the invest part of every allocate so far (`:229`). It only grows, and spending does not
+  lower it.
+- `spent[token]` is the USDC spent on that token, at cost (`:260`). It only grows.
+- The basis is not the vault's value: not its USDC balance, not the reserve, not the shares at any price. The vault
+  never reads its own value, and a price move changes nothing in the check.
+
+Read live on Base mainnet at block 68538014 (10 Dec 2026, 10:19 UTC), where `/verify.json` reported status `OK`
+(`evidence/readme_cap_live.json`):
+
+| Value | USD |
+|---|---|
+| `investTotal` (one allocate so far) | $1.277 |
+| cap per token: 40% × $1.277 | $0.5108 |
+| `spent[NVDAc]` | $0.50, so $0.0108 of room is left |
+| `spent[GOOGLc]` | $0.50, so $0.0108 of room is left |
+| `spent[AAPLc]`, `spent[TSLAc]` | $0, with $0.5108 of room, but only $0.277 of budget is left, under the $0.50 minimum |
+| for contrast, the vault's value: $0.91 USDC plus shares worth $0.994402 at the NAV feed (block 68538507) | about $1.90; 40% of it ($0.76) is **not** the cap |
 
 ## Security: audits, tests, mutants
 
@@ -169,17 +258,10 @@ make no claim about who can withdraw from them. What Nibblet does, all of it che
 
 ## Limitations
 
-- **Revenue is tiny.** x402 revenue is $0.01: one test payment, made by the builder. Revenue from anyone else is
-  $0.00. There is no outside buyer yet.
-- **The first buys were paid for by the builder.** The $2.10 seed funded more than 99% of them.
-- **The agent has nothing to buy right now.** $0.277 of budget is left, under the $0.50 minimum. The next buy needs
-  about $0.38 more inflow (38 paid calls, since 60% of each goes to the budget).
-- **The timer is new.** It has run since 10 Dec 2026 and has sent nothing yet. The first buys came from a run started
-  by hand.
-- **The agent runs as root** on the server (A5a above).
-- **Market hours are not enforced by the vault**, only by the agent and the preflight (C13 above).
-- **Nothing can be taken out**, by design: no withdraw and no upgrade. If the vault had a bug, the money in it could
-  not be moved to a fixed version.
+- **Locked by design.** Money in the vault stays there for good: no withdraw, no upgrade, not even to fix a bug.
+- **No outside revenue yet.** x402 revenue from anyone but the builder is $0.00; the $2.11 in is a seed and a self-test.
+- **The GO gate is the agent's, not the contract's.** The vault does not check a preflight `GO` or market hours.
+- **Four tokens.** NVDAc, AAPLc, GOOGLc and TSLAc, fixed at deploy; the vault cannot add another.
 
 ---
 
@@ -187,9 +269,23 @@ make no claim about who can withdraw from them. What Nibblet does, all of it che
 
 ## The preflight
 
-`GET /preflight?token=<symbol>&usd=<amount>` answers whether buying that tokenized stock with that much USDC would go
-through right now, as an x402 paid call ($0.01 in USDC). The money goes to the vault contract (`payTo`), whose own
-`buy()` enforces the same checks on chain. `server.mjs` serves it; `lib/chain.mjs` computes the verdict.
+`GET /preflight?token=<symbol>&usd=<amount>` answers whether **the vault** could buy that much of that tokenized stock
+right now, as an x402 paid call ($0.01 in USDC). The money goes to the vault contract (`payTo`), whose own `buy()`
+enforces the same checks on chain. `server.mjs` serves it; `lib/chain.mjs` computes the verdict.
+
+**Whose budget.** The only inputs are `token` and `usd`. There is no budget, wallet or address parameter, and the
+caller's own USDC is never read. The budget, cap and minimum in a verdict are the vault's. `verdict` is `GO` only when
+both of its parts are:
+- `marketVerdict`: checks that do not depend on the vault's money. US market hours, the NAV feed age (60 s inside the
+  vault's 4 h), the vault's blackout for the token, the canonical Aerodrome route, the B20 transfer policy and a probe
+  swap of `usd` against the feed.
+- `executableVerdict`: `vault.buy(token, usd)` simulated from the vault's agent at the same block. `server.mjs:822`
+  passes no caller, so `lib/chain.mjs:669` uses the agent. `ExceedsBudget` and `CapExceeded` come from that
+  simulation: the vault's invest budget left and its 40% per-token cap. An amount under the vault's $0.50 minimum
+  never gets that far: it is refused for free, with a 400 before any payment (`server.mjs:732-735`).
+
+So while the vault's budget left is under $0.50, `verdict` and `executableVerdict` are `NO_GO` for every request. A
+buyer spending their own money should read `marketVerdict` and its reasons.
 
 Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.147-135-78-16.sslip.io`
 
@@ -198,7 +294,7 @@ Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.
 | Path | Price | What |
 |---|---|---|
 | `GET /health` | free | network, `payTo` (vault), asset, price, tokens on the allowlist, minimum amount, and a market-hours hint |
-| `GET /preflight?token=&usd=` | $0.01 (x402 v2 `exact`, EIP-3009 USDC) | the verdict: `GO` or `NO_GO` with stable reason codes |
+| `GET /preflight?token=&usd=` | $0.01 (x402 v2 `exact`, EIP-3009 USDC) | the verdict, `GO` or `NO_GO` with stable reason codes, for a buy by the vault: its budget and cap, not the caller's (see "Whose budget") |
 | `GET /verify.json` | free | where the vault's USDC came from and went, rebuilt from the chain and read on two providers (see "Verifier") |
 | `GET /dashboard`, `GET /dashboard.json` | free | the same report as a page (and its data): position, agent decisions, links (see "Dashboard") |
 

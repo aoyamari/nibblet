@@ -1,0 +1,64 @@
+{
+ "what": "README 'What the contract enforces vs what the agent enforces': the 40% cap basis, read live. Read only: eth_call at a pinned block, nothing signed or sent.",
+ "readAt": "2026-12-10, block 68538014 (block time 2026-12-10T10:19:38Z)",
+ "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+ "source": {
+  "contractReads": "vault getters at block 68538014 from the public Base RPC (the agent's second provider, crossRpc in config/agent.base.json) (investTotal, spentTotal, CAP_BPS, MIN_BUY, reservedUSDC, recordedBalance, OPEX_BPS, OPEX_PER_DAY, RESERVE_BPS, allocationCount, spent(token) for the 4 tokens)",
+  "verifyJson": "GET /verify.json on the live server, report version 3, status OK, pinned at the same block 68538014",
+  "dashboardJson": "GET /dashboard.json on the live server, block 68538507, built 2026-12-10T10:21:17.723Z (no vault event between the two blocks: allocationCount and spentTotal unchanged)"
+ },
+ "contract": {
+  "block": "68538014",
+  "investTotal": "1277000",
+  "spentTotal": "1000000",
+  "CAP_BPS": "4000",
+  "MIN_BUY": "500000",
+  "reservedUSDC": "633000",
+  "recordedBalance": "910000",
+  "OPEX_BPS": "1000",
+  "OPEX_PER_DAY": "200000",
+  "RESERVE_BPS": "3000",
+  "allocationCount": "1",
+  "spent": {
+   "NVDAc": "500000",
+   "AAPLc": "0",
+   "GOOGLc": "500000",
+   "TSLAc": "0"
+  }
+ },
+ "rule": "Vault.sol:336: buy reverts CapExceeded when (spent[token] + usdIn) * 10_000 > investTotal * CAP_BPS",
+ "derived": {
+  "capPerTokenUnits": "510800",
+  "capPerTokenUsd": "0.5108",
+  "roomLeftUsd": {
+   "NVDAc": "0.0108",
+   "AAPLc": "0.5108",
+   "GOOGLc": "0.0108",
+   "TSLAc": "0.5108"
+  },
+  "budgetLeftUsd": "0.277",
+  "minBuyUsd": "0.5"
+ },
+ "verifyTotalsSameBlock": {
+  "investBudget": "1.277",
+  "invested": "1.00",
+  "budgetLeft": "0.277",
+  "reserve": "0.633",
+  "opexOut": "0.20",
+  "usdcBalance": "0.91"
+ },
+ "verifyInflowsSameBlock": {
+  "x402Revenue": "0.01",
+  "x402SelfPayment": "0.01",
+  "x402Customers": "0.00",
+  "seed": "2.10",
+  "eip3009Direct": "0.00",
+  "other": "0.00"
+ },
+ "notTheBasis": {
+  "note": "the vault never reads its own value; 40% of it is not the cap",
+  "dashboardBlock": "68538507",
+  "usdcInVault": "0.91",
+  "sharesAtNavFeedUsd": "0.994402"
+ }
+}
