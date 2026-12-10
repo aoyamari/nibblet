@@ -1,4 +1,177 @@
-# Stocks Maxxing: paid preflight for tokenized stocks on Base
+# Nibblet: a paid preflight for tokenized stocks, and an agent that buys only on its own GO
+
+Built for Base Stocks Maxxing Season, Agentic track. In the code and on the server the project is called
+`stocksmaxxing`.
+
+Nibblet sells one answer: `GET /preflight` costs $0.01 USDC over x402 and says `GO` or `NO_GO` for buying a B20
+tokenized stock (NVDAc, AAPLc, GOOGLc, TSLAc) with USDC on Aerodrome right now. It checks US market hours, the age of
+the Chainlink NAV feed, the canonical Aerodrome pool, the B20 transfer policy and a simulated `vault.buy`. Every
+payment goes to a vault contract on Base mainnet that has no withdraw function. The vault splits each inflow: 30% to
+a reserve that is never spent, 10% to opex (capped at $0.20 per UTC day and paid to a fixed opex wallet), and the
+rest (60%) to an invest budget. The vault's agent spends that budget on B20 stocks through Aerodrome, and only when
+the same preflight it sells answers `GO` for that buy. The vault then checks the allowlist, the budget, a 40%
+per-token cap, the feed age and a ±2% price deviation again on chain.
+
+## Live
+
+| What | URL |
+|---|---|
+| Verifier, free: the vault's money rebuilt from the chain and read on two providers | https://preflight.147-135-78-16.sslip.io/verify.json |
+| Preflight, $0.01: without a payment it answers 402 with the x402 payment terms | https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.50 |
+| Health, free: payTo, price, tokens, minimum, market-hours hint | https://preflight.147-135-78-16.sslip.io/health |
+
+Checked on 10 Dec 2026 at 05:25 UTC: `/health` 200, `/verify.json` 200 with status `OK` at block 68449619,
+`/preflight` 402 without a payment.
+
+| Role on Base mainnet | Address |
+|---|---|
+| Vault: the x402 `payTo`; Sourcify exact match | [0x66e05A882AB4C08E404c59E56399b74EE9A5626B](https://basescan.org/address/0x66e05A882AB4C08E404c59E56399b74EE9A5626B) |
+| Agent: with the owner, the only caller of `allocate` and `buy`; immutable in the vault | [0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd](https://basescan.org/address/0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd) |
+| Opex wallet: receives the opex; immutable in the vault; receive-only, no key on the server | [0x9599063056DF994490b919afC26b396879c8C38d](https://basescan.org/address/0x9599063056DF994490b919afC26b396879c8C38d) |
+| Owner and deployer: besides `allocate` and `buy`, can only set a buy blackout | [0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE](https://basescan.org/address/0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE) |
+
+Vault deploy: [0xcea3780d3a28104f42cf9c4e1ed31e37240f0ce2b5b2fe184ad61026c9bb06b3](https://basescan.org/tx/0xcea3780d3a28104f42cf9c4e1ed31e37240f0ce2b5b2fe184ad61026c9bb06b3),
+block 68131665.
+
+## On chain: the first vault buys (9 Dec 2026)
+
+One agent cycle, `agent.mjs config/agent.base.json --send --mainnet`, started by hand by the builder on 9 Dec 2026 at
+15:12 UTC (10:12 in New York, market open), before the timer below existed. Evidence:
+`evidence/agent/agent-8453-2026-12-09T15-12-20-466Z-3186012-1-send.json`.
+
+| Step | What happened | Tx |
+|---|---|---|
+| `allocate` | inflow $2.11 with the $0.01 payment as its one ref; reserve $0.633, opex $0.20 to the opex wallet, invest budget $1.277 | [0x9d4c9694039b6b07667e2880fb960cbe30db51d3e9dbceabdcf02400dc7dc7db](https://basescan.org/tx/0x9d4c9694039b6b07667e2880fb960cbe30db51d3e9dbceabdcf02400dc7dc7db) |
+| buy NVDAc $0.50 | `GO`: feed 1,114 s old, quote deviation -0.33%. Received 0.0037713 NVDAc (raw 377130, 8 decimals) | [0xa893a1688095249bf87a525bb03b5b917c21a80a1c85d9be0fa53ad16fe2f3cf](https://basescan.org/tx/0xa893a1688095249bf87a525bb03b5b917c21a80a1c85d9be0fa53ad16fe2f3cf) |
+| AAPLc $0.50 | `NO_GO` with `FEED_STALE` and `StalePrice`: the NAV feed was 57,392 s old (about 15.9 h), over the vault's 4 h limit (`MAX_FEED_AGE`). The vault would have reverted, so nothing was sent | none |
+| buy GOOGLc $0.50 | `GO`: feed 5,003 s old, quote deviation +0.08%. Received 0.00175428 GOOGLc (raw 175428, 8 decimals) | [0x7cb5c02820ab6e80b9298f68d763d7c8861b498034dc162876cc006b069afe59](https://basescan.org/tx/0x7cb5c02820ab6e80b9298f68d763d7c8861b498034dc162876cc006b069afe59) |
+| TSLAc | skipped `BUDGET_LEFT_UNDER_MINIMUM`: $0.277 budget left, under the vault's $0.50 minimum (`MIN_BUY`, a constant). Nothing was sent | none |
+
+Where the $2.11 came from:
+
+- $0.01: one paid `/preflight` call, made by the builder's own wallet (the owner) to test the payment path, settled by
+  the CDP facilitator: [0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e](https://basescan.org/tx/0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e).
+- $2.10: a builder seed, a plain USDC transfer, labelled "builder seed, not revenue" by the verifier:
+  [0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a](https://basescan.org/tx/0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a).
+  Without it no buy is possible: a first $0.50 buy needs an invest budget of $1.25 (see "Why a seed exists" below).
+
+## The agent runs on its own
+
+`deploy/stocksmaxxing-agent.timer` starts one agent cycle every 15 minutes (`agent.mjs config/agent.base.json --send
+--mainnet`, a oneshot service). The builder enabled it on the server on 10 Dec 2026 at 05:06 UTC. `agent.mjs` decides
+on every run whether to act. Its guards, in the order a run meets them:
+
+1. Kill switch: while `/etc/stocksmaxxing/agent.disabled` exists, every run stops before any chain read. It is checked
+   again right before every transaction.
+2. NYSE hours on the wall clock (weekends, holidays, early closes). No buy within 15 minutes of the close.
+3. One lock per agent key, so a manual run and a timer run never both sign.
+4. At most 6 transactions per UTC day, counted from the agent's journal.
+5. Agent ETH floor of 0.0002 ETH: under it the run stops until a human tops it up.
+6. `minAllocateUsd` $0.10: a smaller inflow waits on the vault.
+7. At most 2 allocates per UTC day.
+8. A call (same kind, target and calldata) that reverted on chain today is not sent again today.
+9. Dust floor of $0.01: a transfer under the x402 price is not a ref and does not count toward the $0.10.
+10. At most 200 refs in one allocate (the 200 largest), so an allocate stays under its 14M gas cap.
+
+On top of these, every buy needs `GO` from `lib/chain.mjs` `preflight()`, and the allocate and every buy are
+simulated and read again on a second RPC provider at the same block. Any difference stops the run. Details are in the
+"Agent" reference below.
+
+A real line from the run log, `state/agent-8453-runs.jsonl` (not in git):
+
+```json
+{"at":"2026-12-10T05:15:02.869Z","mode":"send","code":0,"decision":"skip","why":"MARKET_CLOSED","detail":"BEFORE_OPEN, New York 2026-12-10 Thu 00:15","block":null,"tx":[]}
+```
+
+That is the timer's first run. Every run so far fell before the NYSE open and stopped there without reading the chain.
+The timer has not sent a transaction yet.
+
+## Security: audits, tests, mutants
+
+Hermes, a second reviewer, attacked each part of the code. Every finding was fixed, or skipped by the builder with a
+reason in the decision log. The cross-audit (`evidence/audit_silang_hermes.md`) checked rounds 1 to 4 against their fix
+commits: no finding without a fix or a reason. The Hermes reports are in Indonesian.
+
+| Round | Target | Report | Fixed in | Skipped |
+|---|---|---|---|---|
+| 1 | `contracts/Vault.sol` | reconstructed in the cross-audit from the diff and the mutants (the original report was lost) | `f5a9ad6` | none |
+| 2 | `lib/chain.mjs` | reconstructed the same way | `aa6d05c` | C13 |
+| 3 | `server.mjs`, two rounds | round 2 (S1 to S12) in the cross-audit | `a131962`, `c4c4990` | rate limit in Caddy |
+| 4 | `agent.mjs` | #1 to #10, in the cross-audit | `b1e3600` | none |
+| T8 | `lib/verify.mjs` and `/verify.json` | `evidence/t8_audit_findings.md`, F1 to F23 | `5b54265` | F8, F9, F23 |
+| Timer | the agent timer and its guards | `evidence/hermes_attack_timer.md`, A1 to A6 | `54103b2` (A1 and A2) | A3, A4b, A4d, A5a, A5c |
+
+What was skipped, and why:
+
+- C13 (INFO): the vault does not check market hours on chain; the agent and the preflight do. No on-chain market-hours
+  oracle was added.
+- Rate limit in Caddy: the Caddy build on the server has no rate-limit module, and a custom build would also change
+  another site served by that Caddy. The limits live in `server.mjs`.
+- F8 (MEDIUM): the verifier's log cache does not survive a reorg deeper than 64 blocks. Close to impossible on Base, and
+  the balance check (balance = all in - all out) would still fail, so the report would not say `OK`.
+- F9 (LOW): the verifier pins the lower head of the two providers minus 3 blocks. An operating assumption.
+- F23 (INFO): `/verify.json` and `/preflight` share one RPC client. An operating note.
+- A5a (MEDIUM): the agent unit runs as `User=root`. It is sandboxed (no new privileges, an empty capability set, a
+  read-only system, only `state/` and `evidence/agent/` writable); a dedicated user would mean changing the ownership of
+  the key file and the journal close to the deadline.
+- A4b (LOW-MEDIUM): the NYSE calendar is written into the code (2026 and 2027), so it misses an unscheduled closure. The
+  kill switch is the tool for that, and the preflight answers `NO_GO` when a feed goes stale.
+- A3 (LOW): the kill switch does not recall a transaction already broadcast. It stops the next step.
+- A4d (LOW): the 15-minute close margin is counted from the block time, so a buy may be skipped about a minute early.
+- A5c (LOW): `evidence/agent/` must exist before the unit starts. It is tracked in git.
+
+Hermes marked the rest of A1 to A6 (A4a, A4c, A5b, A5d to A5f, A6a to A6c) safe or informational, and F3 to F7, F12 to
+F14, F16 and F18 to F22 of T8 the same.
+
+Tests and mutants per suite. Nothing in them sends a transaction: they run against simulated Base mainnet state
+(`eth_simulateV1`) or read only. A mutant is one source file with one deliberate bug, often an audit fix undone; it is
+caught when its suite fails on a test for that file.
+
+| Suite | Code under test | Tests | Mutants caught | Mutant evidence |
+|---|---|---|---|---|
+| vault | `contracts/Vault.sol` | 182/182 | 9/9 | `evidence/t3_mutation_result.txt` |
+| chain | `lib/chain.mjs` | 87/87 | 17/17 | `evidence/t3_mutation_rerun_chain.txt` |
+| server | `server.mjs` | 123/123 | 53/53 | `evidence/server_mutation_5b54265.txt` |
+| agent | `agent.mjs` | 133/133 | 111/111 | `evidence/t11_floor_mutation.txt` |
+| deploy | `deploy.mjs` | 22/22 | 10/10 | `evidence/t3_mutation_result.txt` |
+| verify | `lib/verify.mjs` | 61/61 | 32/32 | `evidence/t8_hermes_mutation_verify.txt` |
+
+The tests were last run on 10 Dec 2026 (`evidence/t3_sim_result.json`, `t5_chain_result.json`, `t6_server_result.json`,
+`t10_agent_result.json`, `t4_deploy_roles_result.json`, `t8_verify_result.json`). Each mutant count is from a run on the
+current version of its file. In the first full run, `chain/exec-ignored` was INVALID (exit 2, which does not count as
+caught); the rerun after a runner fix caught it.
+
+## How Nibblet differs
+
+In the public showcase as we read it on 7 Dec 2026 (111 projects, method and sources in `market-map.md`), 55 projects
+were marked Demo, many of them on Base Sepolia, and 3 mentioned x402. We did not read other projects' contracts, so we
+make no claim about who can withdraw from them. What Nibblet does, all of it checkable on chain:
+
+- It runs on Base mainnet: real USDC, real B20 stocks, real Aerodrome pools.
+- The vault has no withdraw function. The owner's only setter is a buy blackout, which can only stop buys. The reserve
+  and the shares stay in the vault for good, for the builder too.
+- The agent buys only on a `GO` from its own preflight, simulated on two RPC providers, and the vault checks again on
+  chain.
+
+## Limitations
+
+- **Revenue is tiny.** x402 revenue is $0.01: one test payment, made by the builder. Revenue from anyone else is
+  $0.00. There is no outside buyer yet.
+- **The first buys were paid for by the builder.** The $2.10 seed funded more than 99% of them.
+- **The agent has nothing to buy right now.** $0.277 of budget is left, under the $0.50 minimum. The next buy needs
+  about $0.38 more inflow (38 paid calls, since 60% of each goes to the budget).
+- **The timer is new.** It has run since 10 Dec 2026 and has sent nothing yet. The first buys came from a run started
+  by hand.
+- **The agent runs as root** on the server (A5a above).
+- **Market hours are not enforced by the vault**, only by the agent and the preflight (C13 above).
+- **Nothing can be taken out**, by design: no withdraw and no upgrade. If the vault had a bug, the money in it could
+  not be moved to a fixed version.
+
+---
+
+# Reference
+
+## The preflight
 
 `GET /preflight?token=<symbol>&usd=<amount>` answers whether buying that tokenized stock with that much USDC would go
 through right now, as an x402 paid call ($0.01 in USDC). The money goes to the vault contract (`payTo`), whose own
@@ -163,7 +336,7 @@ Two kinds of money go into the vault, and they are kept apart.
 
 | Money in | Amount | Revenue? | Evidence |
 |---|---|---|---|
-| x402 payments | $0.01: one paid `/preflight` call, made by the vault owner to test the payment path (the gate) | **test, not traction**: a self-payment | `evidence/mainnet_gate.json`, settle tx `0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e` |
+| x402 payments | $0.01: one paid `/preflight` call, made by the vault owner to test the payment path (the gate) | **test**: a self-payment, not a customer | `evidence/mainnet_gate.json`, settle tx `0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e` |
 | Builder seed | 2.10 USDC, one plain USDC transfer, separate from x402 (decided 9 Dec 2026) | **builder seed, not revenue** | `evidence/seed.json`, written by `node lab/seed_check.mjs` once the transfer has landed |
 
 **Why a seed exists.** The vault cannot make a first purchase from $0.01.
@@ -212,8 +385,8 @@ facilitator:
 | seed | a plain transfer from a builder (default: `vault.owner()` and the deployer) | **builder seed, not revenue** |
 | other | a plain transfer from anyone else | unattributed inflow, not revenue |
 
-From the owner, agent, opexWallet, deployer or a builder, an EIP-3009 payment is labelled **self-payment, test not
-traction**, x402 or direct.
+From the owner, agent, opexWallet, deployer or a builder, an EIP-3009 payment, x402 or direct, gets the self-payment
+label (`labels.selfPayment` in the report): a test, not a customer.
 
 - `facilitatorSigners` holds the 20 EVM signers that CDP's facilitator lists at `GET /supported`
   (`evidence/cdp_signers.json`, read 9 Dec 2026). The gate tx was sent by one of them.
@@ -366,8 +539,8 @@ key comes from the config's `agent` block (the environment, else `/etc/stocksmax
 ### Autonomous runs (timer)
 
 `deploy/stocksmaxxing-agent.timer` starts `deploy/stocksmaxxing-agent.service` every 15 minutes, around the clock. Each
-start is one cycle of `agent.mjs config/agent.base.json --send --mainnet`; `agent.mjs` decides whether to act. Both
-units live in the repo only; the builder installs them.
+start is one cycle of `agent.mjs config/agent.base.json --send --mainnet`; `agent.mjs` decides whether to act. The
+builder installed both units in `/etc/systemd/system` and enabled the timer on 10 Dec 2026 at 05:06 UTC.
 
 The unit runs as root in `/root/stocksmaxxing`, not as a DynamicUser like the preflight. The journal, the lock and
 the evidence of manual `--send` runs are root-owned (mode 600) there, and the timer must use the same files: one lock
