@@ -10,3 +10,8 @@ node_modules/
 
 # agent.mjs transaction journal (local, per chain)
 state/
+
+# demo video build: the mp4 and every intermediate stay out of git (demo/build.sh makes them again)
+demo/*.mp4
+demo/build/
+demo/.venv/

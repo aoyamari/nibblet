@@ -1,0 +1,9 @@
+{
+  "name": "nibblet-demo",
+  "private": true,
+  "type": "module",
+  "description": "Builds demo/nibblet-demo.mp4: read-only captures, edge-tts narration, ffmpeg assembly. No transaction, no payment.",
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}
