@@ -20,9 +20,9 @@
 // The verdict (lib/chain.mjs): GO only when the market checks pass AND vault.buy(token, usd) simulated from the
 // vault's agent at the same block succeeds with the right balance changes. Time is the block's, never the request's.
 // Responses carry stable codes only; the redacted detail of a failed read goes to the log, never to the buyer.
-// A NO_GO also carries retryAfterSec + retryAdvice (advisory, from the block time; null = waiting alone will not change
-// it), and every answer with a probe fill carries premium (DEX vs NAV feed per UI share). A 503 with a hint sets the
-// Retry-After header to it.
+// A NO_GO also carries retryAfterSec + needsInflow + retryAdvice (advisory, from the block time, over the reasons a
+// wait can fix; needsInflow = budget or cap), and every answer with a probe fill carries premium (DEX vs NAV feed per
+// UI share). A 503 with a hint sets the Retry-After header to it.
 //
 // One EIP-3009 authorization (payer, nonce) buys one answer:
 //   - nonce must be 32 bytes of lowercase hex, else the standard 402 (PAYMENT-REQUIRED) before the facilitator.
@@ -287,7 +287,7 @@ export function createApp({
           example: {
             verdict: 'NO_GO', marketVerdict: 'NO_GO', executableVerdict: 'GO',
             reasons: [{ code: 'MARKET_CLOSED', why: 'WEEKEND', newYork: '2026-12-12 Sat 11:00' }], warnings: [], flags: [],
-            retryAfterSec: 167400, retryAdvice: { advisory: true, byReason: { MARKET_CLOSED: 167400 } },
+            retryAfterSec: 167400, needsInflow: false, retryAdvice: { advisory: true, byReason: { MARKET_CLOSED: 167400 } },
             premium: { pricePerShareDex: '101.010101', pricePerShareFeed: '100.000000', premiumBps: 101, premiumUsdPerShare: '1.010101', premiumUsdForOrder: '0.005000' },
           },
         },

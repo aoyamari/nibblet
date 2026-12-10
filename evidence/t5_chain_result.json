@@ -1,7 +1,7 @@
 {
- "at": "2026-12-10T06:42:19.408Z",
+ "at": "2026-12-10T07:42:53.301Z",
  "rpc": "default public Base RPC (URL not recorded)",
- "passed": 109,
+ "passed": 112,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
@@ -11,11 +11,11 @@
    "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "68472716",
-   "amountOut": "375800",
-   "feedAnswer": "13293618990",
-   "feedExpected": "376120",
-   "deviationBps": -8
+   "block": "68490892",
+   "amountOut": "374135",
+   "feedAnswer": "13362585119",
+   "feedExpected": "374179",
+   "deviationBps": -1
   },
   "times": {
    "open": "1797004800",
@@ -134,21 +134,33 @@
   },
   {
    "group": "A pure",
-   "case": "retry takes the largest hint: MARKET_CLOSED 60 s + FEED_STALE 300 -> 300; MARKET_CLOSED Sat + FEED_STALE -> to Monday",
+   "case": "retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed",
    "pass": true,
-   "detail": "got [{\"retryAfterSec\":300,\"byReason\":{\"MARKET_CLOSED\":60,\"FEED_STALE\":300}},167400]"
+   "detail": "got [{\"retryAfterSec\":300,\"needsInflow\":false,\"byReason\":{\"MARKET_CLOSED\":60,\"FEED_STALE\":300}},167400]"
   },
   {
    "group": "A pure",
-   "case": "retry null when waiting alone does not help: ExceedsBudget, CapExceeded, BLACKOUT; MARKET_CLOSED + ExceedsBudget -> null, still per reason",
+   "case": "retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true",
    "pass": true,
-   "detail": "got [null,null,null,{\"retryAfterSec\":null,\"byReason\":{\"MARKET_CLOSED\":167400,\"ExceedsBudget\":null}}]"
+   "detail": "got {\"retryAfterSec\":167400,\"needsInflow\":true,\"byReason\":{\"MARKET_CLOSED\":167400,\"ExceedsBudget\":null}}"
   },
   {
    "group": "A pure",
-   "case": "retry: MARKET_CLOSED with no next open in the calendar, or no block time -> null",
+   "case": "retry only ExceedsBudget -> retryAfterSec null + needsInflow true; only CapExceeded -> the same",
    "pass": true,
-   "detail": "got [null,null]"
+   "detail": "got [{\"retryAfterSec\":null,\"needsInflow\":true,\"byReason\":{\"ExceedsBudget\":null}},{\"retryAfterSec\":null,\"needsInflow\":true,\"byReason\":{\"CapExceeded\":null}}]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false",
+   "pass": true,
+   "detail": "got [{\"retryAfterSec\":167400,\"needsInflow\":false,\"byReason\":{\"MARKET_CLOSED\":167400,\"DEVIATION\":null}},[null,false]]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null",
+   "pass": true,
+   "detail": "got [null,null,null]"
   },
   {
    "group": "A pure",
@@ -358,13 +370,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 68472716, head 68472719..68472719"
+   "detail": "pinned 68490892, head 68490895..68490895"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 375800 vs feed 376120 (-8 bps)"
+   "detail": "out 374135 vs feed 374179 (-1 bps)"
   },
   {
    "group": "C live smoke",
@@ -452,9 +464,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "GO carries no retry fields (retryAfterSec is for NO_GO only)",
+   "case": "GO carries no retry fields (retryAfterSec, needsInflow are for NO_GO only)",
    "pass": true,
-   "detail": "got [false,false]"
+   "detail": "got [false,false,false]"
   },
   {
    "group": "D vault in simulation",
@@ -470,9 +482,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "ExceedsBudget -> retryAfterSec null (needs inflow, not time), advisory",
+   "case": "only ExceedsBudget -> retryAfterSec null + needsInflow true, advisory",
    "pass": true,
-   "detail": "got [null,{\"ExceedsBudget\":null},true]"
+   "detail": "got [null,true,{\"ExceedsBudget\":null},true]"
   },
   {
    "group": "D vault in simulation",
@@ -496,7 +508,13 @@
    "group": "D vault in simulation",
    "case": "Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory",
    "pass": true,
-   "detail": "got [167400,true,false,true,true]"
+   "detail": "got [167400,true,false,true,true,false]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true",
+   "pass": true,
+   "detail": "got [[\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"MARKET_CLOSED\"],[\"ExceedsBudget\"]],167400,true,{\"MARKET_CLOSED\":167400,\"ExceedsBudget\":null}]"
   },
   {
    "group": "D vault in simulation",
@@ -506,9 +524,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "FEED_STALE + StalePrice -> retryAfterSec 300 (advisory)",
+   "case": "FEED_STALE + StalePrice -> retryAfterSec 300 (advisory), no inflow needed",
    "pass": true,
-   "detail": "got [300,{\"FEED_STALE\":300,\"StalePrice\":300}]"
+   "detail": "got [300,false,{\"FEED_STALE\":300,\"StalePrice\":300}]"
   },
   {
    "group": "D vault in simulation",
@@ -680,9 +698,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "BLOCK_STALE -> retryAfterSec 15 (advisory)",
+   "case": "BLOCK_STALE -> retryAfterSec 15 (advisory), needsInflow false",
    "pass": true,
-   "detail": "got [15,{\"BLOCK_STALE\":15},true]"
+   "detail": "got [15,false,{\"BLOCK_STALE\":15},true]"
   },
   {
    "group": "D vault in simulation",
@@ -700,7 +718,7 @@
    "group": "E leaks",
    "case": "neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6)",
    "pass": true,
-   "detail": "108 lines checked"
+   "detail": "111 lines checked"
   }
  ]
 }

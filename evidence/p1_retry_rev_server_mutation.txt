@@ -1,0 +1,16 @@
+Mutation check, 2026-12-10T07:55:29.671Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+
+== server/unavailable-no-retry-after: CAUGHT (exit 1, 126/127 pass) | PREMIUM/RETRY: a 503 with an advisory hint (BLOCK_STALE) has no Retry-After header
+FAIL [SERVER] B paid | stale block after a valid payment -> 503 BLOCK_STALE, retryAfterSec 15 and Retry-After: 15, settle never called (not charged) | 503 BLOCK_STALE retryAfterSec 15 header null
+
+== server/retry-after-on-200: CAUGHT (exit 1, 126/127 pass) | PREMIUM/RETRY: the advisory hint also as a Retry-After header on a paid 200 NO_GO
+FAIL [SERVER] B paid | Saturday NO_GO: retryAfterSec = seconds from the block time to the next NYSE open, advisory note, in the body only (no Retry-After on a 200) | retryAfterSec 167400 want 167400, header 167400
+
+Result: all 2 mutants caught.

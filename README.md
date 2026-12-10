@@ -130,7 +130,7 @@ caught when its suite fails on a test for that file.
 | Suite | Code under test | Tests | Mutants caught | Mutant evidence |
 |---|---|---|---|---|
 | vault | `contracts/Vault.sol` | 182/182 | 9/9 | `evidence/t3_mutation_result.txt` |
-| chain | `lib/chain.mjs` | 109/109 | 39/39 | `evidence/p1_chain_mutation.txt` |
+| chain | `lib/chain.mjs` | 112/112 | 44/44 | `evidence/p1_chain_mutation.txt`, `evidence/p1_retry_rev_chain_mutation.txt` |
 | server | `server.mjs` | 127/127 | 55/55 | `evidence/server_mutation_5b54265.txt`, `evidence/p1_server_mutation.txt` |
 | agent | `agent.mjs` | 133/133 | 111/111 | `evidence/t11_floor_mutation.txt` |
 | deploy | `deploy.mjs` | 22/22 | 10/10 | `evidence/t3_mutation_result.txt` |
@@ -138,8 +138,10 @@ caught when its suite fails on a test for that file.
 
 The tests were last run on 10 Dec 2026 (`evidence/t3_sim_result.json`, `t5_chain_result.json`, `t6_server_result.json`,
 `t10_agent_result.json`, `t4_deploy_roles_result.json`, `t8_verify_result.json`). Each mutant count is from a run on the
-current version of its file, except 52 of the 55 server mutants: they last ran before `server.mjs` gained the
-`Retry-After` header of a 503 (one line); the 2 new ones and `503-to-200` ran after it. A full run of every suite is
+current version of its file, except two groups. 52 of the 55 server mutants last ran before `server.mjs` gained the
+`Retry-After` header of a 503 (one line); the 2 new ones and `503-to-200` ran after it. 30 of the 44 chain mutants last
+ran before the retry rule was revised (`retryAdvice` and `needsInflow` only); the 14 retry and inflow mutants ran after
+it. A full run of every suite is
 due once more before the submission. In an early full run, `chain/exec-ignored` was INVALID (exit 2, which does not
 count as caught); the rerun after a runner fix caught it.
 
@@ -193,24 +195,26 @@ Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.
 
 Both come from reads the preflight already makes: no extra RPC call.
 
-- **`retryAfterSec` and `retryAdvice`**, on a `NO_GO` only. They are **advisory**: a hint for when asking again could
-  give another verdict, in seconds from the block of the answer. Nothing retries for you, and the vault's agent does
-  not use them (its timer stays at 15 minutes).
+- **`retryAfterSec`, `needsInflow` and `retryAdvice`**, on a `NO_GO` only. They are **advisory**: a hint for when a
+  wait could change the verdict, in seconds from the block of the answer. Nothing retries for you, and the vault's
+  agent does not use them (its timer stays at 15 minutes).
   - `MARKET_CLOSED`: until the next NYSE open, 09:30 New York time, from the block time and the NYSE calendar
     (weekends, holidays, early closes, DST). Friday 16:30 ET gives Monday 09:30 ET.
   - `FEED_STALE` (and the vault's `StalePrice`): 300. `BLOCK_STALE`: 15, also sent as the `Retry-After` header of that
     503.
-  - Anything else is `null`: waiting alone does not change it. Budget and cap need inflow into the vault; a blackout,
-    a route, a policy or a deviation has no known end.
-  - `retryAfterSec` is the largest hint, or `null` when any reason has none. `retryAdvice.byReason` keeps each one, so
-    a `MARKET_CLOSED` + `ExceedsBudget` answer has `retryAfterSec: null` and still shows the seconds to the open.
+  - `retryAfterSec` is the largest of these time-based hints. Other reasons do not change it; they show `null` in
+    `retryAdvice.byReason`. With no time-based reason, or a market closed past the NYSE calendar, it is `null`.
+  - `needsInflow: true` when `ExceedsBudget` or `CapExceeded` is among the reasons: even after the wait, the vault needs
+    USDC coming in. A `MARKET_CLOSED` + `ExceedsBudget` answer has the seconds to the open and `needsInflow: true`; an
+    answer with only `ExceedsBudget` has `retryAfterSec: null` and `needsInflow: true`.
+  - A blackout, a route, a policy or a deviation is neither: it has no known end and may outlast the wait.
 - **`premium`**: the probe swap of your amount against the Chainlink NAV feed, per UI share (`uiMultiplier` applied):
   `pricePerShareDex`, `pricePerShareFeed`, `premiumBps` (signed, + = the DEX is dearer), `premiumUsdPerShare` and
   `premiumUsdForOrder` (what you pay above the feed value of what the swap returns). USD values are strings rounded
   toward zero to 6 decimals. `null` when there is no fill (feed answer 0, swap reverts).
 
 A real answer, read only on mainnet on 10 Dec 2026, is in `evidence/p1_preflight_live_example.txt`. While the vault's
-budget is under $0.50, every answer is `NO_GO` with `ExceedsBudget`, so `retryAfterSec` stays `null` there.
+budget is under $0.50, every answer is `NO_GO` with `ExceedsBudget`, so it carries `needsInflow: true`.
 
 ## When you are charged
 

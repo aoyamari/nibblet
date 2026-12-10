@@ -401,7 +401,7 @@ async function paidPaths() {
   const pm = ok.body.premium ?? {};
   record(g, 'GO answer: premium of the probe fill over the NAV feed (USD strings, signed integer bps); no retryAfterSec, no Retry-After header',
     ['pricePerShareDex', 'pricePerShareFeed', 'premiumUsdPerShare', 'premiumUsdForOrder'].every((k) => /^-?\d+\.\d{6}$/.test(pm[k] ?? '')) && Number.isInteger(pm.premiumBps)
-      && Math.abs(pm.premiumBps) <= 1 && !('retryAfterSec' in ok.body) && !('retryAdvice' in ok.body) && ok.retryAfter === null,
+      && Math.abs(pm.premiumBps) <= 1 && !('retryAfterSec' in ok.body) && !('needsInflow' in ok.body) && !('retryAdvice' in ok.body) && ok.retryAfter === null,
     chain.toJson(pm));
 
   // Flag 6: the settlement is EIP-3009, so USDC emits AuthorizationUsed and Transfer(buyer -> vault, price).
@@ -525,7 +525,7 @@ async function paidPaths() {
   const satNext = chain.nextMarketOpen(info.times.saturday);
   record(g, 'Saturday NO_GO: retryAfterSec = seconds from the block time to the next NYSE open, advisory note, in the body only (no Retry-After on a 200)',
     satR.body.retryAfterSec === Number(satNext - info.times.saturday) && satR.body.retryAdvice?.advisory === true && /^advisory/.test(satR.body.retryAdvice?.note ?? '')
-      && satR.body.retryAdvice?.byReason?.MARKET_CLOSED === satR.body.retryAfterSec && satR.retryAfter === null,
+      && satR.body.retryAdvice?.byReason?.MARKET_CLOSED === satR.body.retryAfterSec && satR.body.needsInflow === false && satR.retryAfter === null,
     `retryAfterSec ${satR.body.retryAfterSec} want ${satNext - info.times.saturday}, header ${satR.retryAfter}`);
   record(g, 'RPC down (DATA_UNAVAILABLE) -> retryAfterSec null, no Retry-After header (no known end)', down.body.retryAfterSec === null && down.retryAfter === null, `${down.body.retryAfterSec} ${down.retryAfter}`);
 
@@ -535,7 +535,7 @@ async function paidPaths() {
   const blk = await send((await paymentFor(buyerB)).headers);
   mode.stale = false;
   record(g, 'stale block after a valid payment -> 503 BLOCK_STALE, retryAfterSec 15 and Retry-After: 15, settle never called (not charged)',
-    blk.status === 503 && codesOf(blk.body).join() === 'BLOCK_STALE' && blk.body.retryAfterSec === 15 && blk.retryAfter === '15' && fac.stats.settle === stSettle,
+    blk.status === 503 && codesOf(blk.body).join() === 'BLOCK_STALE' && blk.body.retryAfterSec === 15 && blk.body.needsInflow === false && blk.retryAfter === '15' && fac.stats.settle === stSettle,
     `${blk.status} ${codesOf(blk.body)} retryAfterSec ${blk.body.retryAfterSec} header ${blk.retryAfter}`);
   record(g, 'every reason in every answer is a stable code with structured fields, no raw detail text (Hermes #16)',
     [ok, satR, down].every((x) => (x.body.reasons ?? []).every((r) => /^[A-Za-z_]+$/.test(r.code) && !('detail' in r))));

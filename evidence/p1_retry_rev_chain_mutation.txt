@@ -1,0 +1,77 @@
+Mutation check, 2026-12-10T07:52:21.225Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+
+== chain/retry-market-fixed: CAUGHT (exit 1, 105/112 pass) | PREMIUM/RETRY: MARKET_CLOSED -> a fixed hour, not the next open
+FAIL [CHAIN] A pure | retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15 | got [3600,300,15], want [234000,300,15]
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":3600,"needsInflow":false,"byReason":{"MARKET_CLOSED":3600,"FEED_STALE":300}},3600], want [{"retryAfterSec":300,"n
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":3600,"needsInflow":true,"byReason":{"MARKET_CLOSED":3600,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInflow":
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":3600,"needsInflow":false,"byReason":{"MARKET_CLOSED":3600,"DEVIATION":null}},[null,false]], 
+FAIL [CHAIN] A pure | retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null | got [3600,3600,3600], want [null,null,null]
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [3600,true,false,true,true,false], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],3600,true,{"MARKET_CLOSED":3600,"ExceedsBudget":null}], want [["NO_GO",
+
+== chain/retry-wall-clock: CAUGHT (exit 1, 106/112 pass) | PREMIUM/RETRY: MARKET_CLOSED counted from the wall clock, not the block time
+FAIL [CHAIN] A pure | retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15 | got [369987,300,15], want [234000,300,15]
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":300,"needsInflow":false,"byReason":{"MARKET_CLOSED":-148413,"FEED_STALE":300}},369987], want [{"retryAfterSec":30
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":369987,"needsInflow":true,"byReason":{"MARKET_CLOSED":369987,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInfl
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":369987,"needsInflow":false,"byReason":{"MARKET_CLOSED":369987,"DEVIATION":null}},[null,false
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [369983,true,false,true,true,false], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],369983,true,{"MARKET_CLOSED":369983,"ExceedsBudget":null}], want [["NO_
+
+== chain/retry-feed-null: CAUGHT (exit 1, 109/112 pass) | PREMIUM/RETRY: FEED_STALE gets no hint (null)
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":60,"needsInflow":false,"byReason":{"MARKET_CLOSED":60,"FEED_STALE":null}},167400], want [{"retryAfterSec":300,"ne
+FAIL [CHAIN] D vault in simulation | FEED_STALE + StalePrice -> retryAfterSec 300 (advisory), no inflow needed | got [300,false,{"FEED_STALE":null,"StalePrice":300}], want [300,false,{"FEED_STALE":300,"StalePrice":300}]
+FAIL [CHAIN] D vault in simulation | feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5), retry 300 | got ["NO_GO","NO_GO","GO",["FEED_STALE"],[],null], want ["NO_GO","NO_GO","GO",["FEED_STALE"],[],300]
+
+== chain/retry-stale-price-null: CAUGHT (exit 1, 111/112 pass) | PREMIUM/RETRY: the vault StalePrice gets no hint, so FEED_STALE + StalePrice -> null
+FAIL [CHAIN] D vault in simulation | FEED_STALE + StalePrice -> retryAfterSec 300 (advisory), no inflow needed | got [300,false,{"FEED_STALE":300,"StalePrice":null}], want [300,false,{"FEED_STALE":300,"StalePrice":300}]
+
+== chain/retry-block-stale-null: CAUGHT (exit 1, 110/112 pass) | PREMIUM/RETRY: BLOCK_STALE gets no hint (null)
+FAIL [CHAIN] A pure | retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15 | got [234000,300,null], want [234000,300,15]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), needsInflow false | got [null,false,{"BLOCK_STALE":null},true], want [15,false,{"BLOCK_STALE":15},true]
+
+== chain/retry-any-null: CAUGHT (exit 1, 109/112 pass) | PREMIUM/RETRY: every reason counts in the max, so a budget or cap reason nulls the wait (the rule before this revision)
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":null,"needsInflow":true,"byReason":{"MARKET_CLOSED":167400,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInflow
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":null,"needsInflow":false,"byReason":{"MARKET_CLOSED":167400,"DEVIATION":null}},[null,false]]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],null,true,{"MARKET_CLOSED":167400,"ExceedsBudget":null}], want [["NO_GO
+
+== chain/retry-min: CAUGHT (exit 1, 111/112 pass) | PREMIUM/RETRY: the smallest hint wins instead of the largest
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":60,"needsInflow":false,"byReason":{"MARKET_CLOSED":60,"FEED_STALE":300}},300], want [{"retryAfterSec":300,"needsI
+
+== chain/retry-on-go: CAUGHT (exit 1, 111/112 pass) | PREMIUM/RETRY: retry fields on a GO too
+FAIL [CHAIN] D vault in simulation | GO carries no retry fields (retryAfterSec, needsInflow are for NO_GO only) | got [true,true,true], want [false,false,false]
+
+== chain/retry-not-advisory: CAUGHT (exit 1, 109/112 pass) | PREMIUM/RETRY: the hint is not marked advisory (no flag, no note)
+FAIL [CHAIN] D vault in simulation | only ExceedsBudget -> retryAfterSec null + needsInflow true, advisory | got [null,true,{"ExceedsBudget":null},null], want [null,true,{"ExceedsBudget":null},true]
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [167400,true,false,null,false,false], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), needsInflow false | got [15,false,{"BLOCK_STALE":15},null], want [15,false,{"BLOCK_STALE":15},true]
+
+== chain/retry-unknown-open-ignored: CAUGHT (exit 1, 111/112 pass) | PREMIUM/RETRY: a market closed past the calendar is skipped, so FEED_STALE 300 wins
+FAIL [CHAIN] A pure | retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null | got [null,300,null], want [null,null,null]
+
+== chain/needs-inflow-no-cap: CAUGHT (exit 1, 111/112 pass) | PREMIUM/RETRY: CapExceeded is not flagged as needing inflow
+FAIL [CHAIN] A pure | retry only ExceedsBudget -> retryAfterSec null + needsInflow true; only CapExceeded -> the same | got [{"retryAfterSec":null,"needsInflow":true,"byReason":{"ExceedsBudget":null}},{"retryAfterSec":null,"needsInflow":false,"byReason":{"CapExceeded":null}}], want [{"retryAfterSec"
+
+== chain/needs-inflow-never: CAUGHT (exit 1, 108/112 pass) | PREMIUM/RETRY: needsInflow always false
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":167400,"needsInflow":false,"byReason":{"MARKET_CLOSED":167400,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInf
+FAIL [CHAIN] A pure | retry only ExceedsBudget -> retryAfterSec null + needsInflow true; only CapExceeded -> the same | got [{"retryAfterSec":null,"needsInflow":false,"byReason":{"ExceedsBudget":null}},{"retryAfterSec":null,"needsInflow":false,"byReason":{"CapExceeded":null}}], want [{"retryAfterSec
+FAIL [CHAIN] D vault in simulation | only ExceedsBudget -> retryAfterSec null + needsInflow true, advisory | got [null,false,{"ExceedsBudget":null},true], want [null,true,{"ExceedsBudget":null},true]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],167400,false,{"MARKET_CLOSED":167400,"ExceedsBudget":null}], want [["NO
+
+== chain/needs-inflow-any-blocker: CAUGHT (exit 1, 111/112 pass) | PREMIUM/RETRY: any reason time does not fix counts as needing inflow (DEVIATION, BLACKOUT)
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":167400,"needsInflow":true,"byReason":{"MARKET_CLOSED":167400,"DEVIATION":null}},[null,true]]
+
+== chain/needs-inflow-dropped: CAUGHT (exit 1, 107/112 pass) | PREMIUM/RETRY: the answer does not carry needsInflow
+FAIL [CHAIN] D vault in simulation | only ExceedsBudget -> retryAfterSec null + needsInflow true, advisory | got [null,null,{"ExceedsBudget":null},true], want [null,true,{"ExceedsBudget":null},true]
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [167400,true,false,true,true,null], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],167400,null,{"MARKET_CLOSED":167400,"ExceedsBudget":null}], want [["NO_
+FAIL [CHAIN] D vault in simulation | FEED_STALE + StalePrice -> retryAfterSec 300 (advisory), no inflow needed | got [300,null,{"FEED_STALE":300,"StalePrice":300}], want [300,false,{"FEED_STALE":300,"StalePrice":300}]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), needsInflow false | got [15,null,{"BLOCK_STALE":15},true], want [15,false,{"BLOCK_STALE":15},true]
+
+Result: all 14 mutants caught.

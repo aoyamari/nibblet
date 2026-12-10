@@ -1,6 +1,7 @@
-Paket 1 example, 2026-12-10T06:47:34Z: lib/chain.mjs preflight() READ ONLY against the live Base mainnet vault
-(eth_call / eth_simulateV1 only, nothing signed or sent; script /tmp scratch p1_example.mjs, body = what server.mjs sends, trimmed to the main fields).
-Both NO_GO: market closed (before the open) AND the vault budget (/bin/bash.277 left) is under a $0.50 buy, so retryAfterSec is null while byReason still shows the market part.
+Paket 1 example (revised: retryAfterSec over time-based reasons only, plus needsInflow), 2026-12-10T07:44:40Z:
+lib/chain.mjs preflight() READ ONLY against the live Base mainnet vault (eth_call / eth_simulateV1 only, nothing signed
+or sent; body = what server.mjs sends, trimmed to the main fields). Both NO_GO: market closed (before the open) and the
+vault budget ($0.277 left) is under a $0.50 buy, so retryAfterSec = seconds to the NYSE open and needsInflow = true.
 
 {
  "request": {
@@ -15,7 +16,7 @@ Both NO_GO: market closed (before the open) AND the vault budget (/bin/bash.277 
   {
    "code": "MARKET_CLOSED",
    "why": "BEFORE_OPEN",
-   "newYork": "2026-12-10 Thu 01:47"
+   "newYork": "2026-12-10 Thu 02:44"
   },
   {
    "code": "ExceedsBudget"
@@ -23,24 +24,25 @@ Both NO_GO: market closed (before the open) AND the vault budget (/bin/bash.277 
  ],
  "source": {
   "chainId": 8453,
-  "block": "68474338",
-  "blockTime": "1796885243"
+  "block": "68491518",
+  "blockTime": "1796888679"
  },
- "retryAfterSec": null,
+ "retryAfterSec": 24321,
+ "needsInflow": true,
  "retryAdvice": {
   "advisory": true,
   "byReason": {
-   "MARKET_CLOSED": 27757,
+   "MARKET_CLOSED": 24321,
    "ExceedsBudget": null
   },
-  "note": "advisory: seconds from the block of this answer until asking again could give another verdict; MARKET_CLOSED = until the next NYSE open (09:30 New York time, NYSE calendar), FEED_STALE = 300 (NAV feeds update on their own schedule), BLOCK_STALE = 15. null = time alone will not change it (the vault needs inflow for budget or cap, or the cause has no known end). The largest hint wins; any null makes the total null. Nothing retries for you."
+  "note": "advisory: seconds from the block of this answer until a wait could change the verdict, over the reasons time can fix: MARKET_CLOSED = until the next NYSE open (09:30 New York time, NYSE calendar), FEED_STALE = 300 (NAV feeds update on their own schedule), BLOCK_STALE = 15; the largest wins. null = no such reason, or one with no known end (past the NYSE calendar). needsInflow = the vault budget or per-token cap blocks the buy: after the wait it still needs USDC inflow. Other reasons (blackout, route, policy, deviation) show null in byReason and may outlast the wait. Nothing retries for you."
  },
  "premium": {
-  "pricePerShareDex": "133.221502",
-  "pricePerShareFeed": "132.864716",
-  "premiumBps": 26,
-  "premiumUsdPerShare": "0.356785",
-  "premiumUsdForOrder": "0.001339",
+  "pricePerShareDex": "133.569747",
+  "pricePerShareFeed": "133.554007",
+  "premiumBps": 1,
+  "premiumUsdPerShare": "0.015740",
+  "premiumUsdForOrder": "0.000058",
   "basis": "probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer"
  }
 }
@@ -57,32 +59,40 @@ Both NO_GO: market closed (before the open) AND the vault budget (/bin/bash.277 
   {
    "code": "MARKET_CLOSED",
    "why": "BEFORE_OPEN",
-   "newYork": "2026-12-10 Thu 01:47"
+   "newYork": "2026-12-10 Thu 02:44"
   },
   {
-   "code": "ExceedsBudget"
+   "code": "FEED_STALE",
+   "why": "TOO_OLD",
+   "age": "17298",
+   "maxAge": "14340"
+  },
+  {
+   "code": "StalePrice"
   }
  ],
  "source": {
   "chainId": 8453,
-  "block": "68474339",
-  "blockTime": "1796885243"
+  "block": "68491520",
+  "blockTime": "1796888679"
  },
- "retryAfterSec": null,
+ "retryAfterSec": 24321,
+ "needsInflow": false,
  "retryAdvice": {
   "advisory": true,
   "byReason": {
-   "MARKET_CLOSED": 27757,
-   "ExceedsBudget": null
+   "MARKET_CLOSED": 24321,
+   "FEED_STALE": 300,
+   "StalePrice": 300
   },
-  "note": "advisory: seconds from the block of this answer until asking again could give another verdict; MARKET_CLOSED = until the next NYSE open (09:30 New York time, NYSE calendar), FEED_STALE = 300 (NAV feeds update on their own schedule), BLOCK_STALE = 15. null = time alone will not change it (the vault needs inflow for budget or cap, or the cause has no known end). The largest hint wins; any null makes the total null. Nothing retries for you."
+  "note": "advisory: seconds from the block of this answer until a wait could change the verdict, over the reasons time can fix: MARKET_CLOSED = until the next NYSE open (09:30 New York time, NYSE calendar), FEED_STALE = 300 (NAV feeds update on their own schedule), BLOCK_STALE = 15; the largest wins. null = no such reason, or one with no known end (past the NYSE calendar). needsInflow = the vault budget or per-token cap blocks the buy: after the wait it still needs USDC inflow. Other reasons (blackout, route, policy, deviation) show null in byReason and may outlast the wait. Nothing retries for you."
  },
  "premium": {
-  "pricePerShareDex": "348.126788",
+  "pricePerShareDex": "348.022542",
   "pricePerShareFeed": "348.935740",
-  "premiumBps": -23,
-  "premiumUsdPerShare": "-0.808951",
-  "premiumUsdForOrder": "-0.001161",
+  "premiumBps": -26,
+  "premiumUsdPerShare": "-0.913197",
+  "premiumUsdForOrder": "-0.001311",
   "basis": "probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer"
  }
 }

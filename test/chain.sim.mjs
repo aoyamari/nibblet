@@ -129,14 +129,19 @@ function pure() {
   eq(g, 'retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15',
     [ra(['MARKET_CLOSED'], '2026-12-11T21:30:00Z').retryAfterSec, ra(['FEED_STALE', 'StalePrice'], '2026-12-11T21:30:00Z').retryAfterSec, ra(['BLOCK_STALE']).retryAfterSec],
     [234_000, 300, 15]);
-  eq(g, 'retry takes the largest hint: MARKET_CLOSED 60 s + FEED_STALE 300 -> 300; MARKET_CLOSED Sat + FEED_STALE -> to Monday',
+  eq(g, 'retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed',
     [ra(['MARKET_CLOSED', 'FEED_STALE'], '2026-12-08T14:29:00Z'), ra(['MARKET_CLOSED', 'FEED_STALE'], '2026-12-12T16:00:00Z').retryAfterSec],
-    [{ retryAfterSec: 300, byReason: { MARKET_CLOSED: 60, FEED_STALE: 300 } }, 167_400]);
-  eq(g, 'retry null when waiting alone does not help: ExceedsBudget, CapExceeded, BLACKOUT; MARKET_CLOSED + ExceedsBudget -> null, still per reason',
-    [ra(['ExceedsBudget'], '2026-12-08T15:00:00Z').retryAfterSec, ra(['CapExceeded'], '2026-12-08T15:00:00Z').retryAfterSec, ra(['BLACKOUT', 'Blackout'], '2026-12-08T15:00:00Z').retryAfterSec,
-      ra(['MARKET_CLOSED', 'ExceedsBudget'], '2026-12-12T16:00:00Z')],
-    [null, null, null, { retryAfterSec: null, byReason: { MARKET_CLOSED: 167_400, ExceedsBudget: null } }]);
-  eq(g, 'retry: MARKET_CLOSED with no next open in the calendar, or no block time -> null', [ra(['MARKET_CLOSED'], '2027-12-31T22:00:00Z').retryAfterSec, ra(['MARKET_CLOSED']).retryAfterSec], [null, null]);
+    [{ retryAfterSec: 300, needsInflow: false, byReason: { MARKET_CLOSED: 60, FEED_STALE: 300 } }, 167_400]);
+  eq(g, 'retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true',
+    ra(['MARKET_CLOSED', 'ExceedsBudget'], '2026-12-12T16:00:00Z'), { retryAfterSec: 167_400, needsInflow: true, byReason: { MARKET_CLOSED: 167_400, ExceedsBudget: null } });
+  eq(g, 'retry only ExceedsBudget -> retryAfterSec null + needsInflow true; only CapExceeded -> the same',
+    [ra(['ExceedsBudget'], '2026-12-08T15:00:00Z'), ra(['CapExceeded'], '2026-12-08T15:00:00Z')],
+    [{ retryAfterSec: null, needsInflow: true, byReason: { ExceedsBudget: null } }, { retryAfterSec: null, needsInflow: true, byReason: { CapExceeded: null } }]);
+  eq(g, 'retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false',
+    [ra(['MARKET_CLOSED', 'DEVIATION'], '2026-12-12T16:00:00Z'), [ra(['BLACKOUT', 'Blackout'], '2026-12-08T15:00:00Z').retryAfterSec, ra(['BLACKOUT', 'Blackout'], '2026-12-08T15:00:00Z').needsInflow]],
+    [{ retryAfterSec: 167_400, needsInflow: false, byReason: { MARKET_CLOSED: 167_400, DEVIATION: null } }, [null, false]]);
+  eq(g, 'retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null',
+    [ra(['MARKET_CLOSED'], '2027-12-31T22:00:00Z').retryAfterSec, ra(['MARKET_CLOSED', 'FEED_STALE'], '2027-12-31T22:00:00Z').retryAfterSec, ra(['MARKET_CLOSED']).retryAfterSec], [null, null, null]);
   record(g, 'retry note says advisory', /^advisory: /.test(chain.RETRY_NOTE), chain.RETRY_NOTE.slice(0, 40));
 
   // Premium of the probe fill over the NAV feed: $0.50 at a feed of $100 per raw token (8 decimals), USDC 6 decimals.
@@ -365,7 +370,7 @@ async function simulated() {
   info.buyGas = { gasUsed: b.gasUsed, gasWithBuffer: b.gasWithBuffer };
   const ignored = await chain.preflight(ctxFor(p), { vault: p.vault, token: NVDAC, usdIn: USD, now: new Date('2026-12-12T16:00:00Z') });
   eq(g, 'a `now` argument is ignored: still GO at the block time (Hermes #12)', [ignored.verdict, ignored.source.blockTime], ['GO', T.open]);
-  eq(g, 'GO carries no retry fields (retryAfterSec is for NO_GO only)', ['retryAfterSec' in go, 'retryAdvice' in go], [false, false]);
+  eq(g, 'GO carries no retry fields (retryAfterSec, needsInflow are for NO_GO only)', ['retryAfterSec' in go, 'needsInflow' in go, 'retryAdvice' in go], [false, false, false]);
   const mine = chain.premiumOf({ usdIn: USD, amountOut: go.checks.quote.amountOut, answer: A, feedDecimals: 8, tokenDecimals: 8, usdcDecimals: 6, uiMultiplier: go.valuation.uiMultiplier });
   const vp = go.valuation.pricePerShare;
   eq(g, 'GO premium: from the probe fill and the feed already read (feed calibrated to the fill: |bps| <= 1); feed price per share = valuation.pricePerShare at 6 decimals',
@@ -375,8 +380,8 @@ async function simulated() {
   // The vault's own rules, through the simulated buy only (Hermes #1, #2, #19): nothing here recomputes them.
   const { r: unfunded } = await run('unfunded', {});
   eq(g, 'unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO', view(unfunded), ['NO_GO', 'GO', 'NO_GO', [], ['ExceedsBudget']]);
-  eq(g, 'ExceedsBudget -> retryAfterSec null (needs inflow, not time), advisory', [unfunded.retryAfterSec, unfunded.retryAdvice?.byReason, unfunded.retryAdvice?.advisory],
-    [null, { ExceedsBudget: null }, true]);
+  eq(g, 'only ExceedsBudget -> retryAfterSec null + needsInflow true, advisory', [unfunded.retryAfterSec, unfunded.needsInflow, unfunded.retryAdvice?.byReason, unfunded.retryAdvice?.advisory],
+    [null, true, { ExceedsBudget: null }, true]);
   const { r: below } = await run('below min', { fund: FUND }, { usdIn: 499_999n });
   eq(g, '$0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50)', [below.verdict, codes(below.executable)], ['NO_GO', ['BelowMinimum']]);
   const { r: capOver } = await run('cap +1', { fund: FUND }, { usdIn: 2_720_001n });
@@ -388,13 +393,17 @@ async function simulated() {
   eq(g, 'Saturday -> market MARKET_CLOSED, executable GO (the vault does not check hours: advisory, Hermes #13), verdict NO_GO', view(sat), ['NO_GO', 'NO_GO', 'GO', ['MARKET_CLOSED'], []]);
   const satNext = chain.nextMarketOpen(T.saturday);
   eq(g, 'Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory',
-    [sat.retryAfterSec, chain.marketStatus(satNext).open, chain.marketStatus(satNext - 1n).open, sat.retryAdvice?.advisory, /^advisory/.test(sat.retryAdvice?.note ?? '')],
-    [Number(satNext - T.saturday), true, false, true, true]);
+    [sat.retryAfterSec, chain.marketStatus(satNext).open, chain.marketStatus(satNext - 1n).open, sat.retryAdvice?.advisory, /^advisory/.test(sat.retryAdvice?.note ?? ''), sat.needsInflow],
+    [Number(satNext - T.saturday), true, false, true, true, false]);
+  const { r: satBroke } = await run('saturday unfunded', { time: T.saturday });
+  eq(g, 'Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true',
+    [view(satBroke), satBroke.retryAfterSec, satBroke.needsInflow, satBroke.retryAdvice?.byReason],
+    [['NO_GO', 'NO_GO', 'NO_GO', ['MARKET_CLOSED'], ['ExceedsBudget']], Number(satNext - T.saturday), true, { MARKET_CLOSED: Number(satNext - T.saturday), ExceedsBudget: null }]);
 
   const ageCase = async (label, age) => (await run(label, { fund: FUND, updatedAt: T.open - age })).r;
   const old5 = await ageCase('5h', 5n * HOUR);
   eq(g, 'feed 5h old -> FEED_STALE + vault StalePrice', view(old5), ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice']]);
-  eq(g, 'FEED_STALE + StalePrice -> retryAfterSec 300 (advisory)', [old5.retryAfterSec, old5.retryAdvice?.byReason], [300, { FEED_STALE: 300, StalePrice: 300 }]);
+  eq(g, 'FEED_STALE + StalePrice -> retryAfterSec 300 (advisory), no inflow needed', [old5.retryAfterSec, old5.needsInflow, old5.retryAdvice?.byReason], [300, false, { FEED_STALE: 300, StalePrice: 300 }]);
   const marginIn = await ageCase('margin in', 4n * HOUR - 30n);
   eq(g, 'feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5), retry 300',
     [...view(marginIn), marginIn.retryAfterSec], ['NO_GO', 'NO_GO', 'GO', ['FEED_STALE'], [], 300]);
@@ -483,7 +492,7 @@ async function simulated() {
   const { r: recent } = await run('recent block', { fund: FUND, time: wall - 20n, updatedAt: wall - 20n });
   eq(g, 'block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used', [stale.unavailable === true, codes(stale), !!recent.unavailable, codes(recent).includes('BLOCK_STALE')],
     [true, ['BLOCK_STALE'], false, false]);
-  eq(g, 'BLOCK_STALE -> retryAfterSec 15 (advisory)', [stale.retryAfterSec, stale.retryAdvice?.byReason, stale.retryAdvice?.advisory], [15, { BLOCK_STALE: 15 }, true]);
+  eq(g, 'BLOCK_STALE -> retryAfterSec 15 (advisory), needsInflow false', [stale.retryAfterSec, stale.needsInflow, stale.retryAdvice?.byReason, stale.retryAdvice?.advisory], [15, false, { BLOCK_STALE: 15 }, true]);
 
   // Cache: vault parameters are immutable, so a second request reads them with zero RPC calls.
   const c = counting();
