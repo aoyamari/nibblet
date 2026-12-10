@@ -112,6 +112,46 @@ function pure() {
     [at('2025-12-31T16:00:00Z').why, at('2028-01-03T16:00:00Z').why], ['CALENDAR_UNKNOWN', 'CALENDAR_UNKNOWN']);
   eq(g, 'weekend closed', [at('2026-12-12T16:00:00Z').why, at('2027-01-03T16:00:00Z').why], ['WEEKEND', 'WEEKEND']);
 
+  // Advisory retry: the next NYSE open from the block time.
+  const nx = (i) => { const n = chain.nextMarketOpen(ts(i)); return n === null ? null : new Date(Number(n) * 1000).toISOString(); };
+  eq(g, 'next open: Fri 11 Dec 16:30 ET -> Mon 14 Dec 09:30 ET (14:30Z); Sat -> the same Monday; Thu 00:15 ET -> that day 09:30',
+    [nx('2026-12-11T21:30:00Z'), nx('2026-12-12T16:00:00Z'), nx('2026-12-10T05:15:00Z')],
+    ['2026-12-14T14:30:00.000Z', '2026-12-14T14:30:00.000Z', '2026-12-10T14:30:00.000Z']);
+  eq(g, 'next open after an early close: Fri 27 Nov 13:30 ET -> Mon 30 Nov; Thu 24 Dec 14:00 ET -> Mon 28 Dec (25 Dec holiday)',
+    [nx('2026-11-27T18:30:00Z'), nx('2026-12-24T19:00:00Z')], ['2026-11-30T14:30:00.000Z', '2026-12-28T14:30:00.000Z']);
+  eq(g, 'next open across DST: Fri 6 Mar 17:00 EST -> Mon 9 Mar 09:30 EDT (13:30Z); Fri 30 Oct 17:00 EDT -> Mon 2 Nov 09:30 EST (14:30Z)',
+    [nx('2026-03-06T22:00:00Z'), nx('2026-10-30T21:00:00Z')], ['2026-03-09T13:30:00.000Z', '2026-11-02T14:30:00.000Z']);
+  eq(g, 'next open skips holidays: Thu 2 Jul (3 Jul closed) -> Mon 6 Jul; Thu 2 Apr (Good Friday) -> Mon 6 Apr',
+    [nx('2026-07-02T21:00:00Z'), nx('2026-04-02T20:30:00Z')], ['2026-07-06T13:30:00.000Z', '2026-04-06T13:30:00.000Z']);
+  eq(g, 'next open: 09:29 ET -> 60 s later; a next trading day outside the calendar -> null (Fri 31 Dec 2027 after the close, 2025)',
+    [Number(chain.nextMarketOpen(ts('2026-12-08T14:29:00Z')) - ts('2026-12-08T14:29:00Z')), nx('2027-12-31T22:00:00Z'), nx('2025-12-31T16:00:00Z')], [60, null, null]);
+  const ra = (codes, i) => chain.retryAdvice(codes, i === undefined ? undefined : ts(i));
+  eq(g, 'retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15',
+    [ra(['MARKET_CLOSED'], '2026-12-11T21:30:00Z').retryAfterSec, ra(['FEED_STALE', 'StalePrice'], '2026-12-11T21:30:00Z').retryAfterSec, ra(['BLOCK_STALE']).retryAfterSec],
+    [234_000, 300, 15]);
+  eq(g, 'retry takes the largest hint: MARKET_CLOSED 60 s + FEED_STALE 300 -> 300; MARKET_CLOSED Sat + FEED_STALE -> to Monday',
+    [ra(['MARKET_CLOSED', 'FEED_STALE'], '2026-12-08T14:29:00Z'), ra(['MARKET_CLOSED', 'FEED_STALE'], '2026-12-12T16:00:00Z').retryAfterSec],
+    [{ retryAfterSec: 300, byReason: { MARKET_CLOSED: 60, FEED_STALE: 300 } }, 167_400]);
+  eq(g, 'retry null when waiting alone does not help: ExceedsBudget, CapExceeded, BLACKOUT; MARKET_CLOSED + ExceedsBudget -> null, still per reason',
+    [ra(['ExceedsBudget'], '2026-12-08T15:00:00Z').retryAfterSec, ra(['CapExceeded'], '2026-12-08T15:00:00Z').retryAfterSec, ra(['BLACKOUT', 'Blackout'], '2026-12-08T15:00:00Z').retryAfterSec,
+      ra(['MARKET_CLOSED', 'ExceedsBudget'], '2026-12-12T16:00:00Z')],
+    [null, null, null, { retryAfterSec: null, byReason: { MARKET_CLOSED: 167_400, ExceedsBudget: null } }]);
+  eq(g, 'retry: MARKET_CLOSED with no next open in the calendar, or no block time -> null', [ra(['MARKET_CLOSED'], '2027-12-31T22:00:00Z').retryAfterSec, ra(['MARKET_CLOSED']).retryAfterSec], [null, null]);
+  record(g, 'retry note says advisory', /^advisory: /.test(chain.RETRY_NOTE), chain.RETRY_NOTE.slice(0, 40));
+
+  // Premium of the probe fill over the NAV feed: $0.50 at a feed of $100 per raw token (8 decimals), USDC 6 decimals.
+  const pm = (amountOut, uiMultiplier = 10n ** 18n, answer = 10_000_000_000n) => chain.premiumOf({ usdIn: USD, amountOut, answer, feedDecimals: 8, tokenDecimals: 8, usdcDecimals: 6, uiMultiplier });
+  const fields = (p) => (p === null ? null : [p.pricePerShareDex, p.pricePerShareFeed, p.premiumBps, p.premiumUsdPerShare, p.premiumUsdForOrder]);
+  eq(g, 'premium: fill = feed -> 0 bps; 495000 raw (DEX dearer) -> +101 bps, +$1.010101 a share, +$0.005 on the order',
+    [fields(pm(500_000n)), fields(pm(495_000n))],
+    [['100.000000', '100.000000', 0, '0.000000', '0.000000'], ['101.010101', '100.000000', 101, '1.010101', '0.005000']]);
+  eq(g, 'premium negative: 505000 raw (DEX cheaper) -> -99 bps (toward zero), -$0.990099 a share, -$0.005 on the order',
+    fields(pm(505_000n)), ['99.009900', '100.000000', -99, '-0.990099', '-0.005000']);
+  eq(g, 'premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged',
+    fields(pm(495_000n, 8n * 10n ** 18n)), ['12.626262', '12.500000', 101, '0.126262', '0.005000']);
+  eq(g, 'premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null',
+    [fields(pm(495_000n, null)), pm(0n), pm(495_000n, 10n ** 18n, 0n)], [[null, null, 101, null, '0.005000'], null, null]);
+
   const max = 14_400n;
   const fv = (answer, updatedAt) => chain.feedVerdict(answer, updatedAt, 1_000_000n, max).ok;
   eq(g, 'feed: age == maxAge ok, +1s stale', [fv(1n, 1_000_000n - max), fv(1n, 1_000_000n - max - 1n)], [true, false]);
@@ -325,10 +365,18 @@ async function simulated() {
   info.buyGas = { gasUsed: b.gasUsed, gasWithBuffer: b.gasWithBuffer };
   const ignored = await chain.preflight(ctxFor(p), { vault: p.vault, token: NVDAC, usdIn: USD, now: new Date('2026-12-12T16:00:00Z') });
   eq(g, 'a `now` argument is ignored: still GO at the block time (Hermes #12)', [ignored.verdict, ignored.source.blockTime], ['GO', T.open]);
+  eq(g, 'GO carries no retry fields (retryAfterSec is for NO_GO only)', ['retryAfterSec' in go, 'retryAdvice' in go], [false, false]);
+  const mine = chain.premiumOf({ usdIn: USD, amountOut: go.checks.quote.amountOut, answer: A, feedDecimals: 8, tokenDecimals: 8, usdcDecimals: 6, uiMultiplier: go.valuation.uiMultiplier });
+  const vp = go.valuation.pricePerShare;
+  eq(g, 'GO premium: from the probe fill and the feed already read (feed calibrated to the fill: |bps| <= 1); feed price per share = valuation.pricePerShare at 6 decimals',
+    [show(go.premium) === show(mine), Math.abs(go.premium?.premiumBps ?? 99) <= 1, go.premium?.pricePerShareFeed, go.valuation.uiMultiplier > 10n ** 18n],
+    [true, true, `${vp / 10n ** 8n}.${String((vp % 10n ** 8n) / 100n).padStart(6, '0')}`, true]);
 
   // The vault's own rules, through the simulated buy only (Hermes #1, #2, #19): nothing here recomputes them.
   const { r: unfunded } = await run('unfunded', {});
   eq(g, 'unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO', view(unfunded), ['NO_GO', 'GO', 'NO_GO', [], ['ExceedsBudget']]);
+  eq(g, 'ExceedsBudget -> retryAfterSec null (needs inflow, not time), advisory', [unfunded.retryAfterSec, unfunded.retryAdvice?.byReason, unfunded.retryAdvice?.advisory],
+    [null, { ExceedsBudget: null }, true]);
   const { r: below } = await run('below min', { fund: FUND }, { usdIn: 499_999n });
   eq(g, '$0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50)', [below.verdict, codes(below.executable)], ['NO_GO', ['BelowMinimum']]);
   const { r: capOver } = await run('cap +1', { fund: FUND }, { usdIn: 2_720_001n });
@@ -338,21 +386,38 @@ async function simulated() {
 
   const { r: sat } = await run('saturday', { fund: FUND, time: T.saturday });
   eq(g, 'Saturday -> market MARKET_CLOSED, executable GO (the vault does not check hours: advisory, Hermes #13), verdict NO_GO', view(sat), ['NO_GO', 'NO_GO', 'GO', ['MARKET_CLOSED'], []]);
+  const satNext = chain.nextMarketOpen(T.saturday);
+  eq(g, 'Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory',
+    [sat.retryAfterSec, chain.marketStatus(satNext).open, chain.marketStatus(satNext - 1n).open, sat.retryAdvice?.advisory, /^advisory/.test(sat.retryAdvice?.note ?? '')],
+    [Number(satNext - T.saturday), true, false, true, true]);
 
   const ageCase = async (label, age) => (await run(label, { fund: FUND, updatedAt: T.open - age })).r;
-  eq(g, 'feed 5h old -> FEED_STALE + vault StalePrice', view(await ageCase('5h', 5n * HOUR)), ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice']]);
-  eq(g, 'feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5)', view(await ageCase('margin in', 4n * HOUR - 30n)), ['NO_GO', 'NO_GO', 'GO', ['FEED_STALE'], []]);
+  const old5 = await ageCase('5h', 5n * HOUR);
+  eq(g, 'feed 5h old -> FEED_STALE + vault StalePrice', view(old5), ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice']]);
+  eq(g, 'FEED_STALE + StalePrice -> retryAfterSec 300 (advisory)', [old5.retryAfterSec, old5.retryAdvice?.byReason], [300, { FEED_STALE: 300, StalePrice: 300 }]);
+  const marginIn = await ageCase('margin in', 4n * HOUR - 30n);
+  eq(g, 'feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5), retry 300',
+    [...view(marginIn), marginIn.retryAfterSec], ['NO_GO', 'NO_GO', 'GO', ['FEED_STALE'], [], 300]);
   eq(g, 'feed 4h - 60s old -> GO (margin boundary, inclusive)', view(await ageCase('margin edge', 4n * HOUR - 60n)), ['GO', 'GO', 'GO', [], []]);
   eq(g, 'feed updatedAt 1h in the future -> FEED_STALE + StalePrice', view((await run('future', { fund: FUND, updatedAt: T.open + HOUR })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice']]);
   const { r: zero } = await run('answer 0', { fund: FUND, answer: 0n });
-  eq(g, 'feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped', [...view(zero), zero.checks.quote.skipped], ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice'], true]);
+  eq(g, 'feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped, no premium', [...view(zero), zero.checks.quote.skipped, zero.premium], ['NO_GO', 'NO_GO', 'NO_GO', ['FEED_STALE'], ['StalePrice'], true, null]);
 
+  const minus3 = (await run('-3%', { fund: FUND, answer: (A * 97n) / 100n })).r;
   eq(g, 'feed -3% -> market DEVIATION; the buy reverts in the router (amountOutMinimum) -> EXTERNAL_REVERT',
-    view((await run('-3%', { fund: FUND, answer: (A * 97n) / 100n })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['DEVIATION'], ['EXTERNAL_REVERT']]);
+    view(minus3), ['NO_GO', 'NO_GO', 'NO_GO', ['DEVIATION'], ['EXTERNAL_REVERT']]);
+  record(g, 'feed -3% (DEX dearer than the feed) -> premium on a NO_GO too: +305..+312 bps, order premium > 0, DEX price > feed price',
+    minus3.premium?.premiumBps >= 305 && minus3.premium?.premiumBps <= 312 && !minus3.premium.premiumUsdForOrder.startsWith('-') && minus3.premium.premiumUsdForOrder !== '0.000000'
+      && Number(minus3.premium.pricePerShareDex) > Number(minus3.premium.pricePerShareFeed) && minus3.retryAfterSec === null, show(minus3.premium));
   eq(g, 'feed +3% -> market DEVIATION + vault Deviation', view((await run('+3%', { fund: FUND, answer: (A * 103n) / 100n })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['DEVIATION'], ['Deviation']]);
-  eq(g, 'feed +1.5% -> GO (inside ±2% on both sides)', view((await run('+1.5%', { fund: FUND, answer: (A * 1015n) / 1000n })).r), ['GO', 'GO', 'GO', [], []]);
+  const plus15 = (await run('+1.5%', { fund: FUND, answer: (A * 1015n) / 1000n })).r;
+  eq(g, 'feed +1.5% -> GO (inside ±2% on both sides)', view(plus15), ['GO', 'GO', 'GO', [], []]);
+  record(g, 'feed +1.5% (DEX cheaper than the feed) -> negative premium: -151..-144 bps, negative per share and for the order',
+    plus15.premium?.premiumBps >= -151 && plus15.premium?.premiumBps <= -144 && plus15.premium.premiumUsdPerShare.startsWith('-') && plus15.premium.premiumUsdForOrder.startsWith('-'),
+    show(plus15.premium));
   eq(g, 'feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3)', view((await run('expected 0', { fund: FUND, answer: 10n ** 30n })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['EXPECTED_ZERO'], ['ZeroAmount']]);
-  eq(g, 'owner blackout -> BLACKOUT + vault Blackout', view((await run('blackout', { fund: FUND, blackout: T.open + HOUR })).r), ['NO_GO', 'NO_GO', 'NO_GO', ['BLACKOUT'], ['Blackout']]);
+  const black0 = (await run('blackout', { fund: FUND, blackout: T.open + HOUR })).r;
+  eq(g, 'owner blackout -> BLACKOUT + vault Blackout, retry null', [...view(black0), black0.retryAfterSec], ['NO_GO', 'NO_GO', 'NO_GO', ['BLACKOUT'], ['Blackout'], null]);
 
   const pf = (extra) => chain.preflight(ctxFor(p), { vault: p.vault, token: NVDAC, usdIn: USD, ...extra });
   eq(g, 'token not on the allowlist -> NOT_ALLOWED', codes(await pf({ token: AAPLC })), ['NOT_ALLOWED']);
@@ -418,6 +483,7 @@ async function simulated() {
   const { r: recent } = await run('recent block', { fund: FUND, time: wall - 20n, updatedAt: wall - 20n });
   eq(g, 'block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used', [stale.unavailable === true, codes(stale), !!recent.unavailable, codes(recent).includes('BLOCK_STALE')],
     [true, ['BLOCK_STALE'], false, false]);
+  eq(g, 'BLOCK_STALE -> retryAfterSec 15 (advisory)', [stale.retryAfterSec, stale.retryAdvice?.byReason, stale.retryAdvice?.advisory], [15, { BLOCK_STALE: 15 }, true]);
 
   // Cache: vault parameters are immutable, so a second request reads them with zero RPC calls.
   const c = counting();

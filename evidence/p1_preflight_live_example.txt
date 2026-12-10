@@ -1,0 +1,88 @@
+Paket 1 example, 2026-12-10T06:47:34Z: lib/chain.mjs preflight() READ ONLY against the live Base mainnet vault
+(eth_call / eth_simulateV1 only, nothing signed or sent; script /tmp scratch p1_example.mjs, body = what server.mjs sends, trimmed to the main fields).
+Both NO_GO: market closed (before the open) AND the vault budget (/bin/bash.277 left) is under a $0.50 buy, so retryAfterSec is null while byReason still shows the market part.
+
+{
+ "request": {
+  "token": "NVDAc",
+  "tokenAddress": "0xb20000000000000000000078ee7ce2fE4908108C",
+  "usd": "0.5"
+ },
+ "verdict": "NO_GO",
+ "marketVerdict": "NO_GO",
+ "executableVerdict": "NO_GO",
+ "reasons": [
+  {
+   "code": "MARKET_CLOSED",
+   "why": "BEFORE_OPEN",
+   "newYork": "2026-12-10 Thu 01:47"
+  },
+  {
+   "code": "ExceedsBudget"
+  }
+ ],
+ "source": {
+  "chainId": 8453,
+  "block": "68474338",
+  "blockTime": "1796885243"
+ },
+ "retryAfterSec": null,
+ "retryAdvice": {
+  "advisory": true,
+  "byReason": {
+   "MARKET_CLOSED": 27757,
+   "ExceedsBudget": null
+  },
+  "note": "advisory: seconds from the block of this answer until asking again could give another verdict; MARKET_CLOSED = until the next NYSE open (09:30 New York time, NYSE calendar), FEED_STALE = 300 (NAV feeds update on their own schedule), BLOCK_STALE = 15. null = time alone will not change it (the vault needs inflow for budget or cap, or the cause has no known end). The largest hint wins; any null makes the total null. Nothing retries for you."
+ },
+ "premium": {
+  "pricePerShareDex": "133.221502",
+  "pricePerShareFeed": "132.864716",
+  "premiumBps": 26,
+  "premiumUsdPerShare": "0.356785",
+  "premiumUsdForOrder": "0.001339",
+  "basis": "probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer"
+ }
+}
+{
+ "request": {
+  "token": "AAPLc",
+  "tokenAddress": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+  "usd": "0.5"
+ },
+ "verdict": "NO_GO",
+ "marketVerdict": "NO_GO",
+ "executableVerdict": "NO_GO",
+ "reasons": [
+  {
+   "code": "MARKET_CLOSED",
+   "why": "BEFORE_OPEN",
+   "newYork": "2026-12-10 Thu 01:47"
+  },
+  {
+   "code": "ExceedsBudget"
+  }
+ ],
+ "source": {
+  "chainId": 8453,
+  "block": "68474339",
+  "blockTime": "1796885243"
+ },
+ "retryAfterSec": null,
+ "retryAdvice": {
+  "advisory": true,
+  "byReason": {
+   "MARKET_CLOSED": 27757,
+   "ExceedsBudget": null
+  },
+  "note": "advisory: seconds from the block of this answer until asking again could give another verdict; MARKET_CLOSED = until the next NYSE open (09:30 New York time, NYSE calendar), FEED_STALE = 300 (NAV feeds update on their own schedule), BLOCK_STALE = 15. null = time alone will not change it (the vault needs inflow for budget or cap, or the cause has no known end). The largest hint wins; any null makes the total null. Nothing retries for you."
+ },
+ "premium": {
+  "pricePerShareDex": "348.126788",
+  "pricePerShareFeed": "348.935740",
+  "premiumBps": -23,
+  "premiumUsdPerShare": "-0.808951",
+  "premiumUsdForOrder": "-0.001161",
+  "basis": "probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer"
+ }
+}

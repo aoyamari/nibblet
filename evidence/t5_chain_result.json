@@ -1,21 +1,21 @@
 {
- "at": "2026-12-10T00:24:57.359Z",
+ "at": "2026-12-10T06:42:19.408Z",
  "rpc": "default public Base RPC (URL not recorded)",
- "passed": 87,
+ "passed": 109,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
   "fixtureQuote": {
    "ok": true,
    "amountOut": "373476",
-   "gasUsed": "206547"
+   "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "68359514",
-   "amountOut": "367167",
-   "feedAnswer": "13653340723",
-   "feedExpected": "366210",
-   "deviationBps": 26
+   "block": "68472716",
+   "amountOut": "375800",
+   "feedAnswer": "13293618990",
+   "feedExpected": "376120",
+   "deviationBps": -8
   },
   "times": {
    "open": "1797004800",
@@ -95,6 +95,90 @@
    "case": "weekend closed",
    "pass": true,
    "detail": "got [\"WEEKEND\",\"WEEKEND\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "next open: Fri 11 Dec 16:30 ET -> Mon 14 Dec 09:30 ET (14:30Z); Sat -> the same Monday; Thu 00:15 ET -> that day 09:30",
+   "pass": true,
+   "detail": "got [\"2026-12-14T14:30:00.000Z\",\"2026-12-14T14:30:00.000Z\",\"2026-12-10T14:30:00.000Z\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "next open after an early close: Fri 27 Nov 13:30 ET -> Mon 30 Nov; Thu 24 Dec 14:00 ET -> Mon 28 Dec (25 Dec holiday)",
+   "pass": true,
+   "detail": "got [\"2026-11-30T14:30:00.000Z\",\"2026-12-28T14:30:00.000Z\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "next open across DST: Fri 6 Mar 17:00 EST -> Mon 9 Mar 09:30 EDT (13:30Z); Fri 30 Oct 17:00 EDT -> Mon 2 Nov 09:30 EST (14:30Z)",
+   "pass": true,
+   "detail": "got [\"2026-03-09T13:30:00.000Z\",\"2026-11-02T14:30:00.000Z\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "next open skips holidays: Thu 2 Jul (3 Jul closed) -> Mon 6 Jul; Thu 2 Apr (Good Friday) -> Mon 6 Apr",
+   "pass": true,
+   "detail": "got [\"2026-07-06T13:30:00.000Z\",\"2026-04-06T13:30:00.000Z\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "next open: 09:29 ET -> 60 s later; a next trading day outside the calendar -> null (Fri 31 Dec 2027 after the close, 2025)",
+   "pass": true,
+   "detail": "got [60,null,null]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15",
+   "pass": true,
+   "detail": "got [234000,300,15]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry takes the largest hint: MARKET_CLOSED 60 s + FEED_STALE 300 -> 300; MARKET_CLOSED Sat + FEED_STALE -> to Monday",
+   "pass": true,
+   "detail": "got [{\"retryAfterSec\":300,\"byReason\":{\"MARKET_CLOSED\":60,\"FEED_STALE\":300}},167400]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry null when waiting alone does not help: ExceedsBudget, CapExceeded, BLACKOUT; MARKET_CLOSED + ExceedsBudget -> null, still per reason",
+   "pass": true,
+   "detail": "got [null,null,null,{\"retryAfterSec\":null,\"byReason\":{\"MARKET_CLOSED\":167400,\"ExceedsBudget\":null}}]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry: MARKET_CLOSED with no next open in the calendar, or no block time -> null",
+   "pass": true,
+   "detail": "got [null,null]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry note says advisory",
+   "pass": true,
+   "detail": "advisory: seconds from the block of this"
+  },
+  {
+   "group": "A pure",
+   "case": "premium: fill = feed -> 0 bps; 495000 raw (DEX dearer) -> +101 bps, +$1.010101 a share, +$0.005 on the order",
+   "pass": true,
+   "detail": "got [[\"100.000000\",\"100.000000\",0,\"0.000000\",\"0.000000\"],[\"101.010101\",\"100.000000\",101,\"1.010101\",\"0.005000\"]]"
+  },
+  {
+   "group": "A pure",
+   "case": "premium negative: 505000 raw (DEX cheaper) -> -99 bps (toward zero), -$0.990099 a share, -$0.005 on the order",
+   "pass": true,
+   "detail": "got [\"99.009900\",\"100.000000\",-99,\"-0.990099\",\"-0.005000\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged",
+   "pass": true,
+   "detail": "got [\"12.626262\",\"12.500000\",101,\"0.126262\",\"0.005000\"]"
+  },
+  {
+   "group": "A pure",
+   "case": "premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null",
+   "pass": true,
+   "detail": "got [[null,null,101,null,\"0.005000\"],null,null]"
   },
   {
    "group": "A pure",
@@ -274,13 +358,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 68359514, head 68359517..68359517"
+   "detail": "pinned 68472716, head 68472719..68472719"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 367167 vs feed 366210 (26 bps)"
+   "detail": "out 375800 vs feed 376120 (-8 bps)"
   },
   {
    "group": "C live smoke",
@@ -368,9 +452,27 @@
   },
   {
    "group": "D vault in simulation",
+   "case": "GO carries no retry fields (retryAfterSec is for NO_GO only)",
+   "pass": true,
+   "detail": "got [false,false]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "GO premium: from the probe fill and the feed already read (feed calibrated to the fill: |bps| <= 1); feed price per share = valuation.pricePerShare at 6 decimals",
+   "pass": true,
+   "detail": "got [true,true,\"133.805431\",true]"
+  },
+  {
+   "group": "D vault in simulation",
    "case": "unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO",
    "pass": true,
    "detail": "got [\"NO_GO\",\"GO\",\"NO_GO\",[],[\"ExceedsBudget\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "ExceedsBudget -> retryAfterSec null (needs inflow, not time), advisory",
+   "pass": true,
+   "detail": "got [null,{\"ExceedsBudget\":null},true]"
   },
   {
    "group": "D vault in simulation",
@@ -392,15 +494,27 @@
   },
   {
    "group": "D vault in simulation",
+   "case": "Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory",
+   "pass": true,
+   "detail": "got [167400,true,false,true,true]"
+  },
+  {
+   "group": "D vault in simulation",
    "case": "feed 5h old -> FEED_STALE + vault StalePrice",
    "pass": true,
    "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"FEED_STALE\"],[\"StalePrice\"]]"
   },
   {
    "group": "D vault in simulation",
-   "case": "feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5)",
+   "case": "FEED_STALE + StalePrice -> retryAfterSec 300 (advisory)",
    "pass": true,
-   "detail": "got [\"NO_GO\",\"NO_GO\",\"GO\",[\"FEED_STALE\"],[]]"
+   "detail": "got [300,{\"FEED_STALE\":300,\"StalePrice\":300}]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5), retry 300",
+   "pass": true,
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"GO\",[\"FEED_STALE\"],[],300]"
   },
   {
    "group": "D vault in simulation",
@@ -416,15 +530,21 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped",
+   "case": "feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped, no premium",
    "pass": true,
-   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"FEED_STALE\"],[\"StalePrice\"],true]"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"FEED_STALE\"],[\"StalePrice\"],true,null]"
   },
   {
    "group": "D vault in simulation",
    "case": "feed -3% -> market DEVIATION; the buy reverts in the router (amountOutMinimum) -> EXTERNAL_REVERT",
    "pass": true,
    "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"DEVIATION\"],[\"EXTERNAL_REVERT\"]]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "feed -3% (DEX dearer than the feed) -> premium on a NO_GO too: +305..+312 bps, order premium > 0, DEX price > feed price",
+   "pass": true,
+   "detail": "{\"pricePerShareDex\":\"133.805431\",\"pricePerShareFeed\":\"129.791268\",\"premiumBps\":309,\"premiumUsdPerShare\":\"4.014162\",\"premiumUsdForOrder\":\"0.015000\",\"basis\":\"probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer\"}"
   },
   {
    "group": "D vault in simulation",
@@ -440,15 +560,21 @@
   },
   {
    "group": "D vault in simulation",
+   "case": "feed +1.5% (DEX cheaper than the feed) -> negative premium: -151..-144 bps, negative per share and for the order",
+   "pass": true,
+   "detail": "{\"pricePerShareDex\":\"133.805431\",\"pricePerShareFeed\":\"135.812513\",\"premiumBps\":-147,\"premiumUsdPerShare\":\"-2.007081\",\"premiumUsdForOrder\":\"-0.007499\",\"basis\":\"probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer\"}"
+  },
+  {
+   "group": "D vault in simulation",
    "case": "feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3)",
    "pass": true,
    "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"EXPECTED_ZERO\"],[\"ZeroAmount\"]]"
   },
   {
    "group": "D vault in simulation",
-   "case": "owner blackout -> BLACKOUT + vault Blackout",
+   "case": "owner blackout -> BLACKOUT + vault Blackout, retry null",
    "pass": true,
-   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"BLACKOUT\"],[\"Blackout\"]]"
+   "detail": "got [\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"BLACKOUT\"],[\"Blackout\"],null]"
   },
   {
    "group": "D vault in simulation",
@@ -554,6 +680,12 @@
   },
   {
    "group": "D vault in simulation",
+   "case": "BLOCK_STALE -> retryAfterSec 15 (advisory)",
+   "pass": true,
+   "detail": "got [15,{\"BLOCK_STALE\":15},true]"
+  },
+  {
+   "group": "D vault in simulation",
    "case": "vaultParams cached: second read makes 0 RPC calls and returns the same frozen object",
    "pass": true,
    "detail": "0 calls"
@@ -568,7 +700,7 @@
    "group": "E leaks",
    "case": "neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6)",
    "pass": true,
-   "detail": "86 lines checked"
+   "detail": "108 lines checked"
   }
  ]
 }

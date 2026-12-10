@@ -20,6 +20,9 @@
 // The verdict (lib/chain.mjs): GO only when the market checks pass AND vault.buy(token, usd) simulated from the
 // vault's agent at the same block succeeds with the right balance changes. Time is the block's, never the request's.
 // Responses carry stable codes only; the redacted detail of a failed read goes to the log, never to the buyer.
+// A NO_GO also carries retryAfterSec + retryAdvice (advisory, from the block time; null = waiting alone will not change
+// it), and every answer with a probe fill carries premium (DEX vs NAV feed per UI share). A 503 with a hint sets the
+// Retry-After header to it.
 //
 // One EIP-3009 authorization (payer, nonce) buys one answer:
 //   - nonce must be 32 bytes of lowercase hex, else the standard 402 (PAYMENT-REQUIRED) before the facilitator.
@@ -284,6 +287,8 @@ export function createApp({
           example: {
             verdict: 'NO_GO', marketVerdict: 'NO_GO', executableVerdict: 'GO',
             reasons: [{ code: 'MARKET_CLOSED', why: 'WEEKEND', newYork: '2026-12-12 Sat 11:00' }], warnings: [], flags: [],
+            retryAfterSec: 167400, retryAdvice: { advisory: true, byReason: { MARKET_CLOSED: 167400 } },
+            premium: { pricePerShareDex: '101.010101', pricePerShareFeed: '100.000000', premiumBps: 101, premiumUsdPerShare: '1.010101', premiumUsdForOrder: '0.005000' },
           },
         },
       }),
@@ -780,6 +785,8 @@ export function createApp({
     if (r.unavailable) {
       // >= 400: the middleware cancels settlement, so the buyer is not charged for a failed read.
       emit({ event: 'preflight_unavailable', code: r.reasons[0]?.code, detail: chain.redact(r.internal) });
+      // The advisory hint as the HTTP header too, when there is one (BLOCK_STALE: 15 s); a 200 NO_GO keeps it in the body.
+      if (Number.isInteger(r.retryAfterSec)) res.set('Retry-After', String(r.retryAfterSec));
       res.status(503).type('json').send(chain.toJson({ error: 'chain data unavailable, not charged; retry', ...body }));
       return;
     }

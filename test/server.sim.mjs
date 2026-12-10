@@ -125,8 +125,8 @@ const harness = async (msg) => {
 // ------------------------------------------------------------------ setup: vault in simulation, funded buyers
 
 let C; let pub; let head; let fac; let base; let mainApp; let usdcName; let usdcVersion; let vault; let minBuy;
-let buyerA; let buyerB; let buyerC; let poor; let open; let sat; let slowPub;
-const mode = { rpcDown: false, saturday: false };
+let buyerA; let buyerB; let buyerC; let poor; let open; let sat; let stale; let slowPub;
+const mode = { rpcDown: false, saturday: false, stale: false };
 const probeMode = { down: false };
 let appArgs;
 
@@ -191,7 +191,10 @@ async function setup() {
   const roles = { owner: S.fresh(), agent: S.fresh(), opex: S.fresh() };
   open = S.vaultPrelude(C, { ...roles, time: T.open, answer, fund: 10_000_000n });
   sat = S.vaultPrelude(C, { ...roles, time: T.saturday, answer, fund: 10_000_000n });
-  for (const [label, p] of [['open', open], ['saturday', sat]]) {
+  // A block 120 s behind the wall clock (more by the time it is used): the preflight refuses it as BLOCK_STALE.
+  const wall = BigInt(Math.floor(Date.now() / 1000));
+  stale = S.vaultPrelude(C, { ...roles, time: wall - 120n, updatedAt: wall - 120n, answer, fund: 10_000_000n });
+  for (const [label, p] of [['open', open], ['saturday', sat], ['stale', stale]]) {
     if ((await S.preludeFails(pub, FIX, p.blocks)) >= 0) await harness(`prelude ${label} failed`);
   }
   vault = open.vault;
@@ -213,7 +216,7 @@ async function setup() {
     network: NETWORK, vault, usdc: USDC, usdcDomain: { name: usdcName, version: usdcVersion }, price: PRICE, minBuy,
     tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: SIM_VERIFY_MS }),
     settleFacilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: DEFAULT_LIMITS.settleTimeoutMs }),
-    chainCtx: () => (mode.rpcDown ? chain.context(fakePub, { block: FIX }) : chain.context(pub, { block: FIX, prelude: (mode.saturday ? sat : open).blocks })),
+    chainCtx: () => (mode.rpcDown ? chain.context(fakePub, { block: FIX }) : chain.context(pub, { block: FIX, prelude: (mode.saturday ? sat : mode.stale ? stale : open).blocks })),
     settlementProbe: chainSettlementProbe(probeClient(), USDC),
     limits: { unpaidPerMin: 100_000, paidPerMin: 100_000, verifyTimeoutMs: SIM_VERIFY_MS }, // the suite itself is one IP; limits get their own instance
     log: (l) => logs.push(l),
@@ -395,6 +398,11 @@ async function paidPaths() {
       && lim.deviationBps === '200' && lim.minBuy === '500000' && lim.capBps === '4000' && ok.body.request?.token === 'NVDAc' && ok.body.request?.usd === '0.5',
     `market ${ok.body.marketVerdict}, executable ${ok.body.executableVerdict}, buy gas ${ok.body.checks?.buy?.gasUsed}, deviationBps ${typeof lim.deviationBps} ${lim.deviationBps}`);
   record(g, 'source = the pinned block, time = its timestamp; the request has no clock (Hermes #12)', ok.body.source?.block === String(FIX) && ok.body.source?.blockTime === String(info.times.open));
+  const pm = ok.body.premium ?? {};
+  record(g, 'GO answer: premium of the probe fill over the NAV feed (USD strings, signed integer bps); no retryAfterSec, no Retry-After header',
+    ['pricePerShareDex', 'pricePerShareFeed', 'premiumUsdPerShare', 'premiumUsdForOrder'].every((k) => /^-?\d+\.\d{6}$/.test(pm[k] ?? '')) && Number.isInteger(pm.premiumBps)
+      && Math.abs(pm.premiumBps) <= 1 && !('retryAfterSec' in ok.body) && !('retryAdvice' in ok.body) && ok.retryAfter === null,
+    chain.toJson(pm));
 
   // Flag 6: the settlement is EIP-3009, so USDC emits AuthorizationUsed and Transfer(buyer -> vault, price).
   const auth = pay.payload.payload.authorization;
@@ -514,6 +522,21 @@ async function paidPaths() {
   record(g, 'Saturday block -> 200 NO_GO MARKET_CLOSED (executable GO: the vault ignores hours), settled (the verdict is what is sold)',
     satR.status === 200 && satR.body.verdict === 'NO_GO' && codesOf(satR.body).join() === 'MARKET_CLOSED' && satR.body.executableVerdict === 'GO' && fac.stats.settled === s1 + 2,
     `${satR.status} ${satR.body.verdict} ${codesOf(satR.body)} executable ${satR.body.executableVerdict}`);
+  const satNext = chain.nextMarketOpen(info.times.saturday);
+  record(g, 'Saturday NO_GO: retryAfterSec = seconds from the block time to the next NYSE open, advisory note, in the body only (no Retry-After on a 200)',
+    satR.body.retryAfterSec === Number(satNext - info.times.saturday) && satR.body.retryAdvice?.advisory === true && /^advisory/.test(satR.body.retryAdvice?.note ?? '')
+      && satR.body.retryAdvice?.byReason?.MARKET_CLOSED === satR.body.retryAfterSec && satR.retryAfter === null,
+    `retryAfterSec ${satR.body.retryAfterSec} want ${satNext - info.times.saturday}, header ${satR.retryAfter}`);
+  record(g, 'RPC down (DATA_UNAVAILABLE) -> retryAfterSec null, no Retry-After header (no known end)', down.body.retryAfterSec === null && down.retryAfter === null, `${down.body.retryAfterSec} ${down.retryAfter}`);
+
+  // A block too far behind the wall clock: 503 BLOCK_STALE, not charged, the advisory 15 s also as Retry-After.
+  mode.stale = true;
+  const stSettle = fac.stats.settle;
+  const blk = await send((await paymentFor(buyerB)).headers);
+  mode.stale = false;
+  record(g, 'stale block after a valid payment -> 503 BLOCK_STALE, retryAfterSec 15 and Retry-After: 15, settle never called (not charged)',
+    blk.status === 503 && codesOf(blk.body).join() === 'BLOCK_STALE' && blk.body.retryAfterSec === 15 && blk.retryAfter === '15' && fac.stats.settle === stSettle,
+    `${blk.status} ${codesOf(blk.body)} retryAfterSec ${blk.body.retryAfterSec} header ${blk.retryAfter}`);
   record(g, 'every reason in every answer is a stable code with structured fields, no raw detail text (Hermes #16)',
     [ok, satR, down].every((x) => (x.body.reasons ?? []).every((r) => /^[A-Za-z_]+$/.test(r.code) && !('detail' in r))));
 
