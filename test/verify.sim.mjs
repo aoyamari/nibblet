@@ -90,10 +90,10 @@ const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64');
 function pure() {
   const g = 'A pure';
   eq(g, 'usd: 2100000 -> 2.10, 10000 -> 0.01, 633000 -> 0.633, 0 -> 0.00, 1 -> 0.000001', [2_100_000n, 10_000n, 633_000n, 0n, 1n].map(usd), ['2.10', '0.01', '0.633', '0.00', '0.000001']);
-  eq(g, 'labels are the decided wording', [LABELS.seed, LABELS.selfPayment, LABELS.direct], ['builder seed, not revenue', 'self-payment, test not traction', 'eip3009-direct, not revenue']);
+  eq(g, 'labels are the decided wording', [LABELS.seed, LABELS.selfPayment, LABELS.direct], ['builder seed, not revenue', 'self-payment by builder or vault roles, not customer revenue', 'eip3009-direct, not revenue']);
   eq(g, 'x402: AuthorizationUsed by the sender right before the Transfer, from a customer, sent by a facilitator signer -> x402, "x402 payment"',
     classOf([authLog(CUST, 4), transferLog(CUST, VAULT, 10_000n, 5)], CUST, 5), ['x402', false, LABELS.x402]);
-  eq(g, 'x402 from the owner, the agent, the opex wallet or the deployer -> self-payment, "self-payment, test not traction"',
+  eq(g, 'x402 from the owner, the agent, the opex wallet or the deployer -> self-payment, "self-payment by builder or vault roles, not customer revenue"',
     [OWNER, AGENT, OPEX, DEPLOYER].map((a) => classOf([authLog(a, 0), transferLog(a, VAULT, 10_000n, 1)], a, 1)), [OWNER, AGENT, OPEX, DEPLOYER].map(() => ['x402', true, LABELS.selfPayment]));
   // Hermes T8 F1/F2: anyone can submit a signed EIP-3009 authorization; revenue only through a facilitator or our settle record.
   const custPay = [authLog(CUST, 4), transferLog(CUST, VAULT, 10_000n, 5)];

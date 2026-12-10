@@ -119,7 +119,7 @@ async function finish(s, state) {
   const fee = landed.gasUsed * landed.effectiveGasPrice + (landed.l1Fee ?? 0n);
   writeFileSync(`${EVIDENCE}.tmp`, json({
     label: LABEL,
-    note: 'One plain USDC transfer() from the vault owner to the mainnet vault, to fund the first on-chain buy. It is not revenue: x402 revenue is the $0.01 gate self-payment (test, not traction). Kept in the vault for good except the 10% opex; see README "Mainnet money".',
+    note: 'One plain USDC transfer() from the vault owner to the mainnet vault, to fund the first on-chain buy. It is not revenue: x402 revenue is the $0.01 gate self-payment (test, not customer revenue). Kept in the vault for good except the 10% opex; see README "Mainnet money".',
     at: new Date().toISOString(), network: `eip155:${CHAIN_ID}`, token: USDC, from: s.owner, to: s.vault, amount: AMOUNT, amountUsd: usd(AMOUNT),
     tx: state.hash, block: landed.blockNumber, explorer: `https://basescan.org/tx/${state.hash}`, nonce: state.nonce,
     gasUsed: landed.gasUsed, effectiveGasPrice: landed.effectiveGasPrice, l1Fee: landed.l1Fee ?? null, feeWei: fee,

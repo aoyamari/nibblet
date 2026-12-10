@@ -1,5 +1,5 @@
 // Mainnet $0.01 gate: ONE real x402 payment to the live preflight on Base mainnet, then an on-chain check of it.
-// LABEL: test, not traction. The payer is the vault owner/deployer, the only VPS wallet holding mainnet USDC, so this
+// LABEL: test, not customer revenue. The payer is the vault owner/deployer, the only VPS wallet holding mainnet USDC, so this
 // is a self-payment that proves the payment path, not a customer. Its key is read in-process by lib/chain.mjs and is
 // never printed. lab/p4.mjs is not used and not changed.
 //
@@ -29,7 +29,7 @@ const VAULT = '0x66e05A882AB4C08E404c59E56399b74EE9A5626B';
 const PRICE = 10_000n; // $0.01, USDC 6 decimals
 const PAYER = { address: '0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE', envFile: '.env.p4', keyVar: 'P4_PRIVATE_KEY' };
 const PAYER_ROLE = 'vault owner/deployer (the only VPS wallet holding mainnet USDC): a self-payment, not a customer';
-const LABEL = 'test, not traction';
+const LABEL = 'test, not customer revenue';
 const STATE = `${ROOT}state/gate-${CHAIN_ID}.json`;
 const EVIDENCE = `${ROOT}evidence/mainnet_gate.json`;
 const LOG_CHUNK = 10_000n;

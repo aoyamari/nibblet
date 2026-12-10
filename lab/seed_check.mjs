@@ -14,7 +14,7 @@
 // A seed sent through an EIP-3009 wallet would be listed as a payment and claimed as one: send it as a plain transfer.
 // --from counts only plain transfers from that address as seed; other plain transfers are listed apart.
 //
-// Why a seed (decided 2026-12-09): x402 revenue is $0.01, the gate self-payment (test, not traction). MIN_BUY 500000
+// Why a seed (decided 2026-12-09): x402 revenue is $0.01, the gate self-payment (test, not customer revenue). MIN_BUY 500000
 // is a constant (contracts/Vault.sol:138) and the 40% per-token cap (:137, :336) means a first $0.50 buy needs an
 // invest budget of at least $1.25. The vault has no withdraw path, so the reserve and the shares stay locked for good.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs';
@@ -190,11 +190,11 @@ async function main(argv) {
   const allPass = checks.every((c) => c.pass);
   const out = {
     label: LABEL,
-    note: 'USDC the builder sent to the vault with a plain transfer to fund the first on-chain buy. It is not revenue: x402 revenue is the payments listed, today only the $0.01 gate self-payment (test, not traction). MIN_BUY 500000 is a constant (contracts/Vault.sol:138) and the 40% cap (:137, :336) needs an invest budget of at least $1.25 for a first $0.50 buy, which is why a seed exists. The vault has no withdraw path: the 30% reserve and every share bought stay locked for good, and the 10% opex (at most $0.20 a day) goes to the opexWallet.',
+    note: 'USDC the builder sent to the vault with a plain transfer to fund the first on-chain buy. It is not revenue: x402 revenue is the payments listed, today only the $0.01 gate self-payment (test, not customer revenue). MIN_BUY 500000 is a constant (contracts/Vault.sol:138) and the 40% cap (:137, :336) needs an invest budget of at least $1.25 for a first $0.50 buy, which is why a seed exists. The vault has no withdraw path: the 30% reserve and every share bought stay locked for good, and the 10% opex (at most $0.20 a day) goes to the opexWallet.',
     at: new Date().toISOString(), network: `eip155:${CHAIN_ID}`, vault: VAULT, usdc: USDC, scanned: { from: deployBlock, to: pin },
     decidedSeed: DECIDED_SEED, seedFrom: seedFrom ? getAddress(seedFrom) : null,
     seed: { total: seedTotal, totalUsd: usd(seedTotal), transfers: seeds },
-    revenue: { label: 'x402 payments (EIP-3009), the gate self-payment included: test, not traction', total: paymentTotal, totalUsd: usd(paymentTotal), gateTx: gate.settleTx, gateLabel: gate.label, transfers: payments },
+    revenue: { label: 'x402 payments (EIP-3009), the gate self-payment included: test, not customer revenue', total: paymentTotal, totalUsd: usd(paymentTotal), gateTx: gate.settleTx, gateLabel: gate.label, transfers: payments },
     otherPlainTransfers: otherPlain,
     vaultNow, balances: { ...balances, usdcIn: totalIn, usdcOut: totalOut }, allocateNow: split,
     // Only opex ever leaves the vault; reserve, unspent budget and every share bought stay for good (no withdraw path).
