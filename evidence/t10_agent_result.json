@@ -1,11 +1,11 @@
 {
- "at": "2026-12-09T22:44:53.881Z",
- "passed": 128,
+ "at": "2026-12-10T00:22:07.365Z",
+ "passed": 133,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
   "times": {
-   "open": "1796918400",
+   "open": "1797004800",
    "saturday": "1797091200"
   },
   "tokens": [
@@ -19,7 +19,7 @@
    "29029935669"
   ],
   "mainFlow": {
-   "vault": "0x34138554504751B1cadB6bc59Ec551B955f9C2db",
+   "vault": "0x347065691913F9Ccf3fA618Fcfff9dfD7F880acF",
    "txs": 5
   },
   "lockChildren": [
@@ -27,30 +27,30 @@
     "code": 2,
     "signed": 0,
     "sendRaw": 0,
-    "ms": 27,
+    "ms": 33,
     "refused": true
    },
    {
     "code": 0,
     "signed": 4,
     "sendRaw": 4,
-    "ms": 2415,
+    "ms": 1692,
     "refused": false
    }
   ],
   "refsFlood": {
-   "gas": "13135651",
-   "gasUsed": "10508521",
+   "gas": "13138586",
+   "gasUsed": "10510869",
    "cap": "14000000"
   },
   "refs201": {
-   "gas": "13138561",
-   "gasUsed": "10510849",
+   "gas": "13138676",
+   "gasUsed": "10510941",
    "why": null
   },
   "sepolia": {
    "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
-   "block": "69672078",
+   "block": "69701245",
    "inflow": "10000",
    "refs": [
     "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
@@ -66,17 +66,17 @@
    "cross": [
     {
      "step": "state",
-     "block": "69672078",
+     "block": "69701245",
      "ok": true
     },
     {
      "step": "allocate",
-     "block": "69672078",
+     "block": "69701245",
      "ok": true
     },
     {
      "step": "buys",
-     "block": "69672114",
+     "block": "69701282",
      "ok": true
     }
    ],
@@ -182,6 +182,12 @@
   },
   {
    "group": "A pure",
+   "case": "config (ref floor): REF_FLOOR is $0.01; a server priceUsd under it ($0.009) is refused (every x402 payment would be dust); $0.01 is accepted",
+   "pass": true,
+   "detail": "got [\"10000\",true,\"0.01\",\"0.01\"]"
+  },
+  {
+   "group": "A pure",
    "case": "mainnet and Sepolia agent configs: crossRpc on another provider than the server RPC, close margin 900 s",
    "pass": true,
    "detail": "got [[true,\"900\"],[true,\"900\"]]"
@@ -190,7 +196,7 @@
    "group": "B cycles",
    "case": "dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed",
    "pass": true,
-   "detail": "got [0,\"planned\",\"2200000\",[[\"0x4f1e653aDF747ed92Dd65CD3C8C7596166c3F168\",\"1000000\"],[\"0xCad90C7F74F801503e155827F5Db7BCf2241a9a9\",\"1000000\"]],\"200000\",\"2200000\"]"
+   "detail": "got [0,\"planned\",\"2200000\",[[\"0x9cA52B3bC7f38ccDB1fA5796a390c98a20A81448\",\"1000000\"],[\"0xd93B43B842b518CBD5925479665c495a96485343\",\"1000000\"]],\"200000\",\"2200000\"]"
   },
   {
    "group": "B cycles",
@@ -394,7 +400,7 @@
    "group": "F send faults",
    "case": "node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal",
    "pass": true,
-   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0xaf79c2865911fc2f06f3b01fc41453525cd1a6d29ab96e2bce2102e01cbea711\"]]"
+   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0x4679651f42f57a116c9fc32c8da1625728bd373733bf9312c8adb9b10ec9bc17\"]]"
   },
   {
    "group": "F send faults",
@@ -538,7 +544,7 @@
    "group": "I lock",
    "case": "first acquire takes the lock (file mode 600, names this pid); a second acquire while it is held -> held by this pid",
    "pass": true,
-   "detail": "got [\"function\",384,3246124,\"undefined\",3246124]"
+   "detail": "got [\"function\",384,3253054,\"undefined\",3253054]"
   },
   {
    "group": "I lock",
@@ -728,15 +734,39 @@
   },
   {
    "group": "K guards",
-   "case": "REFS_TRUNCATED: 250 dust (1 unit each) + one $1 payment -> allocate sent with the 200 largest refs ($1 included) and the whole inflow; 51 refs ($0.000051) left unattributed, in the run log and the evidence",
+   "case": "REFS_TRUNCATED: 250 x402 payments of $0.01 + one $1 payment -> allocate sent with the 200 largest refs ($1 included) and the whole inflow; 51 refs ($0.51) left unattributed, in the run log and the evidence",
    "pass": true,
-   "detail": "got [0,1,200,true,\"1000250\",true,{\"decision\":\"sent\",\"why\":null,\"refs\":200,\"refsLeftOut\":51,\"usdLeftOut\":\"0.000051\"},51,\"0.000051\"]"
+   "detail": "got [0,1,200,true,\"3500000\",true,{\"decision\":\"sent\",\"why\":null,\"refs\":200,\"refsLeftOut\":51,\"usdLeftOut\":\"0.51\"},51,\"0.51\"]"
   },
   {
    "group": "K guards",
-   "case": "REFS_TRUNCATED at 201 refs exactly: allocate simulated and planned with 200 refs, the 1-unit one left out",
+   "case": "REFS_TRUNCATED at 201 refs exactly (200 x $0.02, 1 x $0.01): allocate simulated and planned with 200 refs, the $0.01 one left out",
    "pass": true,
-   "detail": "got [0,\"planned\",200,true,1,\"1\"]"
+   "detail": "got [0,\"planned\",200,true,1,\"10000\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "DUST_IGNORED: 300 transfers of 1 unit + 10 x402 payments of $0.01 -> allocate sent with the 10 refs of $0.01 and the whole inflow ($0.1003); the 300 dust payers never asked about; run log: 300 dust, $0.0003",
+   "pass": true,
+   "detail": "got [0,1,\"10000,10000,10000,10000,10000,10000,10000,10000,10000,10000\",\"100300\",[10],true,{\"decision\":\"sent\",\"why\":null,\"refs\":10,\"dustIgnored\":300,\"dustUsd\":\"0.0003\"}]"
+  },
+  {
+   "group": "K guards",
+   "case": "ref floor edge: $0.10 + exactly $0.01 + $0.0099 -> allocate planned with the $0.10 and the $0.01 refs; the $0.0099 is dust (1 transfer, 9900 units), counted inflow $0.11",
+   "pass": true,
+   "detail": "got [0,\"planned\",[\"100000\",\"10000\"],1,\"9900\",\"110000\",\"119900\"]"
+  },
+  {
+   "group": "K guards",
+   "case": "dust does not count toward minAllocateUsd: 9 x $0.01 + 2 x $0.0099 = $0.1098 on the vault, $0.09 without dust -> no allocate; budget $0 -> idle INFLOW_UNDER_MIN_ALLOCATE, no evidence file, run log carries 2 dust / $0.0198",
+   "pass": true,
+   "detail": "got [0,0,0,false,\"skip\",\"INFLOW_UNDER_MIN_ALLOCATE\",{\"decision\":\"skip\",\"why\":\"INFLOW_UNDER_MIN_ALLOCATE\",\"refs\":9,\"dustIgnored\":2,\"dustUsd\":\"0.0198\"},true]"
+  },
+  {
+   "group": "K guards",
+   "case": "the same $0.09 + dust with $6.80 budget left -> allocate skipped INFLOW_UNDER_MIN_ALLOCATE, the 3 buys still sent, still 1 Allocated",
+   "pass": true,
+   "detail": "got [0,null,\"skip\",\"INFLOW_UNDER_MIN_ALLOCATE\",[\"sent\",\"sent\",\"sent\"],1]"
   },
   {
    "group": "K guards",
@@ -826,7 +856,7 @@
    "group": "H Sepolia",
    "case": "live Sepolia: the second RPC (another provider) agrees on the block hash and the vault state at the pinned block (Hermes #4)",
    "pass": true,
-   "detail": "[{\"step\":\"state\",\"block\":\"69672078\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69672078\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69672114\",\"ok\":true}]"
+   "detail": "[{\"step\":\"state\",\"block\":\"69701245\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69701245\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69701282\",\"ok\":true}]"
   },
   {
    "group": "H Sepolia",
@@ -842,7 +872,7 @@
   },
   {
    "group": "L leaks",
-   "case": "no private key (37: throwaway agent keys, the real agent key, the testnet key) in 135 printed lines or 87 evidence/journal/run log files",
+   "case": "no private key (41: throwaway agent keys, the real agent key, the testnet key) in 140 printed lines or 95 evidence/journal/run log files",
    "pass": true,
    "detail": ""
   },

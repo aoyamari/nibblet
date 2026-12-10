@@ -305,6 +305,11 @@ An unreadable lock counts as held. Dry-run takes no lock: it never signs.
    - the payments behind it are read from chain logs: a USDC `Transfer` to the vault with the payer's
      `AuthorizationUsed` right before it in the same transaction, after the last `Allocated`;
    - the `Transfer` logs must add up to the whole inflow, or the allocate is not sent (`INFLOW_UNEXPLAINED`);
+   - a transfer under $0.01 (`REF_FLOOR`, the x402 price) is dust: it is no ref, its payer is not looked up, and it
+     does not count toward `minAllocateUsd`. An inflow over $0.10 only with its dust waits like any small inflow
+     (`INFLOW_UNDER_MIN_ALLOCATE`). The count and USD of the dust go to the evidence and the run log (`DUST_IGNORED`);
+     an allocate still takes it, as unattributed inflow. The agent refuses a server config whose `priceUsd` is under
+     $0.01, so a real x402 payment is never dust;
    - at most 200 refs (`MAX_REFS`) go into one allocate: the largest payments, kept in chain order. The rest stays
      unattributed (`REFS_TRUNCATED`, with the count and USD left out in the evidence and the run log); the allocate
      still takes the whole inflow. A 200-ref allocate simulates at 10.51M gas (13.14M with the 25% margin), under
@@ -382,7 +387,8 @@ Guards, in the order a run meets them:
 | `maxAllocatePerDay` allocates already sent this UTC day (reverted and dropped count) | same | no allocate; buys go on from the allocated budget |
 | No allocate (none of the above, or no inflow) and budget left under the vault minimum ($0.50) | same | skip `NO_INFLOW_BUDGET_UNDER_MINIMUM`, `INFLOW_UNDER_MIN_ALLOCATE` or `ALLOCATE_DAILY_CAP`, exit 0 |
 | The same call (kind, target, calldata) reverted on chain this UTC day (Hermes timer A2) | before that step's simulation | that step skipped `SKIP_REVERTED_TODAY`, the others go on |
-| More than 200 payment refs since the last allocate (a dust flood) | after the log scan | the 200 largest go into the allocate, the rest stays unattributed (`REFS_TRUNCATED`) |
+| Transfers under $0.01 (dust) | after the log scan | no ref, not counted toward `minAllocateUsd` (`DUST_IGNORED`); under it without the dust: no allocate, idle when the budget is under the minimum |
+| More than 200 payment refs of $0.01 or more since the last allocate | after the log scan | the 200 largest go into the allocate, the rest stays unattributed (`REFS_TRUNCATED`) |
 | The allocate fails before or on chain (see Allocate above) | before signing, or at its receipt | allocate `failed`, the buys go on, exit 0 |
 | Kill switch, then the daily cap, again | right before each transaction (allocate, every buy) | that step and the rest of the cycle skipped, exit 0 |
 
@@ -391,8 +397,8 @@ and its planned calls count toward the cap, but it writes no run log.
 
 **Run log.** Every send run prints one line (`journalctl -u stocksmaxxing-agent`) and appends one JSON line to
 `state/agent-8453-runs.jsonl` (mode 600, not in git): `at`, `mode`, `code`, `decision`, `why`, `block`, `tx`, and
-`allocate` (`decision`, `why`, `refs`, plus `refsLeftOut` and `usdLeftOut` after a truncation) when an allocate was
-tried. The `decision` is `skip`, `sent`, `no-tx`, `stopped` or `refused`.
+`allocate` (`decision`, `why`, `refs`, plus `refsLeftOut` and `usdLeftOut` after a truncation, `dustIgnored` and
+`dustUsd` when dust came in) when an allocate was tried. The `decision` is `skip`, `sent`, `no-tx`, `stopped` or `refused`.
 
 **A stop is not the end.** With `--every`, a cycle that stops ends the loop. Under the timer, the next run 15 minutes
 later tries again, and the unit shows `failed` meanwhile. A reverted call is not sent again the same UTC day (each
@@ -400,9 +406,8 @@ journal entry keeps the keccak256 of its calldata); the daily cap bounds everyth
 
 **Dust and x402 revenue.** With `minAllocateUsd` $0.10, a $0.01 preflight payment is not allocated on its own: it waits
 on the vault until $0.10 has come in, then one allocate takes all of it with every payment as a ref (the 200 largest,
-past 200). Each ref costs about 52.5k gas (two fresh storage slots), so 1-unit dust sent to the vault on purpose makes
-the next allocate pay to attribute it: about 0.0001 ETH for 200 refs at 0.0087 gwei, at most twice a UTC day
-(`maxAllocatePerDay`). An attacker pays about as much in transfer gas. A stop that needs a human (corrupt journal, a nonce used elsewhere) repeats on every run without
+past 200). Each ref costs about 52.5k gas (two fresh storage slots); with the $0.01 floor, 200 refs mean at least $2
+paid into the vault, so dust sent on purpose costs the agent no ref gas and cannot start an allocate. A stop that needs a human (corrupt journal, a nonce used elsewhere) repeats on every run without
 sending anything.
 
 At the first mainnet dry-run with these guards (9 Dec 2026, block 68227774), the run skipped

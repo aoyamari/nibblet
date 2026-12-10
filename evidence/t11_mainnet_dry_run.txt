@@ -15,3 +15,13 @@ exit 0
 Journal state/agent-8453.json unchanged by the run: mtime 2026-12-09 15:12:30 UTC, 1522 bytes, sha256 ec35cba7b368aab5... before and after.
 The mainnet vault has no inflow, so the A1 gate idles before any log scan; the allocate and REFS_TRUNCATED paths are
 covered by test/agent.sim.mjs (groups E, F, J, K: eth_simulateV1 on Base mainnet state), not by this run.
+
+--- Ref floor $0.01 (DUST_IGNORED), 2026-12-10T00:25Z, before its commit
+$ npm run agent:dry-run   (no --send; RPC URLs redacted)
+dry-run, belum on-chain | base vault 0x66e05A882AB4C08E404c59E56399b74EE9A5626B agent 0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd | skip MARKET_CLOSED: AFTER_CLOSE, New York 2026-12-09 Wed 19:25
+exit 0 (NYSE closed on the wall clock: the gate stops before any chain read)
+
+Same dry-run cycle without the wall-clock gate (runCycle from agent.mjs, --dry-run mode, same setup as main(); a scratch script outside the repo, nothing signed or written):
+{"code":0,"summary":{"at":"2026-12-10T00:25:57.704Z","mode":"dry-run","code":0,"decision":"skip","why":"NO_INFLOW_BUDGET_UNDER_MINIMUM","block":"68360063","tx":[]},"idle":{"why":"NO_INFLOW_BUDGET_UNDER_MINIMUM","inflow":"0","budgetLeft":"277000","minBuy":"500000"},"stopped":null,"state":{"block":"68360063","balance":"910000","recorded":"910000"},"cross":[{"step":"state","block":"68360063","ok":true}],"sent":[],"plan":null}
+Journal state/agent-8453.json unchanged: sha256 ec35cba7b368aab5... before and after both runs, mtime 2026-12-09 15:12:30 UTC; no evidence file written.
+The vault has no inflow (balance = recorded = $0.91), so the floor path is covered by test/agent.sim.mjs group K, not by this run.

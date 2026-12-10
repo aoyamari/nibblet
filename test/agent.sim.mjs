@@ -29,7 +29,7 @@ import * as chain from '../lib/chain.mjs';
 import * as S from './sim-vault.mjs';
 import {
   runCycle, runAgent, acquireLock, modeFrom, loadAgentConfig, errorName, liveIo, vaultAgentAbi, MAINNET, CLOSE_MARGIN_DEFAULT, DRY_RUN_LABEL,
-  gate, killSwitchOn, txsToday, allocatesToday, revertedToday, summaryOf, pickRefs, KILL_SWITCH, MAX_REFS, ALLOCATE_GAS_CAP,
+  gate, killSwitchOn, txsToday, allocatesToday, revertedToday, summaryOf, pickRefs, KILL_SWITCH, MAX_REFS, ALLOCATE_GAS_CAP, REF_FLOOR,
 } from '../agent.mjs';
 import { vaultFromDeployment } from '../server.mjs';
 
@@ -396,6 +396,11 @@ function pure() {
     throws(() => loadAgentConfig(cfgFile({ agent: K, minAllocateUsd: '0' })), /minAllocateUsd must be a positive USD amount in whole cents/),
     throws(() => loadAgentConfig(cfgFile({ agent: K, maxAllocatePerDay: 0 })), /maxAllocatePerDay must be an integer 1\.\.20/),
   ], [100_000n, 2, 100_000n, 2, true, true, true]);
+  const cheap = join(CFG_DIR, 'server-price-0.009.json');
+  writeFileSync(cheap, JSON.stringify({ ...JSON.parse(readFileSync(`${ROOT}config/server.base-sepolia.json`, 'utf8')), priceUsd: '0.009' }));
+  eq(g, 'config (ref floor): REF_FLOOR is $0.01; a server priceUsd under it ($0.009) is refused (every x402 payment would be dust); $0.01 is accepted', [
+    REF_FLOOR, throws(() => loadAgentConfig(cfgFile({ agent: K, server: cheap })), /under the \$0\.01 ref floor/), d.server.priceUsd, m.server.priceUsd,
+  ], [10_000n, true, '0.01', '0.01']);
   eq(g, 'mainnet and Sepolia agent configs: crossRpc on another provider than the server RPC, close margin 900 s', [MAINNET_CFG, SEPOLIA_CFG].map((f) => { const c = loadAgentConfig(f); return [providerOf(c.crossRpc) !== providerOf(c.server.rpc), c.closeMargin]; }),
     [[true, 900n], [true, 900n]]);
 }
@@ -989,7 +994,7 @@ async function guards() {
     tie.refs.at(-1).i, tie.leftOut?.refs, big.refs.some((r) => r.amount === 1_000_000n), big.refs.map((r) => r.i).join() === [...Array(199).keys(), 250].join(), big.leftOut, MAX_REFS,
   ], [200, null, 200, false, true, { refs: 1, units: 1n }, 199, 2, true, true, { refs: 51, units: 51n }, 200]);
   const fill = (n, value) => Array.from({ length: n }, () => ({ acct: privateKeyToAccount(generatePrivateKey()), value }));
-  const flood = await scenario({ pays: [...fill(250, 1n), ...fill(1, 1_000_000n)] });
+  const flood = await scenario({ pays: [...fill(250, 10_000n), ...fill(1, 1_000_000n)] });
   const fcfg2 = simCfg();
   const flines = [];
   code = await runAgent({ cfg: fcfg2, mode: SEND, io: flood.sim.io, account: flood.agentAcct, vault: flood.vault, lockPath: join(TMP, 'k-flood.lock'), log: (x) => flines.push(x), now: OPEN });
@@ -997,25 +1002,56 @@ async function guards() {
   const fpath = flines[0]?.match(/\nevidence (\S+)/)?.[1] ?? null;
   const fev = JSON.parse((fpath && readOr(fpath.startsWith('/') ? fpath : `${ROOT}${fpath}`)) ?? 'null');
   const landedAl = await flood.sim.events('Allocated');
-  eq(g, 'REFS_TRUNCATED: 250 dust (1 unit each) + one $1 payment -> allocate sent with the 200 largest refs ($1 included) and the whole inflow; 51 refs ($0.000051) left unattributed, in the run log and the evidence', [
+  eq(g, 'REFS_TRUNCATED: 250 x402 payments of $0.01 + one $1 payment -> allocate sent with the 200 largest refs ($1 included) and the whole inflow; 51 refs ($0.51) left unattributed, in the run log and the evidence', [
     code, landedAl.length, landedAl[0]?.args.refs.length, landedAl[0]?.args.refs.some((x) => x.amount === 1_000_000n), landedAl[0]?.args.inflow,
     fl?.why?.split(' ').includes('REFS_TRUNCATED'), fl?.allocate, fev?.allocate?.truncated?.refsLeftOut ?? null, fev?.allocate?.truncated?.usdLeftOut ?? null,
-  ], [0, 1, 200, true, 1_000_250n, true, { decision: 'sent', why: null, refs: 200, refsLeftOut: 51, usdLeftOut: '0.000051' }, 51, '0.000051']);
+  ], [0, 1, 200, true, 3_500_000n, true, { decision: 'sent', why: null, refs: 200, refsLeftOut: 51, usdLeftOut: '0.51' }, 51, '0.51']);
   info.refsFlood = { gas: fev?.allocate?.gas ?? null, gasUsed: fev?.allocate?.simulated?.gasUsed ?? null, cap: ALLOCATE_GAS_CAP };
-  const r201 = await scenario({ pays: [...fill(200, 600n), ...fill(1, 1n)] });
+  const r201 = await scenario({ pays: [...fill(200, 20_000n), ...fill(1, 10_000n)] });
   r = await cycle(r201, simCfg(), DRY, { now: OPEN });
-  eq(g, 'REFS_TRUNCATED at 201 refs exactly: allocate simulated and planned with 200 refs, the 1-unit one left out', [r.code, r.ev.allocate?.decision, r.ev.allocate?.refs.length, r.ev.allocate?.simulated?.ok, r.ev.allocate?.truncated?.refsLeftOut, r.ev.allocate?.truncated?.unitsLeftOut],
-    [0, 'planned', 200, true, 1, 1n]);
+  eq(g, 'REFS_TRUNCATED at 201 refs exactly (200 x $0.02, 1 x $0.01): allocate simulated and planned with 200 refs, the $0.01 one left out', [r.code, r.ev.allocate?.decision, r.ev.allocate?.refs.length, r.ev.allocate?.simulated?.ok, r.ev.allocate?.truncated?.refsLeftOut, r.ev.allocate?.truncated?.unitsLeftOut],
+    [0, 'planned', 200, true, 1, 10_000n]);
   info.refs201 = { gas: r.ev.allocate?.gas ?? null, gasUsed: r.ev.allocate?.simulated?.gasUsed ?? null, why: r.ev.allocate?.why ?? null };
 
+  // Ref floor: a transfer under $0.01 is dust: no ref, no AuthorizationUsed lookup, not counted toward minAllocateUsd.
+  const authorizersAsked = (io, into) => new Proxy(io, { get: (t, k) => (k === 'logs' ? async (q) => { if (q.eventName === 'AuthorizationUsed') into.push([q.args.authorizer].flat().length); return t.logs(q); } : t[k]) });
+  const dz = await scenario({ pays: [...fill(300, 1n), ...fill(10, 10_000n)] });
+  const dcfg2 = simCfg();
+  const dzlines = [];
+  const asked = [];
+  code = await runAgent({ cfg: dcfg2, mode: SEND, io: authorizersAsked(dz.sim.io, asked), account: dz.agentAcct, vault: dz.vault, lockPath: join(TMP, 'k-dustfloor.lock'), log: (x) => dzlines.push(x), now: OPEN });
+  const drun = (readOr(dcfg2.runLog) ?? '').split('\n').filter(Boolean).map((x) => JSON.parse(x)).at(-1);
+  const dAl = await dz.sim.events('Allocated');
+  eq(g, 'DUST_IGNORED: 300 transfers of 1 unit + 10 x402 payments of $0.01 -> allocate sent with the 10 refs of $0.01 and the whole inflow ($0.1003); the 300 dust payers never asked about; run log: 300 dust, $0.0003', [
+    code, dAl.length, dAl[0]?.args.refs.map((x) => x.amount).join(), dAl[0]?.args.inflow, asked, drun?.why?.split(' ').includes('DUST_IGNORED'), drun?.allocate,
+  ], [0, 1, Array(10).fill('10000').join(), 100_300n, [10], true, { decision: 'sent', why: null, refs: 10, dustIgnored: 300, dustUsd: '0.0003' }]);
+  const edge = await scenario({ pays: [...fill(1, 100_000n), ...fill(1, 10_000n), ...fill(1, 9_900n)] });
+  r = await cycle(edge, simCfg(), DRY, { now: OPEN });
+  eq(g, 'ref floor edge: $0.10 + exactly $0.01 + $0.0099 -> allocate planned with the $0.10 and the $0.01 refs; the $0.0099 is dust (1 transfer, 9900 units), counted inflow $0.11', [
+    r.code, r.ev.allocate?.decision, (r.ev.allocate?.refs ?? []).map((x) => x.amount), r.ev.allocate?.dust?.transfers ?? null, r.ev.allocate?.dust?.units ?? null, r.ev.allocate?.counted, r.ev.allocate?.inflow,
+  ], [0, 'planned', [100_000n, 10_000n], 1, 9_900n, 110_000n, 119_900n]);
+  const under = () => [...fill(9, 10_000n), ...fill(2, 9_900n)];
+  const uz = await scenario({ pays: under() });
+  const ucfg = simCfg();
+  const ulines = [];
+  code = await runAgent({ cfg: ucfg, mode: SEND, io: uz.sim.io, account: uz.agentAcct, vault: uz.vault, lockPath: join(TMP, 'k-under.lock'), log: (x) => ulines.push(x), now: OPEN });
+  const urun = (readOr(ucfg.runLog) ?? '').split('\n').filter(Boolean).map((x) => JSON.parse(x)).at(-1);
+  eq(g, 'dust does not count toward minAllocateUsd: 9 x $0.01 + 2 x $0.0099 = $0.1098 on the vault, $0.09 without dust -> no allocate; budget $0 -> idle INFLOW_UNDER_MIN_ALLOCATE, no evidence file, run log carries 2 dust / $0.0198', [
+    code, (await uz.sim.events('Allocated')).length, uz.sim.stats.sendRaw, /\nevidence /.test(ulines[0] ?? ''), urun?.decision, urun?.why, urun?.allocate, /\$0\.1098 \(\$0\.09 without dust\) under minAllocateUsd, DUST_IGNORED 2 transfers \$0\.0198/.test(ulines[0] ?? ''),
+  ], [0, 0, 0, false, 'skip', 'INFLOW_UNDER_MIN_ALLOCATE', { decision: 'skip', why: 'INFLOW_UNDER_MIN_ALLOCATE', refs: 9, dustIgnored: 2, dustUsd: '0.0198' }, true]);
+
   // An allocate that fails leaves the buys to the budget already allocated.
-  const withBudget = async () => {
+  const withBudget = async (more = oneUsd()) => {
     const sc2 = await scenario({ pays: pays() });
     const cfg2 = simCfg({ maxTxPerDay: 1 });
     await cycle(sc2, cfg2, SEND, { now: OPEN }); // the allocate only (cap 1): $6.80 budget
-    await sc2.sim.pay(oneUsd());
+    await sc2.sim.pay(more);
     return { sc2, cfg2: simCfg({ journal: cfg2.journal }) };
   };
+  const ub = await withBudget(under());
+  r = await cycle(ub.sc2, ub.cfg2, SEND, { now: OPEN });
+  eq(g, 'the same $0.09 + dust with $6.80 budget left -> allocate skipped INFLOW_UNDER_MIN_ALLOCATE, the 3 buys still sent, still 1 Allocated', [r.code, r.ev.idle ?? null, r.ev.allocate?.decision, r.ev.allocate?.why, steps(r.ev).map((x) => x[0]), (await ub.sc2.sim.events('Allocated')).length],
+    [0, null, 'skip', 'INFLOW_UNDER_MIN_ALLOCATE', ['sent', 'sent', 'sent'], 1]);
   let wb = await withBudget();
   wb.sc2.sim.f.tamperAllocated = true;
   r = await cycle(wb.sc2, wb.cfg2, SEND, { now: OPEN });

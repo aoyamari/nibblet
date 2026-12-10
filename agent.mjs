@@ -49,8 +49,10 @@
 //     simulation, the buys go on from the budget already allocated (INFLOW_UNDER_MIN_ALLOCATE, ALLOCATE_DAILY_CAP);
 //   a step whose exact call (kind, to, calldata) reverted on chain this UTC day is skipped, the others go on
 //     (SKIP_REVERTED_TODAY, Hermes timer A2);
-//   a dust flood: past MAX_REFS (200) payment refs, the 200 largest go into the allocate and the rest stays
-//     unattributed (REFS_TRUNCATED, count and USD left out in the evidence and the run log);
+//   dust: a transfer to the vault under $0.01 (REF_FLOOR) is no ref and does not count toward minAllocateUsd; an
+//     inflow over it only with its dust waits (INFLOW_UNDER_MIN_ALLOCATE, count and USD in DUST_IGNORED);
+//   past MAX_REFS (200) payment refs, the 200 largest go into the allocate and the rest stays unattributed
+//     (REFS_TRUNCATED, count and USD left out in the evidence and the run log);
 //   right before each transaction (the allocate, every buy): the kill switch and the daily cap again (-> that step and
 //     the rest of the cycle are skipped, exit 0). Dry-run applies every guard, its planned calls counting toward the cap.
 // Every run prints one line. In send mode it also appends one JSON line (time, decision, reason, block, tx hashes) to
@@ -66,13 +68,16 @@ import {
   formatEther, formatGwei, getAbiItem, parseEther, toHex,
 } from 'viem';
 import * as chain from './lib/chain.mjs';
-import { agentFrom, agentMatchesVault, loadConfig, vaultFromDeployment, parseUsd, formatUsd } from './server.mjs';
+import { agentFrom, agentMatchesVault, loadConfig, vaultFromDeployment, parseUsd, formatUsd, priceUnits } from './server.mjs';
 
 const ROOT = new URL('.', import.meta.url).pathname;
 export const MAINNET = 8453;
 const CENT = 10_000n;
 const JOURNAL_KEEP = 200;
 const SEND_STOPS = new Set(['TX_UNKNOWN', 'NONCE_GAP', 'NONCE_CHANGED', 'GAS_PRICE_OVER_CAP']);
+// A transfer to the vault under $0.01 (the x402 price) is dust: no ref, no AuthorizationUsed lookup, and it does not
+// count toward minAllocateUsd. It stays on the vault and an allocate takes it as unattributed inflow.
+export const REF_FLOOR = 10_000n;
 export const MAX_REFS = 200; // refs per allocate: the largest payments; the rest stays unattributed (pickRefs)
 // Simulated allocate gas x 1.25 must fit. 200 refs (MAX_REFS) measured 10.51M gas used, 13.14M with the margin (about
 // 52.5k per ref: two fresh Claim slots and an authorizationState call); 14M stays under EIP-7825's 2^24 per tx.
@@ -154,6 +159,7 @@ export function loadAgentConfig(path) {
   const bad = (what) => { throw new Error(`agent config ${path}: ${what}`); };
   if (typeof a.server !== 'string') bad('server (the server config path) missing');
   const server = loadConfig(a.server);
+  if (priceUnits(server.priceUsd) < REF_FLOOR) bad(`the server priceUsd ${server.priceUsd} is under the $0.01 ref floor: every x402 payment would be dust`);
   const agent = a.agent ?? server.agent;
   if (!agent || typeof agent.keyVar !== 'string' || !/^[A-Z][A-Z0-9_]*$/.test(agent.keyVar) || typeof agent.address !== 'string'
     || !isAddress(agent.address, { strict: false }) || getAddress(agent.address) !== agent.address || (agent.envFile !== undefined && typeof agent.envFile !== 'string')) {
@@ -388,14 +394,17 @@ async function paymentRefs(io, ctx, params, toBlock, chunk) {
   const from = last ? last.blockNumber : params.deployBlock;
   const transfers = (await io.logs({ address: params.usdc, abi: usdcAbi, eventName: 'Transfer', args: { to: params.address }, fromBlock: from, toBlock, chunk }))
     .filter((l) => after(l) && same(l.args.to, params.address));
-  const payers = [...new Set(transfers.map((t) => getAddress(t.args.from)))];
+  // Dust first: its payers are never asked about (a flood of dust payers cannot make the topic filter fail).
+  const dustIn = transfers.filter((t) => t.args.value < REF_FLOOR);
+  const real = transfers.filter((t) => t.args.value >= REF_FLOOR);
+  const payers = [...new Set(real.map((t) => getAddress(t.args.from)))];
   const used = payers.length
     ? await io.logs({ address: params.usdc, abi: usdcAbi, eventName: 'AuthorizationUsed', args: { authorizer: payers }, fromBlock: from, toBlock, chunk })
     : [];
   const refs = [];
   let unattributed = 0n;
   const transfersTotal = transfers.reduce((a, t) => a + t.args.value, 0n);
-  for (const t of transfers) {
+  for (const t of real) {
     const u = used.find((x) => x.transactionHash === t.transactionHash && x.logIndex === t.logIndex - 1 && same(x.args.authorizer, t.args.from));
     if (u) refs.push({ authorizer: getAddress(u.args.authorizer), nonce: u.args.nonce, amount: t.args.value, tx: t.transactionHash, block: t.blockNumber });
     else unattributed += t.args.value;
@@ -408,6 +417,7 @@ async function paymentRefs(io, ctx, params, toBlock, chunk) {
   }
   return {
     refs: refs.filter((_, i) => !claimed.includes(i)), claimed: claimed.length, unattributed, transfersTotal, transfers: transfers.length,
+    dust: { transfers: dustIn.length, units: dustIn.reduce((x, t) => x + t.args.value, 0n) },
     lastAllocation: last ? { id: last.args.id, block: last.blockNumber } : null, scanned: { from, to: toBlock },
   };
 }
@@ -676,10 +686,14 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         const found = await paymentRefs(io, ctx, params, ctx.tip ?? ctx.block, cfg.logChunk);
         const pick = pickRefs(found.refs);
         const sum = pick.refs.reduce((a, r) => a + r.amount, 0n);
+        const counted = inflow - found.dust.units; // what counts toward minAllocateUsd: the inflow without its dust
         ev.allocate = {
-          inflow, refs: pick.refs, refsTotal: sum, transfersIn: found.transfersTotal, unattributed: found.unattributed,
+          inflow, counted, refs: pick.refs, refsTotal: sum, transfersIn: found.transfersTotal, unattributed: found.unattributed,
           claimedLeftOut: found.claimed, lastAllocation: found.lastAllocation, scanned: found.scanned,
         };
+        if (found.dust.transfers) {
+          ev.allocate.dust = { why: 'DUST_IGNORED', floorUsd: formatUsd(REF_FLOOR), transfers: found.dust.transfers, units: found.dust.units, usd: formatUsd(found.dust.units) };
+        }
         if (pick.leftOut) {
           ev.allocate.truncated = { why: 'REFS_TRUNCATED', max: MAX_REFS, refsFound: found.refs.length, refsLeftOut: pick.leftOut.refs, unitsLeftOut: pick.leftOut.units, usdLeftOut: formatUsd(pick.leftOut.units) };
         }
@@ -687,6 +701,15 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
         // vault (an override, a rebase), is a doubt, not something to allocate around.
         if (found.transfersTotal !== inflow) { failed('INFLOW_UNEXPLAINED', { transfersIn: found.transfersTotal }); break allocate; }
         if (sum > inflow) { failed('REFS_EXCEED_INFLOW', { refsTotal: sum }); break allocate; }
+        if (counted < cfg.minAllocate) {
+          // Over minAllocateUsd only with its dust: it waits like any small inflow (idle when there is nothing to buy).
+          Object.assign(ev.allocate, { decision: 'skip', why: 'INFLOW_UNDER_MIN_ALLOCATE' });
+          if (budget < params.limits.minBuy) {
+            ev.idle = { why: 'INFLOW_UNDER_MIN_ALLOCATE', inflow, counted, budgetLeft: budget, minBuy: params.limits.minBuy };
+            return 0;
+          }
+          break allocate;
+        }
         refs = pick.refs.map(({ authorizer, nonce, amount }) => ({ authorizer, nonce, amount }));
         data = encodeFunctionData({ abi: vaultAgentAbi, functionName: 'allocate', args: [refs] });
         if (revertedToday(journal.data, nowSec(), 'allocate', params.address, data)) {
@@ -919,13 +942,14 @@ function runLine(cfg, mode, entry) {
 /** The run log entry of a cycle: decision skip | sent | planned | no-tx | stopped, and why. */
 export function summaryOf(ev) {
   const a = ev.allocate;
-  const skips = [a?.why, a?.truncated?.why, ...ev.buys.map((b) => b.why)].filter(Boolean);
+  const skips = [a?.why, a?.truncated?.why, a?.dust?.why, ...ev.buys.map((b) => b.why)].filter(Boolean);
   const planned = ev.allocate?.decision === 'planned' || ev.buys.some((b) => b.decision === 'planned');
   const decision = ev.stopped ? 'stopped' : ev.idle ? 'skip' : ev.sent.length ? 'sent' : planned ? 'planned' : 'no-tx';
   const why = ev.stopped?.why ?? ev.idle?.why ?? (skips.length ? [...new Set(skips)].join(' ') : null);
   const allocate = a ? {
     decision: a.decision ?? null, why: a.why ?? null, refs: a.refs.length,
     ...(a.truncated ? { refsLeftOut: a.truncated.refsLeftOut, usdLeftOut: a.truncated.usdLeftOut } : {}),
+    ...(a.dust ? { dustIgnored: a.dust.transfers, dustUsd: a.dust.usd } : {}),
   } : null;
   return { at: ev.at, mode: ev.mode, code: ev.code, decision, why, block: ev.state?.block ?? null, tx: ev.sent, ...(allocate ? { allocate } : {}) };
 }
@@ -979,9 +1003,9 @@ function line(ev) {
   if (ev.journal.length) parts.push(`journal ${ev.journal.map((j) => `${j.kind} ${j.status}`).join(', ')}`);
   const i = ev.idle;
   if (i) {
-    const inflow = { NO_INFLOW_BUDGET_UNDER_MINIMUM: 'no inflow', INFLOW_UNDER_MIN_ALLOCATE: `inflow ${usd(i.inflow ?? 0n)} under minAllocateUsd`, ALLOCATE_DAILY_CAP: `inflow ${usd(i.inflow ?? 0n)}, allocate cap of the UTC day reached` }[i.why];
+    const inflow = { NO_INFLOW_BUDGET_UNDER_MINIMUM: 'no inflow', INFLOW_UNDER_MIN_ALLOCATE: `inflow ${usd(i.inflow ?? 0n)}${i.counted !== undefined ? ` (${usd(i.counted)} without dust)` : ''} under minAllocateUsd${a?.dust ? `, DUST_IGNORED ${a.dust.transfers} transfers $${a.dust.usd}` : ''}`, ALLOCATE_DAILY_CAP: `inflow ${usd(i.inflow ?? 0n)}, allocate cap of the UTC day reached` }[i.why];
     parts.push(`skip ${i.why} (${i.why === 'DAILY_TX_CAP' ? `${i.sentToday} of ${i.max} tx sent this UTC day` : `${inflow}, budget left ${usd(i.budgetLeft)} < vault minimum ${usd(i.minBuy)}, block ${ev.state?.block}`})`);
-  } else if (a) parts.push(`allocate ${a.decision ?? 'not done'}${a.why ? ` ${a.why}` : ''} (inflow ${usd(a.inflow)}, ${a.refs.length} ref${a.refs.length === 1 ? '' : 's'}${a.truncated ? `, REFS_TRUNCATED ${a.truncated.refsLeftOut} refs $${a.truncated.usdLeftOut} left unattributed` : ''}${a.tx?.hash ? `, tx ${a.tx.hash}` : ''})`);
+  } else if (a) parts.push(`allocate ${a.decision ?? 'not done'}${a.why ? ` ${a.why}` : ''} (inflow ${usd(a.inflow)}, ${a.refs.length} ref${a.refs.length === 1 ? '' : 's'}${a.dust ? `, DUST_IGNORED ${a.dust.transfers} transfers $${a.dust.usd}` : ''}${a.truncated ? `, REFS_TRUNCATED ${a.truncated.refsLeftOut} refs $${a.truncated.usdLeftOut} left unattributed` : ''}${a.tx?.hash ? `, tx ${a.tx.hash}` : ''})`);
   else if (ev.state) parts.push('allocate: no inflow');
   for (const b of ev.buys) parts.push(`buy ${b.token} ${usd(b.usdIn)}: ${b.decision}${b.why ? ` ${b.why}` : ''}${b.verdict?.reasons?.length ? ` [${b.verdict.reasons.join(' ')}]` : ''}${b.tx?.hash ? ` tx ${b.tx.hash}` : ''}`);
   if (ev.stopped) parts.push(`STOPPED ${ev.stopped.why}${/^(JOURNAL_|RPC_MISMATCH)/.test(ev.stopped.why) && ev.stopped.detail ? `: ${ev.stopped.detail}` : ''}${ev.stopped.why === 'RPC_MISMATCH' ? ` (${ev.stopped.step}${ev.stopped.mismatch ? ` ${ev.stopped.mismatch}` : ''})` : ''}`);
