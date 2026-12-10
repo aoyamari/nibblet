@@ -5,7 +5,8 @@
 //   B the real Vault.sol inside eth_simulateV1 on the pinned fixture block: a builder seed, an allocation, x402
 //     payments (a customer and an owner self-payment), a plain transfer from a stranger, a second allocation with refs,
 //     two $0.50 NVDAc buys on the real pool (the second spans both allocations). The verifier reads it through a test
-//     io that answers getLogs, receipts and state from that simulation, as two providers.
+//     io that answers getLogs, receipts and state from that simulation, as two providers. Each token's NAV feed at the
+//     pinned block (report version 3, for the dashboard) comes with the state and is compared like it.
 //   C the two providers disagree, or an RPC fails: MISMATCH (also a receipt log the scan missed: F11), PROBLEMS,
 //     UNVERIFIED when the second provider cannot be read (F10), no report when the primary cannot.
 //   L no URL and no key in anything written.
@@ -23,7 +24,7 @@ import { compileWithMocks } from '../lib/build.mjs';
 import * as chain from '../lib/chain.mjs';
 import * as S from './sim-vault.mjs';
 import {
-  LABELS, usd, classifyInflow, fundedBy, buildReport, createVerifier, usdcAbi as vUsdcAbi, providerLabel, settledTxs,
+  LABELS, usd, classifyInflow, fundedBy, buildReport, createVerifier, usdcAbi as vUsdcAbi, providerLabel, settledTxs, readState,
 } from '../lib/verify.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -192,6 +193,35 @@ function pure() {
     [buildReport({ ...base, unverified: down, mismatches: [{ what: 'state' }] }).status, buildReport({ ...base, unverified: down, facts: [gate] }).status], ['MISMATCH', 'PROBLEMS']);
 }
 
+/** readState over a fake provider with two tokens of different decimals and feeds: each value lands on its own token. */
+async function twoTokens() {
+  const g = 'A pure';
+  const [T1, T2, F1, F2, Z] = ['0x' + '11'.repeat(20), '0x' + '22'.repeat(20), '0x' + 'f1'.repeat(20), '0x' + 'f2'.repeat(20), '0x' + '00'.repeat(20)].map((a) => getAddress(a)); // not .map(getAddress): the index would be an EIP-1191 chainId
+  const is = (c, a) => same(c.address, a);
+  const io = {
+    read: async (calls, block) => calls.map((c) => {
+      if (block !== 77n) throw new Error('read at another block');
+      switch (c.functionName) {
+        case 'tokens': return [T1, T2];
+        case 'usdc': return USDC;
+        case 'owner': case 'agent': case 'opexWallet': return VAULT;
+        case 'balanceOf': return is(c, USDC) ? 5n : is(c, T1) ? 100n : 200n;
+        case 'symbol': return is(c, T1) ? 'ONE' : 'TWO';
+        case 'uiMultiplier': return is(c, T1) ? 10n ** 18n : 2n * 10n ** 18n;
+        case 'routes': return same(c.args[0], T1) ? [F1, Z, Z, 1, 8, 6] : [F2, Z, Z, 1, 18, 8];
+        case 'latestRoundData': return is(c, F1) ? [9n, 111n, 3n, 1000n, 9n] : [8n, 222n, 4n, 2000n, 8n];
+        default: return 0n;
+      }
+    }),
+  };
+  const st = await readState(io, VAULT, USDC, 77n);
+  eq(g, 'readState, two tokens: each gets its own symbol, balance, uiMultiplier, route decimals and feed round (answer, updatedAt), all at the pinned block',
+    st.tokens, [
+      { address: T1, symbol: 'ONE', balance: 100n, decimals: 6, uiMultiplier: 10n ** 18n, feed: { address: F1, decimals: 8, answer: 111n, updatedAt: 1000n } },
+      { address: T2, symbol: 'TWO', balance: 200n, decimals: 8, uiMultiplier: 2n * 10n ** 18n, feed: { address: F2, decimals: 18, answer: 222n, updatedAt: 2000n } },
+    ]);
+}
+
 // ------------------------------------------------------------------ B. the real vault, in simulation
 
 let pub; let C; let usdcDomain;
@@ -245,7 +275,7 @@ async function world() {
   out.forEach((b, i) => { const f = b.calls.findIndex((c) => c.status !== '0x1'); if (f >= 0) harness(`world block ${i} call ${f} failed: ${b.calls[f].error?.message ?? b.calls[f].returnData}`); });
   const txOf = (bi) => out[bi].calls.map((c) => c.logs?.[0]?.transactionHash);
   return {
-    T, blocks, out, owner: owner.address, customer: customer.address, stranger, roles, vault: p.vault,
+    T, blocks, out, answer, feed: p.feed, owner: owner.address, customer: customer.address, stranger, roles, vault: p.vault,
     tx: { seed: txOf(1)[0], alloc1: txOf(2)[0], cust: txOf(3)[0], self: txOf(3)[1], stranger: txOf(3)[2], alloc2: txOf(4)[0], buy1: txOf(5)[0], buy2: txOf(6)[0] },
     deployBlock: BigInt(out[0].number),
   };
@@ -317,6 +347,10 @@ async function real() {
   info.report = { status: r.status, totals: r.totals, checks: r.checks.map((c) => [c.pass, c.name]) };
   const t = r.totals;
   eq(g, 'status OK, every check passes', [r.status, r.checks.filter((c) => !c.pass).map((c) => c.name)], ['OK', []]);
+  const nav = r.tokens.find((x) => same(x.address, NVDAC));
+  eq(g, 'version 3: NVDAc carries its NAV feed at the pinned block: the vault route\'s feed and decimals, the answer (= the clPrice both buys recorded), updatedAt, uiMultiplier (= the buys\' multiplier)',
+    [r.version, nav.feed.address, nav.feed.decimals, nav.decimals, nav.feed.answer, r.purchases.map((x) => x.clPrice), nav.feed.updatedAt, nav.uiMultiplier === r.purchases[0].multiplier && nav.uiMultiplier > 0n],
+    [3, W.feed, 8, 8, W.answer, [W.answer, W.answer], W.T.open, true]);
   eq(g, 'scanned from vault.deployBlock() to the lower head - 3', [r.deployBlock, r.block], [W.deployBlock, BigInt(W.out.at(-1).number)]);
   eq(g, 'revenue x402 3.01 = customer 3.00 + owner self-payment 0.01 (labelled); seed 1.00 (labelled); stranger 0.50 is other, not revenue',
     [t.revenueX402.usd, t.revenueX402.payments, t.revenueX402.customers.usd, t.revenueX402.selfPayment.usd, t.revenueX402.selfPayment.label, t.seed.usd, t.seed.label, t.otherInflow.usd, t.otherInflow.label],
@@ -383,6 +417,9 @@ async function cross() {
   const usdcIndex = (calls) => calls.findIndex((c) => c.functionName === 'balanceOf' && same(c.address, USDC));
   const richer = await runOn(simIo(), simIo({ state: (calls, values) => { const i = usdcIndex(calls); return i < 0 ? values : values.map((x, j) => (j === i ? x + 1n : x)); } }));
   eq(g, 'the second provider reads another USDC balance at the pinned block -> MISMATCH (state)', [richer.status, richer.mismatches.map((m) => m.what)], ['MISMATCH', ['state']]);
+  const roundOf = (calls) => calls.some((c) => c.functionName === 'latestRoundData');
+  const navOff = await runOn(simIo(), simIo({ state: (calls, values) => (roundOf(calls) ? values.map((x) => [x[0], x[1] + 1n, x[2], x[3], x[4]]) : values) }));
+  eq(g, 'the second provider reads another NAV feed answer at the pinned block -> MISMATCH (state)', [navOff.status, navOff.mismatches.map((m) => m.what)], ['MISMATCH', ['state']]);
   const ghost = await runOn(simIo({ logs: (list) => list.map((l) => (l.transactionHash === W.tx.stranger ? { ...l, logIndex: l.logIndex + 50 } : l)) }), simIo());
   eq(g, 'a primary log that is not in its own receipt -> MISMATCH (logs; and the receipt\'s real log is missing from the scan)', [ghost.status, ghost.mismatches.map((m) => [m.what, m.tx])], ['MISMATCH', [['logs', W.tx.stranger], ['scan', W.tx.stranger]]]);
   // Hermes T8 F11: the receipt has a log about the vault's money that the primary's getLogs did not return.
@@ -435,6 +472,7 @@ async function cross() {
 
 try {
   pure();
+  await twoTokens();
   pub = chain.client(RPC, 8453);
   info.fixtureBlock = FIX;
   C = compileWithMocks();

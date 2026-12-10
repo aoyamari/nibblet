@@ -1,0 +1,90 @@
+Mutation check, 2026-12-10T08:52:27.640Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== dashboard/esc-noop: CAUGHT (exit 1, 44/47 pass) | PAKET 2: esc() returns the text unescaped
+FAIL [DASHBOARD] H html | esc() escapes & < > " ' | got "&<>\"'x", want "&amp;&lt;&gt;&quot;&#39;x"
+FAIL [DASHBOARD] H html | hostile strings in the report come out escaped (symbol, label, status, tx text) | got [true,true,true,false,false], want [false,false,false,true,true]
+FAIL [DASHBOARD] H html | a verifier status other than OK is flagged
+
+== dashboard/esc-no-quote: CAUGHT (exit 1, 45/47 pass) | PAKET 2: esc() leaves quotes (an attribute can be broken out of)
+FAIL [DASHBOARD] H html | esc() escapes & < > " ' | got "&amp;&lt;&gt;\"'x", want "&amp;&lt;&gt;&quot;&#39;x"
+FAIL [DASHBOARD] H html | hostile strings in the report come out escaped (symbol, label, status, tx text) | got [false,false,false,true,false], want [false,false,false,true,true]
+
+== dashboard/html-symbol-raw: CAUGHT (exit 1, 46/47 pass) | PAKET 2: the token symbol reaches the page unescaped
+FAIL [DASHBOARD] H html | hostile strings in the report come out escaped (symbol, label, status, tx text) | got [true,false,false,true,true], want [false,false,false,true,true]
+
+== dashboard/value-no-token-decimals: CAUGHT (exit 1, 42/47 pass) | PAKET 2: NAV value forgets the token decimals
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["49830126.427204","0.50",1,"49830125.927204"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["50347836.00","50347835.50","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] P position | total: cost $1.00, value $1.001779, +$0.001779 | got {"costBasisUsd":"1.00","navValueUsd":"100177962.427204","diffUsd":"100177961.427204"}, want {"costBasisUsd":"1.00","navValueUsd":"1.001779","diffUsd":"0.001779"}
+FAIL [DASHBOARD] P position | no uiMultiplier -> no shares, no per-share price; the value (raw x answer) stays | got [null,null,"49830126.427204"], want [null,null,"0.498301"]
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/value-ui-shares: CAUGHT (exit 1, 42/47 pass) | PAKET 2: NAV value times the UI multiplier (the feed is per raw token; cf. vault/mult)
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["0.498568","0.50",1,"-0.001432"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503667","0.003667","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] P position | total: cost $1.00, value $1.001779, +$0.001779 | got {"costBasisUsd":"1.00","navValueUsd":"1.002235","diffUsd":"0.002235"}, want {"costBasisUsd":"1.00","navValueUsd":"1.001779","diffUsd":"0.001779"}
+FAIL [DASHBOARD] P position | no uiMultiplier -> no shares, no per-share price; the value (raw x answer) stays | got [null,null,"0.00"], want [null,null,"0.498301"]
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/price-no-multiplier: CAUGHT (exit 1, 45/47 pass) | PAKET 2: NAV per share is the raw price (multiplier ignored)
+FAIL [DASHBOARD] P position | NVDAc shares and NAV per share use the UI multiplier: 0.00377332 shares at $132.058799 | got ["0.00377332","132.129839"], want ["0.00377332","132.058799"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503478","0.003478","0.00175494","287.00"], want ["0.503478","0.003478","0.00175494","286.891807"]
+
+== dashboard/diff-sign: CAUGHT (exit 1, 44/47 pass) | PAKET 2: difference = cost - value
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["0.498301","0.50",1,"0.001699"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503478","-0.003478","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/cost-all-tokens: CAUGHT (exit 1, 40/47 pass) | PAKET 2: cost basis sums every purchase, whatever the token
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["0.498301","1.00",2,"-0.501699"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503478","-0.496522","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] P position | only tokens held or bought are rows; the others are listed as not held | got [["NVDAc","AAPLc","GOOGLc","TSLAc"],[]], want [["NVDAc","GOOGLc"],["AAPLc","TSLAc"]]
+FAIL [DASHBOARD] P position | total: cost $1.00, value $1.001779, +$0.001779 | got {"costBasisUsd":"4.00","navValueUsd":"1.001779","diffUsd":"-2.998221"}, want {"costBasisUsd":"1.00","navValueUsd":"1.001779","diffUsd":"0.001779"}
+FAIL [DASHBOARD] P position | feed answer 0 -> no NAV value, no difference, no total value (never $0) | got [null,null,null,"4.00"], want [null,null,null,"1.00"]
+FAIL [DASHBOARD] P position | a version 2 token without feed -> no value for it | got "0.00", want null
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/feed-zero-valued: CAUGHT (exit 1, 46/47 pass) | PAKET 2: a feed answer of 0 values the token at $0 instead of no value
+FAIL [DASHBOARD] P position | feed answer 0 -> no NAV value, no difference, no total value (never $0) | got ["0.00","-0.50","0.503478","1.00"], want [null,null,null,"1.00"]
+
+== dashboard/seed-in-revenue: CAUGHT (exit 1, 46/47 pass) | PAKET 2: the builder seed is counted into x402 revenue
+FAIL [DASHBOARD] P position | x402 revenue apart from the seed: $0.01 (1 payment, self-payment, labelled) vs builder seed $2.10 (labelled not revenue) | got ["2.11",1,"self-payment, test not traction","0.00","2.10","builder seed, not revenue"], want ["0.01",1,"self-payment, test not traction","0.00"
+
+== dashboard/nav-label-dropped: CAUGHT (exit 1, 45/47 pass) | PAKET 2: the position no longer says it is the NAV feed, not the DEX sell value
+FAIL [DASHBOARD] P position | the valuation says it is the NAV feed, not the DEX sell value | got ["valued at the current price","valued with the Chainlink NAV feed, not the DEX sell value"], want ["valued with the Chainlink NAV feed, not the DEX sell value","valued at the current price"]
+FAIL [DASHBOARD] H html | the page says the value is the NAV feed, not the DEX sell value
+
+== dashboard/timeline-dry-run: CAUGHT (exit 1, 45/47 pass) | PAKET 2: dry runs count as decisions
+FAIL [DASHBOARD] T timeline | decisions of the send run in order: allocate $2.11 sent, NVDAc GO sent, AAPLc NO_GO (FEED_STALE, StalePrice) skipped, GOOGLc GO sent, TSLAc skip (budget under the minimum); the dry run and Sepolia left out | got [["allocate",null,"2.11",null,[],"sent",null,"0x9999999999
+FAIL [DASHBOARD] T timeline | in the dashboard each decision names its token by the report's symbol and links its tx | got [[null,"[url]"],["NVDAc","[url]
+
+== dashboard/timeline-any-chain: CAUGHT (exit 1, 45/47 pass) | PAKET 2: send runs of another chain count as decisions
+FAIL [DASHBOARD] T timeline | decisions of the send run in order: allocate $2.11 sent, NVDAc GO sent, AAPLc NO_GO (FEED_STALE, StalePrice) skipped, GOOGLc GO sent, TSLAc skip (budget under the minimum); the dry run and Sepolia left out | got [["allocate",null,"2.11",null,[],"sent",null,"0x9999999999
+FAIL [DASHBOARD] T timeline | in the dashboard each decision names its token by the report's symbol and links its tx | got [[null,"[url]"],["NVDAc","[url]
+
+== dashboard/idle-includes-active: CAUGHT (exit 1, 45/47 pass) | PAKET 2: a run with transactions is also counted idle
+FAIL [DASHBOARD] T timeline | idle runs per UTC day with reasons, most first; the run with a tx is not idle (its evidence file is the decision) | got [[{"day":"2026-12-10","runs":3,"first":"2026-12-10T05:15:02.869Z","last":"2026-12-10T23:45:00.000Z","reasons":[{"decision":"skip","why":"MARKET_CLOSED
+FAIL [DASHBOARD] H html | idle runs one row per day with counted reasons
+
+== dashboard/idle-per-run: CAUGHT (exit 1, 45/47 pass) | PAKET 2: idle runs are one row each, not one per UTC day
+FAIL [DASHBOARD] T timeline | idle runs per UTC day with reasons, most first; the run with a tx is not idle (its evidence file is the decision) | got [[],1], want [[{"day":"2026-12-10","runs":3,"first":"2026-12-10T05:15:02.869Z","last":"2026-12-10T23:45:00.000Z","reasons":[{"decision":"skip","why":"
+FAIL [DASHBOARD] H html | idle runs one row per day with counted reasons
+
+== dashboard/clean-keeps-unknown: CAUGHT (exit 1, 46/47 pass) | PAKET 2: cleanTimeline passes unknown decision fields through
+FAIL [DASHBOARD] T timeline | cleanTimeline: a value off its pattern becomes null or is dropped, an entry without a time or a known step is dropped, unknown fields vanish | got [null,[{"at":"2026-12-09T15:12:20.466Z","step":"buy","token":null,"usd":null,"decision":"sent","verdict":null,"reasons":["F
+
+== dashboard/clean-tx-unchecked: CAUGHT (exit 1, 46/47 pass) | PAKET 2: a decision tx is not checked against the hash pattern
+FAIL [DASHBOARD] T timeline | cleanTimeline: a value off its pattern becomes null or is dropped, an entry without a time or a known step is dropped, unknown fields vanish | got [null,[{"at":"2026-12-09T15:12:20.466Z","step":"buy","token":null,"usd":null,"decision":"sent","verdict":null,"reasons":["F
+
+== dashboard/tx-what-overwritten: CAUGHT (exit 1, 46/47 pass) | PAKET 2: a transaction with two roles (allocate and its opex) keeps only the last
+FAIL [DASHBOARD] P position | every transaction once, in block order, with a Basescan URL and what it did (allocate and its opex together) | got [["0x7777777777777777777777777777777777777777777777777777777777777777","68139446","[url]
+
+Result: all 18 mutants caught.

@@ -16,6 +16,7 @@ per-token cap, the feed age and a ±2% price deviation again on chain.
 
 | What | URL |
 |---|---|
+| Dashboard, free: the vault's position at the NAV feed, the agent's decisions, Basescan links | https://preflight.147-135-78-16.sslip.io/dashboard |
 | Verifier, free: the vault's money rebuilt from the chain and read on two providers | https://preflight.147-135-78-16.sslip.io/verify.json |
 | Preflight, $0.01: without a payment it answers 402 with the x402 payment terms | https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.50 |
 | Health, free: payTo, price, tokens, minimum, market-hours hint | https://preflight.147-135-78-16.sslip.io/health |
@@ -131,19 +132,25 @@ caught when its suite fails on a test for that file.
 |---|---|---|---|---|
 | vault | `contracts/Vault.sol` | 182/182 | 9/9 | `evidence/t3_mutation_result.txt` |
 | chain | `lib/chain.mjs` | 112/112 | 44/44 | `evidence/p1_chain_mutation.txt`, `evidence/p1_retry_rev_chain_mutation.txt` |
-| server | `server.mjs` | 127/127 | 55/55 | `evidence/server_mutation_5b54265.txt`, `evidence/p1_server_mutation.txt` |
+| server | `server.mjs` | 137/137 | 61/61 | `evidence/server_mutation_5b54265.txt`, `evidence/p1_server_mutation.txt`, `evidence/p2_server_mutation.txt` |
 | agent | `agent.mjs` | 133/133 | 111/111 | `evidence/t11_floor_mutation.txt` |
 | deploy | `deploy.mjs` | 22/22 | 10/10 | `evidence/t3_mutation_result.txt` |
-| verify | `lib/verify.mjs` | 61/61 | 32/32 | `evidence/t8_hermes_mutation_verify.txt` |
+| verify | `lib/verify.mjs` | 64/64 | 36/36 | `evidence/t8_hermes_mutation_verify.txt`, `evidence/p2_verify_mutation.txt` |
+| dashboard | `lib/dashboard.mjs` | 47/47 | 18/18 | `evidence/p2_dashboard_mutation.txt` |
 
 The tests were last run on 10 Dec 2026 (`evidence/t3_sim_result.json`, `t5_chain_result.json`, `t6_server_result.json`,
-`t10_agent_result.json`, `t4_deploy_roles_result.json`, `t8_verify_result.json`). Each mutant count is from a run on the
-current version of its file, except two groups. 52 of the 55 server mutants last ran before `server.mjs` gained the
-`Retry-After` header of a 503 (one line); the 2 new ones and `503-to-200` ran after it. 30 of the 44 chain mutants last
-ran before the retry rule was revised (`retryAdvice` and `needsInflow` only); the 14 retry and inflow mutants ran after
-it. A full run of every suite is
-due once more before the submission. In an early full run, `chain/exec-ignored` was INVALID (exit 2, which does not
-count as caught); the rerun after a runner fix caught it.
+`t10_agent_result.json`, `t4_deploy_roles_result.json`, `t8_verify_result.json`, `p2_dashboard_result.json`). Not every
+mutant ran on the current version of its file:
+- server, 61: the 14 dashboard and `/verify.json` cache mutants ran on the current `server.mjs`. 3 (`503-to-200` and the
+  2 `Retry-After` ones) ran before the dashboard routes. The other 44 ran before both the dashboard routes and the
+  `Retry-After` header of a 503.
+- verify, 36: 5 ran on the current `lib/verify.mjs`. The other 31 ran before the report gained the NAV feed reads
+  (version 3).
+- chain, 44: 30 ran before the retry rule was revised (`retryAdvice` and `needsInflow` only). The 14 retry and inflow
+  mutants ran after it.
+
+A full run of every suite is due once more before the submission. In an early full run, `chain/exec-ignored` was
+INVALID (exit 2, which does not count as caught); the rerun after a runner fix caught it.
 
 ## How Nibblet differs
 
@@ -190,6 +197,7 @@ Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.
 | `GET /health` | free | network, `payTo` (vault), asset, price, tokens on the allowlist, minimum amount, and a market-hours hint |
 | `GET /preflight?token=&usd=` | $0.01 (x402 v2 `exact`, EIP-3009 USDC) | the verdict: `GO` or `NO_GO` with stable reason codes |
 | `GET /verify.json` | free | where the vault's USDC came from and went, rebuilt from the chain and read on two providers (see "Verifier") |
+| `GET /dashboard`, `GET /dashboard.json` | free | the same report as a page (and its data): position, agent decisions, links (see "Dashboard") |
 
 ### What a verdict carries besides GO / NO_GO
 
@@ -396,6 +404,36 @@ A seed sent through an EIP-3009 wallet would be read as a payment and claimed as
 - both providers' vault balance must equal all USDC in minus all USDC out;
 - `--from <address>` counts only that sender as seed.
 
+## Dashboard
+
+`GET /dashboard` is a page and `GET /dashboard.json` its data. Both are free, after the same per-IP limit as any request
+without a payment (60 a minute). They have exactly three sections, no chart and no calculator:
+
+1. **Vault position.** Per token held or bought: shares (UI units, `uiMultiplier` applied), cost basis (the sum of its
+   `Purchased.usdIn`), value, and the difference in USD. The value is **valued with the Chainlink NAV feed, not the DEX
+   sell value**: what the feed says the tokens are worth, not what a swap would pay for them. Then the vault's USDC
+   (reserve, opex paid out, invest budget, invested, left), and the inflows apart: x402 revenue (customers and
+   self-payment) next to the builder seed, which is not revenue.
+2. **Agent decisions.** Every `allocate` and buy step of a send run, with its verdict, reasons and transaction. The
+   idle runs of the timer are one row per UTC day, counted by reason, not 96 rows.
+3. **Links.** Basescan for every transaction and for the vault, agent, opex wallet, owner, tokens and feeds, and
+   `/verify.json`.
+
+**Where the data comes from.**
+- Position and links: the `/verify.json` report, from the same cache and the same single computation. A dashboard
+  request reads nothing from the chain itself; the page is at most 60 s behind the chain, like the report.
+- Decisions: `dashboard-export.mjs` exports them from the agent's run log and the evidence of its send runs, into
+  `state/dashboard-8453.json` (mode 644). The agent's own files stay root-only (mode 600). The preflight service runs as
+  an unprivileged user and reads only the export, never them. Only known fields are exported, each checked against its
+  pattern (times, steps, verdicts, reason codes, amounts, addresses, tx hashes). The agent unit runs the export after
+  each cycle (`ExecStopPost`, without the agent key in its environment).
+- Missing or unreadable export: the page shows sections 1 and 3 and says the timeline is not exported yet. The log
+  names the error code only.
+
+**Safety.** Every string on the page is HTML-escaped. The page has no script, and its `Content-Security-Policy` is
+`default-src 'none'` (inline style only). It shows no server path, environment or state file content beyond the
+fields above.
+
 ## Verifier
 
 `lib/verify.mjs` rebuilds the vault's money from the chain, read only. `GET /verify.json` serves it for free and
@@ -434,6 +472,10 @@ label (`labels.selfPayment` in the report): a test, not a customer.
 
 **Totals.** x402 revenue (self-payment and customers apart), seed, other, reserve, opex out, invest budget, invested,
 unallocated (`balance - recordedBalance`), and each B20 token's `balanceOf(vault)`.
+
+**NAV feeds (report version 3).** Each token also carries, at the pinned block: its decimals and Chainlink NAV feed from
+the vault's own route (`vault.routes`), the feed's answer and `updatedAt`, and the token's `uiMultiplier`. They are read
+with the rest of the state, so the two providers must agree on them too. The dashboard values the position with them.
 
 **Two providers.**
 - publicnode scans the logs.

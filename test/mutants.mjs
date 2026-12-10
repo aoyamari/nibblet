@@ -1,7 +1,7 @@
 // Mutation check for all five suites. Each mutant is one source file with one deliberate bug, run through its
 // unchanged suite in a throwaway copy of the project. SIMULATION / READ ONLY, like the suites themselves.
 //
-//   node test/mutants.mjs [vault|chain|server|agent|deploy|verify ...] [--only name,...] [--jobs N] [--out file] [--dry]   (--dry: only check that every patch applies)
+//   node test/mutants.mjs [vault|chain|server|agent|deploy|verify|dashboard ...] [--only name,...] [--jobs N] [--out file] [--dry]   (--dry: only check that every patch applies)
 //     writes evidence/t3_mutation_result.txt (or --out, e.g. for a partial run); exit 0 only if every mutant run is caught
 //
 // Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER], [AGENT], [DEPLOY]) and no
@@ -21,6 +21,7 @@ const TARGETS = {
   agent: { file: 'agent.mjs', suite: 'test/agent.sim.mjs', tag: 'AGENT' },
   deploy: { file: 'deploy.mjs', suite: 'test/deploy.sim.mjs', tag: 'DEPLOY' },
   verify: { file: 'lib/verify.mjs', suite: 'test/verify.sim.mjs', tag: 'VERIFY' },
+  dashboard: { file: 'lib/dashboard.mjs', suite: 'test/dashboard.sim.mjs', tag: 'DASHBOARD' },
 };
 
 const STALE = `        (, int256 answer,, uint256 updatedAt,) = IFeed(r.feed).latestRoundData();
@@ -154,7 +155,7 @@ const MUTANTS = [
   ['server', 'verify-no-cache', '/verify.json computes the report on every request (no 60 s cache)', [['if (!verified.text || Date.now() - verified.at >= limits.verifyCacheMs) {', 'if (true) {']]],
   ['server', 'verify-no-single-flight', 'concurrent /verify.json requests each start a computation', [['verified.running ??= Promise.resolve()', 'verified.running = Promise.resolve()']]],
   ['server', 'verify-unbounded', '/verify.json waits on the chain without a time bound', [['ran = await race(verified.running, limits.reportTimeoutMs);', 'ran = { value: await verified.running };']]],
-  ['server', 'verify-error-text', 'the 503 quotes the read error (URL and key included) instead of a fixed message', [["(e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return false; },", "(e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return e?.message ?? false; },"], ["if (ran.value !== true) return unavailable(res, 15, 'chain data unavailable, retry shortly');", "if (ran.value !== true) return unavailable(res, 15, ran.value || 'chain data unavailable, retry shortly');"]]],
+  ['server', 'verify-error-text', 'the 503 quotes the read error (URL and key included) instead of a fixed message', [["(e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return false; },", "(e) => { emit({ event: 'verify_unavailable', cause: 'error', detail: chain.redact(e?.message ?? String(e)) }); return e?.message ?? false; },"], ["if (ran.value !== true) { unavailable(res, 15, 'chain data unavailable, retry shortly'); return false; }", "if (ran.value !== true) { unavailable(res, 15, ran.value || 'chain data unavailable, retry shortly'); return false; }"]]],
   ['server', 'verify-waiting-unbounded', 'any number of requests wait on /verify.json (undoes Hermes T8 F17)', [['if (verified.waiting >= limits.verifyMaxWaiting) {', 'if (false) {']]],
   ['server', 'verify-waiting-leak', 'the /verify.json waiting count never goes down (the route stays busy for good)', [['        verified.waiting -= 1;\n', '']]],
   ['server', 'verify-unverified-503', 'an UNVERIFIED report answers 503 as if the primary had failed (undoes Hermes T8 F10)', [["(report) => { Object.assign(verified, { text: chain.toJson(report), at: Date.now() }); return true; },", "(report) => { Object.assign(verified, { text: chain.toJson(report), at: Date.now() }); return report.status !== 'UNVERIFIED'; },"]]],
@@ -199,6 +200,34 @@ const MUTANTS = [
   // agent.mjs (T10, agent loop): every check that stands between a cycle and a transaction.
   ["server", "unavailable-no-retry-after", "PREMIUM/RETRY: a 503 with an advisory hint (BLOCK_STALE) has no Retry-After header", [["      if (Number.isInteger(r.retryAfterSec)) res.set('Retry-After', String(r.retryAfterSec));\n", ""]]],
   ["server", "retry-after-on-200", "PREMIUM/RETRY: the advisory hint also as a Retry-After header on a paid 200 NO_GO", [["    if (r.unavailable) {\n      // >= 400", "    if (Number.isInteger(r.retryAfterSec)) res.set('Retry-After', String(r.retryAfterSec));\n    if (r.unavailable) {\n      // >= 400"]]],
+  ["server", "dashboard-own-report", "PAKET 2: the dashboard computes its own report on every request (no /verify.json cache)", [["    if (!(await freshReport(res))) return;\n    let d;", "    Object.assign(verified, { text: chain.toJson(await verifyReport({ settled: [] })), at: Date.now() });\n    let d;"]]],
+  ["server", "dashboard-no-csp", "PAKET 2: /dashboard is sent without its Content-Security-Policy", [["'Content-Security-Policy': DASHBOARD_CSP, ", ""]]],
+  ["server", "dashboard-timeline-each-request", "PAKET 2: the dashboard is rebuilt (timeline read) on every request", [["if (dash.at === verified.at) return dash;", "if (false) return dash;"]]],
+  ["server", "dashboard-never-rebuilt", "PAKET 2: the first dashboard is served forever, whatever the report", [["if (dash.at === verified.at) return dash;", "if (dash.at !== null) return dash;"]]],
+  ["server", "timeline-log-path", "PAKET 2: a timeline read error is logged with its message (the server path)", [["emit({ event: 'timeline_unavailable', cause: typeof e?.code === 'string' ? e.code : (e?.name ?? 'Error') });", "emit({ event: 'timeline_unavailable', cause: e?.message });"]]],
+  ["server", "dashboard-error-text", "PAKET 2: the dashboard 503 quotes the build error", [["message: 'dashboard could not be built, retry shortly' });", "message: e?.message ?? 'dashboard could not be built' });"]]],
+  ["verify", "nav-answer-roundid", "PAKET 2: the NAV feed answer is taken from the round id", [["answer: rounds[i][1], updatedAt: rounds[i][3] }", "answer: rounds[i][0], updatedAt: rounds[i][3] }"]]],
+  ["verify", "token-old-stride", "PAKET 2: token symbol and balance still read with the old two-call stride", [["symbol: tv[4 * i], balance: tv[4 * i + 1],", "symbol: tv[2 * i], balance: tv[2 * i + 1],"]]],
+  ["verify", "nav-decimals-swapped", "PAKET 2: token decimals taken from the route's feed decimals", [["decimals: Number(route(i)[5]), uiMultiplier", "decimals: Number(route(i)[4]), uiMultiplier"]]],
+  ["verify", "nav-updated-started", "PAKET 2: the feed's startedAt is reported as updatedAt", [["answer: rounds[i][1], updatedAt: rounds[i][3] }", "answer: rounds[i][1], updatedAt: rounds[i][2] }"]]],
+  ["dashboard", "esc-noop", "PAKET 2: esc() returns the text unescaped", [["export const esc = (s) => String(s ?? '').replace(/[&<>\"']/g, (c) => HTML_ESC[c]);", "export const esc = (s) => String(s ?? '');"]]],
+  ["dashboard", "esc-no-quote", "PAKET 2: esc() leaves quotes (an attribute can be broken out of)", [["replace(/[&<>\"']/g", "replace(/[&<>]/g"]]],
+  ["dashboard", "html-symbol-raw", "PAKET 2: the token symbol reaches the page unescaped", [["esc(t.symbol), esc(t.shares ?? 'n/a')", "t.symbol, esc(t.shares ?? 'n/a')"]]],
+  ["dashboard", "value-no-token-decimals", "PAKET 2: NAV value forgets the token decimals", [["valueRaw: (balance * answer * 10n ** 6n) / 10n ** BigInt(fd + td),", "valueRaw: (balance * answer * 10n ** 6n) / 10n ** BigInt(fd),"]]],
+  ["dashboard", "value-ui-shares", "PAKET 2: NAV value times the UI multiplier (the feed is per raw token; cf. vault/mult)", [["valueRaw: (balance * answer * 10n ** 6n) / 10n ** BigInt(fd + td),", "valueRaw: M ? (((balance * M) / E18) * answer * 10n ** 6n) / 10n ** BigInt(fd + td) : 0n,"]]],
+  ["dashboard", "price-no-multiplier", "PAKET 2: NAV per share is the raw price (multiplier ignored)", [["pricePerShare: M ? usd((answer * E18 * 10n ** 6n) / (M * 10n ** BigInt(fd))) : null,", "pricePerShare: M ? usd((answer * 10n ** 6n) / 10n ** BigInt(fd)) : null,"]]],
+  ["dashboard", "diff-sign", "PAKET 2: difference = cost - value", [["diffUsd: nav ? usd(nav.valueRaw - cost) : null,", "diffUsd: nav ? usd(cost - nav.valueRaw) : null,"]]],
+  ["dashboard", "cost-all-tokens", "PAKET 2: cost basis sums every purchase, whatever the token", [["const mine = purchases.filter((p) => same(p.token, t.address));", "const mine = purchases;"]]],
+  ["dashboard", "feed-zero-valued", "PAKET 2: a feed answer of 0 values the token at $0 instead of no value", [["if (answer === null || answer <= 0n ||", "if (answer === null || answer < 0n ||"]]],
+  ["dashboard", "seed-in-revenue", "PAKET 2: the builder seed is counted into x402 revenue", [["usd: money(T.revenueX402), payments:", "usd: usd((big(T.revenueX402?.raw) ?? 0n) + (big(T.seed?.raw) ?? 0n)), payments:"]]],
+  ["dashboard", "nav-label-dropped", "PAKET 2: the position no longer says it is the NAV feed, not the DEX sell value", [["valuation: NAV_LABEL,", "valuation: 'valued at the current price',"]]],
+  ["dashboard", "timeline-dry-run", "PAKET 2: dry runs count as decisions", [["ev?.mode === 'send' && Number(ev.chainId) === chainId", "Number(ev.chainId) === chainId"]]],
+  ["dashboard", "timeline-any-chain", "PAKET 2: send runs of another chain count as decisions", [["ev?.mode === 'send' && Number(ev.chainId) === chainId", "ev?.mode === 'send'"]]],
+  ["dashboard", "idle-includes-active", "PAKET 2: a run with transactions is also counted idle", [["const idleRuns = mine.filter((r) => !(Array.isArray(r.tx) && r.tx.length > 0));", "const idleRuns = mine;"]]],
+  ["dashboard", "idle-per-run", "PAKET 2: idle runs are one row each, not one per UTC day", [["const day = r.at.slice(0, 10);", "const day = r.at;"]]],
+  ["dashboard", "clean-keeps-unknown", "PAKET 2: cleanTimeline passes unknown decision fields through", [["    return [{\n      at, step: d.step,", "    return [{\n      ...d, at, step: d.step,"]]],
+  ["dashboard", "clean-tx-unchecked", "PAKET 2: a decision tx is not checked against the hash pattern", [["tx: pick(d.tx, HASH), txOk:", "tx: d.tx ?? null, txOk:"]]],
+  ["dashboard", "tx-what-overwritten", "PAKET 2: a transaction with two roles (allocate and its opex) keeps only the last", [["const e = txs.get(h.toLowerCase()) ?? { tx: h,", "const e = { tx: h,"]]],
   ['agent', 'send-no-mainnet', '--send accepted without --mainnet on a mainnet config', [["  if (send && !(mainnetFlag && chainId === MAINNET)) throw", "  if (send && !(chainId === MAINNET)) throw"]]],
   ['agent', 'send-testnet', '--send --mainnet accepted on a testnet config', [["  if (mainnetFlag && chainId !== MAINNET) throw new Error(`--mainnet with a chain ${chainId} config`);\n", ''], ["  if (send && !(mainnetFlag && chainId === MAINNET)) throw", "  if (send && !mainnetFlag) throw"]]],
   ['agent', 'go-skipped', 'a buy is planned/sent whatever the preflight verdict', [["      if (v.verdict !== 'GO') {", '      if (false) {']]],
@@ -357,7 +386,7 @@ if (args.includes('--dry')) {
 function runOne({ target, name, what, code }) {
   const T = TARGETS[target];
   const dir = mkdtempSync(join(tmpdir(), `mutant-${target}-${name}-`));
-  for (const p of ['contracts', 'lib', 'test', 'config', 'deploy', 'package.json', 'server.mjs', 'agent.mjs', 'deploy.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
+  for (const p of ['contracts', 'lib', 'test', 'config', 'deploy', 'package.json', 'server.mjs', 'agent.mjs', 'deploy.mjs', 'dashboard-export.mjs']) cpSync(`${ROOT}${p}`, join(dir, p), { recursive: true });
   cpSync(`${ROOT}evidence`, join(dir, 'evidence'), { recursive: true, filter: (s) => !s.includes('base-std') });
   symlinkSync(`${ROOT}node_modules`, join(dir, 'node_modules'));
   writeFileSync(join(dir, T.file), code);

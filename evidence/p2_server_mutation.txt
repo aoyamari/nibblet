@@ -1,0 +1,64 @@
+Mutation check, 2026-12-10T08:51:26.780Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== server/verify-no-cache: CAUGHT (exit 1, 134/137 pass) | /verify.json computes the report on every request (no 60 s cache)
+FAIL [SERVER] V verify | a second request inside 60 s is served from the cache (one computation), with an Age header | computations 2, age 0
+FAIL [SERVER] V verify | F15: 10 requests from 10 client IPs at once -> one computation; 20 more from 20 new IPs inside 60 s -> served from the same cache, still one | computations 2
+FAIL [SERVER] W dashboard | the dashboard uses the /verify.json cache: /verify.json, /dashboard.json, /dashboard, /dashboard.json -> one report computation, the timeline read once | report computations 4, timeline reads 3
+
+== server/verify-no-single-flight: CAUGHT (exit 1, 132/137 pass) | concurrent /verify.json requests each start a computation
+FAIL [SERVER] V verify | five requests at once while nothing is cached -> one computation, five 200s | computations 5
+FAIL [SERVER] V verify | a read slower than reportTimeoutMs -> 503 in time; a request during that read waits on it instead of starting another | 503 503 in 207 ms, computations 2
+FAIL [SERVER] V verify | F15: 10 requests from 10 client IPs at once -> one computation; 20 more from 20 new IPs inside 60 s -> served from the same cache, still one | computations 10
+FAIL [SERVER] V verify | F17: 100 requests waiting on one computation, the 101st -> 503 VERIFY_BUSY at once (Retry-After, no-store); the 100 then get the report, one computation | 101st 503 VERIFY_BUSY in 4 ms, 100 -> 200, computations 100
+FAIL [SERVER] V verify | F17: the waiting count goes back down: after the cache time a new request computes and gets 200 | 200 computations 101
+
+== server/verify-unbounded: CAUGHT (exit 1, 136/137 pass) | /verify.json waits on the chain without a time bound
+FAIL [SERVER] V verify | a read slower than reportTimeoutMs -> 503 in time; a request during that read waits on it instead of starting another | 200 200 in 1008 ms, computations 1
+
+== server/verify-error-text: CAUGHT (exit 1, 134/137 pass) | the 503 quotes the read error (URL and key included) instead of a fixed message
+FAIL [SERVER] V verify | a failed read -> 503 VERIFY_UNAVAILABLE with a fixed message and Retry-After; the URL and key are in no answer, the log keeps a redacted detail | 503 {"error":"VERIFY_UNAVAILABLE","message":"HTTP request failed.\n\nURL: [url] fetch faile
+FAIL [SERVER] W dashboard | a failed report -> 503 with the fixed message, no URL or key | 503 {"error":"VERIFY_UNAVAILABLE","message":"HTTP request failed. URL: [url]"}
+FAIL [SERVER] E leaks | no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (4 checked, the real one from /etc/stocksmaxxing/server.env included, with or without 0x) | a 
+
+== server/verify-waiting-unbounded: CAUGHT (exit 1, 135/137 pass) | any number of requests wait on /verify.json (undoes Hermes T8 F17)
+FAIL [SERVER] V verify | F17: 100 requests waiting on one computation, the 101st -> 503 VERIFY_BUSY at once (Retry-After, no-store); the 100 then get the report, one computation | 101st 503 VERIFY_UNAVAILABLE in 30004 ms, 100 -> 503, computations 1
+FAIL [SERVER] V verify | F17: the 503 VERIFY_BUSY is logged with its code
+
+== server/verify-waiting-leak: CAUGHT (exit 1, 136/137 pass) | the /verify.json waiting count never goes down (the route stays busy for good)
+FAIL [SERVER] V verify | F17: the waiting count goes back down: after the cache time a new request computes and gets 200 | 503 computations 1
+
+== server/verify-unverified-503: CAUGHT (exit 1, 136/137 pass) | an UNVERIFIED report answers 503 as if the primary had failed (undoes Hermes T8 F10)
+FAIL [SERVER] V verify | F10: an UNVERIFIED report -> 200 with status UNVERIFIED and its reason, not 503 | 503 undefined
+
+== server/verify-no-settle-record: CAUGHT (exit 1, 136/137 pass) | the verifier never gets the server's settle record (undoes Hermes T8 F2)
+FAIL [SERVER] V verify | F2: after a paid request settles, /verify.json computes with { settled } holding that settle tx (lowercase) | paid 200, settled 0
+
+== server/dashboard-own-report: CAUGHT (exit 1, 134/137 pass) | PAKET 2: the dashboard computes its own report on every request (no /verify.json cache)
+FAIL [SERVER] W dashboard | the dashboard uses the /verify.json cache: /verify.json, /dashboard.json, /dashboard, /dashboard.json -> one report computation, the timeline read once | report computations 4, timeline reads 3
+FAIL [SERVER] W dashboard | no verifier configured -> 503 VERIFY_UNAVAILABLE on both, no-store, never a 402 | 500 500
+FAIL [SERVER] W dashboard | a failed report -> 503 with the fixed message, no URL or key | 500 {"error":"INTERNAL_ERROR"}
+
+== server/dashboard-no-csp: CAUGHT (exit 1, 136/137 pass) | PAKET 2: /dashboard is sent without its Content-Security-Policy
+FAIL [SERVER] W dashboard | /dashboard: text/html, CSP default-src 'none' (no script), three sections, the hostile symbol escaped, the decision and its Basescan link shown | 200 text/html; charset=utf-8 csp null
+
+== server/dashboard-timeline-each-request: CAUGHT (exit 1, 136/137 pass) | PAKET 2: the dashboard is rebuilt (timeline read) on every request
+FAIL [SERVER] W dashboard | the dashboard uses the /verify.json cache: /verify.json, /dashboard.json, /dashboard, /dashboard.json -> one report computation, the timeline read once | report computations 1, timeline reads 3
+
+== server/dashboard-never-rebuilt: CAUGHT (exit 1, 136/137 pass) | PAKET 2: the first dashboard is served forever, whatever the report
+FAIL [SERVER] W dashboard | after the cache time the dashboard is built again from the new report, and the timeline read again | blocks 123 -> 123, report 2, timeline 1
+
+== server/timeline-log-path: CAUGHT (exit 1, 136/137 pass) | PAKET 2: a timeline read error is logged with its message (the server path)
+FAIL [SERVER] W dashboard | an unreadable timeline -> 200 without it (section 2 says so); the log names the error code only, never the path | 200 available false, log {"at":"2026-12-10T08:49:25.194Z","event":"timeline_unavailable","cause":"EACCES: permission denied, open '/srv/stocksmaxxing/state/da
+
+== server/dashboard-error-text: CAUGHT (exit 1, 136/137 pass) | PAKET 2: the dashboard 503 quotes the build error
+FAIL [SERVER] W dashboard | a report the dashboard cannot use -> 503 DASHBOARD_UNAVAILABLE with a fixed message (no error text), no-store | 503 {"error":"DASHBOARD_UNAVAILABLE","message":"Cannot read properties of undefined (reading 'usdcBalance')"}
+
+Result: all 14 mutants caught.

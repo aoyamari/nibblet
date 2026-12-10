@@ -7,6 +7,10 @@
 //
 //   node test/server.sim.mjs            (RPC=<url> to change the endpoint)
 //
+// Group W (Paket 2): GET /dashboard and /dashboard.json: free, after the per-IP limits, built from the /verify.json
+// cache (no computation of their own), the timeline read once per report, a timeline error logged by code only, no
+// script (CSP), every string escaped.
+//
 // Exit codes: 0 all pass | 1 a server assertion failed | 2 harness failure.
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, statSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,6 +33,7 @@ import { ExactEvmScheme as ClientScheme } from '@x402/evm/exact/client';
 import { wrapFetchWithPayment } from '@x402/fetch';
 import { compileWithMocks } from '../lib/build.mjs';
 import * as chain from '../lib/chain.mjs';
+import { DASHBOARD_CSP, TIMELINE_KIND, TIMELINE_VERSION } from '../lib/dashboard.mjs';
 import {
   createApp, facilitatorFrom, facilitatorSupports, parseUsd, serve, heldSize, paymentStats, holdUntil, loadConfig,
   chainSettlementProbe, SERVER_LIMITS, DEFAULT_LIMITS, FACILITATOR_TIMEOUT_MS, STATE_FILE, statePathFor,
@@ -1120,6 +1125,96 @@ async function verifyPaths() {
     paidV.status === 200 && rv.status === 200 && !!tx && seen.length === 1 && [...(seen[0]?.settled ?? [])].includes(tx.toLowerCase()), `paid ${paidV.status}, settled ${[...(seen[0]?.settled ?? [])].length}`);
 }
 
+// ------------------------------------------------------------------ W. GET /dashboard, /dashboard.json (Paket 2)
+
+async function dashboardPaths() {
+  const g = 'W dashboard';
+  const TXB = `0x${'ab'.repeat(32)}`;
+  const report = (block = 123n) => ({
+    kind: 'stocksmaxxing-verify', version: 3, status: 'OK', network: 'eip155:8453', vault, usdc: USDC, block,
+    roles: { owner: vault, agent: vault, opexWallet: vault }, labels: {},
+    totals: { revenueX402: { raw: 10_000n, usd: '0.01', payments: 1 }, seed: { raw: 0n, usd: '0.00', transfers: 0 }, usdcBalance: { raw: 910_000n, usd: '0.91' } },
+    tokens: [{ address: NVDAC, symbol: '<NVDAc>', balance: 377_130n, decimals: 8, uiMultiplier: 10n ** 18n, feed: { address: POOL, decimals: 8, answer: 13_212_983_965n, updatedAt: 1_796_829_000n } }],
+    purchases: [{ tx: TXB, block: 120n, token: NVDAC, symbol: '<NVDAc>', amountIn: { raw: 500_000n, usd: '0.50' } }],
+    inflows: [], allocations: [], outflows: [], otherEvents: [],
+  });
+  const timeline = {
+    kind: TIMELINE_KIND, version: TIMELINE_VERSION, chainId: 8453, exportedAt: '2026-12-10T08:00:00.000Z', activeRuns: 1,
+    decisions: [{ at: '2026-12-09T15:12:20.466Z', step: 'buy', token: NVDAC, usd: '0.50', decision: 'sent', verdict: 'GO', reasons: [], why: null, tx: TXB, txOk: true, feedAgeSec: '1114' }],
+    idle: [{ day: '2026-12-10', runs: 12, first: '2026-12-10T05:15:02.869Z', last: '2026-12-10T08:00:11.994Z', reasons: [{ decision: 'skip', why: 'MARKET_CLOSED', runs: 12 }] }],
+    lastRun: { at: '2026-12-10T08:00:11.994Z', decision: 'skip', why: 'MARKET_CLOSED' },
+  };
+  const counted = (fn) => { const f = async (...a) => { f.calls += 1; return fn(...a); }; f.calls = 0; return f; };
+  const countedSync = (fn) => { const f = () => { f.calls += 1; return fn(); }; f.calls = 0; return f; };
+  const get = async (url, path, init) => {
+    const r = await fetch(`${url}${path}`, init);
+    const text = await r.text();
+    outputs.push(text);
+    let body; try { body = JSON.parse(text); } catch { body = text; }
+    return { status: r.status, body, text, type: r.headers.get('content-type') ?? '', csp: r.headers.get('content-security-policy'), cache: r.headers.get('cache-control') ?? '', required: r.headers.get('payment-required'), age: r.headers.get('age') };
+  };
+  const v0 = fac.stats.verify;
+
+  const rep1 = counted(() => report());
+  const tl1 = countedSync(() => timeline);
+  const { url } = await makeApp({ verifyReport: rep1, agentTimeline: tl1 });
+  const vj = await get(url, '/verify.json');
+  const dj = await get(url, '/dashboard.json');
+  const dh = await get(url, '/dashboard');
+  const dj2 = await get(url, '/dashboard.json');
+  const maxAge = Number(/max-age=(\d+)/.exec(dj.cache)?.[1]);
+  record(g, 'free: /dashboard.json 200 JSON from the report (NVDAc NAV value $0.498301), no PAYMENT-REQUIRED, the facilitator untouched, Cache-Control public max-age <= 60',
+    vj.status === 200 && dj.status === 200 && dj.type.startsWith('application/json') && dj.body.kind === 'stocksmaxxing-dashboard'
+      && dj.body.position?.tokens?.[0]?.navValueUsd === '0.498301' && !dj.required && !dh.required && fac.stats.verify === v0 && dj.cache.startsWith('public') && maxAge > 0 && maxAge <= 60,
+    `${dj.status} ${dj.type} ${dj.cache} value ${dj.body.position?.tokens?.[0]?.navValueUsd}`);
+  record(g, 'the dashboard uses the /verify.json cache: /verify.json, /dashboard.json, /dashboard, /dashboard.json -> one report computation, the timeline read once',
+    rep1.calls === 1 && tl1.calls === 1 && dj2.text === dj.text && dj.age !== null, `report computations ${rep1.calls}, timeline reads ${tl1.calls}`);
+  record(g, '/dashboard: text/html, CSP default-src \'none\' (no script), three sections, the hostile symbol escaped, the decision and its Basescan link shown',
+    dh.status === 200 && dh.type.startsWith('text/html') && dh.csp === DASHBOARD_CSP && (dh.text.match(/<h2>/g) ?? []).length === 3
+      && dh.text.includes('&lt;NVDAc&gt;') && !dh.text.includes('<NVDAc>') && !/<script/i.test(dh.text) && dh.text.includes(`https://basescan.org/tx/${TXB}`) && dh.text.includes('GO, sent'),
+    `${dh.status} ${dh.type} csp ${dh.csp}`);
+  const reqLog = events('request').filter((l) => l.path === '/dashboard' || l.path === '/dashboard.json');
+  record(g, 'request log names /dashboard and /dashboard.json with code DASHBOARD', reqLog.length === 3 && reqLog.every((l) => l.status === 200 && l.code === 'DASHBOARD'), reqLog.map((l) => `${l.path} ${l.code}`).join(', '));
+
+  const rep2 = counted(() => report(rep2.calls === 1 ? 123n : 456n));
+  const tl2 = countedSync(() => timeline);
+  const { url: u2 } = await makeApp({ verifyReport: rep2, agentTimeline: tl2, limits: { verifyCacheMs: 50 } });
+  const first = await get(u2, '/dashboard.json');
+  await sleep(80);
+  const later = await get(u2, '/dashboard.json');
+  record(g, 'after the cache time the dashboard is built again from the new report, and the timeline read again',
+    first.body.block === '123' && later.body.block === '456' && rep2.calls === 2 && tl2.calls === 2, `blocks ${first.body.block} -> ${later.body.block}, report ${rep2.calls}, timeline ${tl2.calls}`);
+
+  const denied = () => { throw Object.assign(new Error("EACCES: permission denied, open '/srv/stocksmaxxing/state/dashboard-8453.json'"), { code: 'EACCES' }); };
+  const { url: u3 } = await makeApp({ verifyReport: counted(() => report()), agentTimeline: denied });
+  const nd = await get(u3, '/dashboard.json');
+  const nh = await get(u3, '/dashboard');
+  const tlog = events('timeline_unavailable').at(-1);
+  record(g, 'an unreadable timeline -> 200 without it (section 2 says so); the log names the error code only, never the path',
+    nd.status === 200 && nd.body.timeline?.available === false && nh.status === 200 && nh.text.includes('not been exported')
+      && !nd.text.includes('/srv') && !nh.text.includes('/srv') && tlog?.cause === 'EACCES' && !logs.some((l) => String(l).includes('/srv/stocksmaxxing/state')),
+    `${nd.status} available ${nd.body.timeline?.available}, log ${JSON.stringify(tlog)}`);
+
+  const none = await makeApp();
+  const n1 = await get(none.url, '/dashboard');
+  const n2 = await get(none.url, '/dashboard.json');
+  record(g, 'no verifier configured -> 503 VERIFY_UNAVAILABLE on both, no-store, never a 402',
+    [n1, n2].every((r) => r.status === 503 && r.body.error === 'VERIFY_UNAVAILABLE' && r.cache.includes('no-store') && !r.required), `${n1.status} ${n2.status}`);
+  const failing = counted(() => { throw new Error('HTTP request failed. URL: https://rpc.example/v2/k3y-secret'); });
+  const f1 = await get((await makeApp({ verifyReport: failing })).url, '/dashboard');
+  record(g, 'a failed report -> 503 with the fixed message, no URL or key', f1.status === 503 && f1.body.message === 'chain data unavailable, retry shortly' && !f1.text.includes('k3y-secret'), `${f1.status} ${f1.text}`);
+  const broken = counted(() => ({ kind: 'stocksmaxxing-verify', network: 'eip155:8453' })); // no totals: the dashboard cannot be built
+  const b1 = await get((await makeApp({ verifyReport: broken })).url, '/dashboard.json');
+  record(g, 'a report the dashboard cannot use -> 503 DASHBOARD_UNAVAILABLE with a fixed message (no error text), no-store',
+    b1.status === 503 && b1.body.error === 'DASHBOARD_UNAVAILABLE' && b1.body.message === 'dashboard could not be built, retry shortly' && b1.cache.includes('no-store'), `${b1.status} ${b1.text}`);
+
+  const { url: u6 } = await makeApp({ verifyReport: counted(() => report()), limits: { unpaidPerMin: 3 } });
+  const burst = [];
+  for (const path of ['/dashboard', '/dashboard.json', '/verify.json', '/dashboard']) burst.push(await get(u6, path));
+  record(g, 'the unpaid per-IP limit applies across /dashboard, /dashboard.json and /verify.json: the 4th request in a minute is 429',
+    burst.slice(0, 3).every((r) => r.status === 200) && burst[3].status === 429 && burst[3].body.error === 'RATE_LIMITED', burst.map((r) => r.status).join(' '));
+}
+
 // ------------------------------------------------------------------ D. process: ports, deploy record, check, keys
 
 async function processPaths() {
@@ -1345,6 +1440,7 @@ try {
   await paidPaths();
   await faultPaths();
   await verifyPaths();
+  await dashboardPaths();
   await processPaths();
 } catch (e) {
   await harness(e.stack ?? e.message);

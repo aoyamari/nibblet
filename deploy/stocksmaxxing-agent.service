@@ -29,6 +29,10 @@ EnvironmentFile=/etc/stocksmaxxing/server.env
 UnsetEnvironment=CDP_API_KEY_ID CDP_API_KEY_SECRET
 Environment=NODE_OPTIONS=--dns-result-order=ipv4first
 ExecStart=/usr/bin/node /root/stocksmaxxing/agent.mjs config/agent.base.json --send --mainnet
+# Paket 2: after every cycle, success or not, export the public agent timeline for GET /dashboard
+# (state/dashboard-8453.json, mode 644; the run log and evidence stay mode 600). Without the agent key in its
+# environment; '-': a failed export never fails the cycle.
+ExecStopPost=-/usr/bin/env -u AGENT_PRIVATE_KEY /usr/bin/node /root/stocksmaxxing/dashboard-export.mjs 8453
 TimeoutStartSec=15min
 
 NoNewPrivileges=yes

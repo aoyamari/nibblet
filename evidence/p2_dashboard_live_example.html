@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nibblet vault dashboard</title>
+<style>
+body{font:15px/1.45 system-ui,sans-serif;margin:0;padding:1rem;color:#1b1b1b;background:#fafafa}
+main{max-width:64rem;margin:0 auto}
+table{border-collapse:collapse;margin:.5rem 0 1rem;width:100%}
+th,td{border-bottom:1px solid #ddd;padding:.3rem .5rem;text-align:left;vertical-align:top;font-variant-numeric:tabular-nums}
+th{font-weight:600}
+.note{color:#555}
+.warn{color:#a40000}
+a{color:#0645ad}
+@media (prefers-color-scheme:dark){body{color:#e8e8e8;background:#151515}th,td{border-color:#333}.note{color:#aaa}a{color:#8ab4f8}.warn{color:#ff8a80}}
+</style>
+</head>
+<body>
+<main>
+<h1>Nibblet vault</h1>
+<p class="note">Base mainnet, vault <a href="https://basescan.org/address/0x66e05A882AB4C08E404c59E56399b74EE9A5626B" rel="noopener noreferrer">0x66e05A882AB4C08E404c59E56399b74EE9A5626B</a>, block 68504748, verifier status OK. Built from <a href="/verify.json" rel="noopener noreferrer">/verify.json</a> (the same cached report, at most 60 s old); the data is <a href="/dashboard.json" rel="noopener noreferrer">/dashboard.json</a>.</p>
+<section>
+<h2>1. Vault position</h2>
+<p><b>Token values: valued with the Chainlink NAV feed, not the DEX sell value.</b></p>
+<table><thead><tr><th>token</th><th>shares</th><th>cost basis (Purchased)</th><th>buys</th><th>NAV per share</th><th>NAV value</th><th>difference</th><th>feed updated (UTC)</th></tr></thead><tbody><tr><td>NVDAc</td><td>0.00377332</td><td>$0.50</td><td>1</td><td>$132.886236</td><td>$0.501423</td><td>+$0.001423</td><td>2026-12-10T08:27:55.000Z</td></tr><tr><td>GOOGLc</td><td>0.00175494</td><td>$0.50</td><td>1</td><td>$280.90148</td><td>$0.492965</td><td>-$0.007035</td><td>2026-12-10T02:55:32.000Z</td></tr><tr><td><b>total</b></td><td></td><td>$1.00</td><td></td><td></td><td>$0.994388</td><td>-$0.005612</td><td></td></tr></tbody></table>
+<p class="note">Not held: AAPLc, TSLAc.</p>
+<table><thead><tr><th>vault USDC</th><th>USD</th></tr></thead><tbody><tr><td>USDC in the vault</td><td>$0.91</td></tr><tr><td>reserve (30% of each allocation; the vault has no withdraw)</td><td>$0.633</td></tr><tr><td>opex paid out to the opex wallet</td><td>$0.20</td></tr><tr><td>invest budget (all allocations)</td><td>$1.277</td></tr><tr><td>invested (all buys)</td><td>$1.00</td></tr><tr><td>invest budget left</td><td>$0.277</td></tr><tr><td>not allocated yet</td><td>$0.00</td></tr></tbody></table>
+<table><thead><tr><th>inflow</th><th>USD</th><th>what it is</th></tr></thead><tbody><tr><td>x402 revenue</td><td>$0.01</td><td>1 payment(s): customers $0.00, self-payment $0.01 (self-payment, test not traction)</td></tr><tr><td>builder seed</td><td>$2.10</td><td>1 transfer(s): builder seed, not revenue</td></tr><tr><td>eip3009-direct</td><td>$0.00</td><td>0 transfer(s): eip3009-direct, not revenue</td></tr><tr><td>other inflow</td><td>$0.00</td><td>0 transfer(s): unattributed inflow, not revenue</td></tr></tbody></table>
+</section>
+<section>
+<h2>2. Agent decisions</h2>
+<h3>Decisions (send runs)</h3><table><thead><tr><th>time (UTC)</th><th>step</th><th>token</th><th>amount</th><th>decision</th><th>tx</th></tr></thead><tbody><tr><td>2026-12-09 15:12:20Z</td><td>allocate</td><td></td><td>$2.11</td><td>sent</td><td><a href="https://basescan.org/tx/0x9d4c9694039b6b07667e2880fb960cbe30db51d3e9dbceabdcf02400dc7dc7db" rel="noopener noreferrer">0x9d4c96…7dc7db</a></td></tr><tr><td>2026-12-09 15:12:20Z</td><td>buy</td><td>NVDAc</td><td>$0.50</td><td>GO, sent</td><td><a href="https://basescan.org/tx/0xa893a1688095249bf87a525bb03b5b917c21a80a1c85d9be0fa53ad16fe2f3cf" rel="noopener noreferrer">0xa893a1…e2f3cf</a></td></tr><tr><td>2026-12-09 15:12:20Z</td><td>buy</td><td>AAPLc</td><td>$0.50</td><td>NO_GO (FEED_STALE, StalePrice), feed 15.9 h old, skip</td><td></td></tr><tr><td>2026-12-09 15:12:20Z</td><td>buy</td><td>GOOGLc</td><td>$0.50</td><td>GO, sent</td><td><a href="https://basescan.org/tx/0x7cb5c02820ab6e80b9298f68d763d7c8861b498034dc162876cc006b069afe59" rel="noopener noreferrer">0x7cb5c0…9afe59</a></td></tr><tr><td>2026-12-09 15:12:20Z</td><td>buy</td><td>TSLAc</td><td>$0.27</td><td>skip: BUDGET_LEFT_UNDER_MINIMUM</td><td></td></tr></tbody></table><h3>Idle runs per UTC day</h3><table><thead><tr><th>day</th><th>runs</th><th>reason</th><th>first-last (UTC)</th></tr></thead><tbody><tr><td>2026-12-10</td><td>13</td><td>skip MARKET_CLOSED x13</td><td>05:15-08:15</td></tr></tbody></table><p class="note">Logged runs with transactions: 0. Last run: 2026-12-10T08:15:08.064Z (skip MARKET_CLOSED). Timeline exported at 2026-12-10T08:28:43.962Z; the agent runs every 15 minutes.</p>
+</section>
+<section>
+<h2>3. Links</h2>
+<p><a href="/verify.json" rel="noopener noreferrer">Full verifier report: /verify.json</a></p>
+<table><thead><tr><th>role</th><th>address</th></tr></thead><tbody><tr><td>vault</td><td><a href="https://basescan.org/address/0x66e05A882AB4C08E404c59E56399b74EE9A5626B" rel="noopener noreferrer">0x66e05A882AB4C08E404c59E56399b74EE9A5626B</a></td></tr><tr><td>agent</td><td><a href="https://basescan.org/address/0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd" rel="noopener noreferrer">0x66e2311EB58a1C12189DF9fD2EFb5b3452F80AEd</a></td></tr><tr><td>opex wallet</td><td><a href="https://basescan.org/address/0x9599063056DF994490b919afC26b396879c8C38d" rel="noopener noreferrer">0x9599063056DF994490b919afC26b396879c8C38d</a></td></tr><tr><td>owner</td><td><a href="https://basescan.org/address/0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE" rel="noopener noreferrer">0xE6FeDE5E6f126029086aa1C040b281AE91Ac66cE</a></td></tr><tr><td>USDC</td><td><a href="https://basescan.org/address/0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" rel="noopener noreferrer">0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913</a></td></tr><tr><td>token NVDAc</td><td><a href="https://basescan.org/address/0xb20000000000000000000078ee7ce2fE4908108C" rel="noopener noreferrer">0xb20000000000000000000078ee7ce2fE4908108C</a></td></tr><tr><td>token AAPLc</td><td><a href="https://basescan.org/address/0xb200000000000000000000C2e324d24d7eEcd1fb" rel="noopener noreferrer">0xb200000000000000000000C2e324d24d7eEcd1fb</a></td></tr><tr><td>token GOOGLc</td><td><a href="https://basescan.org/address/0xb2000000000000000000002D0BA3164cc74f58B7" rel="noopener noreferrer">0xb2000000000000000000002D0BA3164cc74f58B7</a></td></tr><tr><td>token TSLAc</td><td><a href="https://basescan.org/address/0xb2000000000000000000001e800a7f5189430cD0" rel="noopener noreferrer">0xb2000000000000000000001e800a7f5189430cD0</a></td></tr><tr><td>NAV feed NVDAc</td><td><a href="https://basescan.org/address/0x04689a41629776563E6822F76f2e57D148d28513" rel="noopener noreferrer">0x04689a41629776563E6822F76f2e57D148d28513</a></td></tr><tr><td>NAV feed AAPLc</td><td><a href="https://basescan.org/address/0x787f13dEa48Db0897CbCDD985de77809D837F988" rel="noopener noreferrer">0x787f13dEa48Db0897CbCDD985de77809D837F988</a></td></tr><tr><td>NAV feed GOOGLc</td><td><a href="https://basescan.org/address/0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2" rel="noopener noreferrer">0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2</a></td></tr><tr><td>NAV feed TSLAc</td><td><a href="https://basescan.org/address/0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4" rel="noopener noreferrer">0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4</a></td></tr></tbody></table>
+<table><thead><tr><th>block</th><th>transaction</th><th>what</th></tr></thead><tbody><tr><td>68139446</td><td><a href="https://basescan.org/tx/0x7ee1490b1d0229fa3d3fda08057a04b5b0982d30c26a83ea5969d20b315a8c0e" rel="noopener noreferrer">0x7ee149…5a8c0e</a></td><td>$0.01 in: self-payment, test not traction</td></tr><tr><td>68150685</td><td><a href="https://basescan.org/tx/0x6d4919d8c426f856d7c7c28f5c2b574d74bfce1062faaea1194a0c5368ee613a" rel="noopener noreferrer">0x6d4919…ee613a</a></td><td>$2.10 in: builder seed, not revenue</td></tr><tr><td>68193833</td><td><a href="https://basescan.org/tx/0x9d4c9694039b6b07667e2880fb960cbe30db51d3e9dbceabdcf02400dc7dc7db" rel="noopener noreferrer">0x9d4c96…7dc7db</a></td><td>allocate #1: $2.11 -&gt; reserve $0.633, opex $0.20, invest $1.277; opex $0.20 to the opex wallet</td></tr><tr><td>68193848</td><td><a href="https://basescan.org/tx/0xa893a1688095249bf87a525bb03b5b917c21a80a1c85d9be0fa53ad16fe2f3cf" rel="noopener noreferrer">0xa893a1…e2f3cf</a></td><td>buy NVDAc: $0.50</td></tr><tr><td>68193866</td><td><a href="https://basescan.org/tx/0x7cb5c02820ab6e80b9298f68d763d7c8861b498034dc162876cc006b069afe59" rel="noopener noreferrer">0x7cb5c0…9afe59</a></td><td>buy GOOGLc: $0.50</td></tr></tbody></table>
+</section>
+</main>
+</body>
+</html>

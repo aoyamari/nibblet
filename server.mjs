@@ -75,6 +75,12 @@
 // x402 revenue in the report: EIP-3009 transfers sent by cfg.facilitatorSigners (CDP /supported signers) or whose
 // hash this server settled (its answer cache: the last limits.doneTtlSec only). Without crossRpc the route answers 503.
 //
+// GET /dashboard (HTML) and /dashboard.json (Paket 2, lib/dashboard.mjs): free, after the same per-IP limits. Built from
+// the cached /verify.json report (the same cache and single computation: no chain read of its own) and the agent
+// timeline export state/dashboard-<chainId>.json (dashboard-export.mjs; the agent's own files are root-only and never
+// read here). Rebuilt only when the report changes. The HTML has no script (Content-Security-Policy default-src 'none');
+// a missing or unreadable timeline gives a dashboard without it, never a path or an error text.
+//
 // IPv4 only: the CDP key's IP allowlist holds this VPS's IPv4 address alone. Node 22 resolves "verbatim" and reached
 // api.cdp.coinbase.com over IPv6, which CDP answered with 401. Every lookup in this process prefers IPv4, and the
 // 250 ms happy-eyeballs fallback to IPv6 is off, since an IPv6 connection would only be refused. The npm scripts
@@ -101,6 +107,7 @@ import { getAddress, isAddress, parseAbi, parseEventLogs } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import * as chain from './lib/chain.mjs';
 import { createVerifier, clientIo, providerLabel, settledTxs } from './lib/verify.mjs';
+import { buildDashboard, renderHtml, readTimelineFile, DASHBOARD_CSP } from './lib/dashboard.mjs';
 
 dns.setDefaultResultOrder('ipv4first');
 net.setDefaultAutoSelectFamily(false);
@@ -126,7 +133,7 @@ const UNKNOWN = 'SETTLEMENT_UNKNOWN: retry with the same payment, do not pay aga
 const MAX_USD = 1_000_000n * 1_000_000n; // $1M: a sanity bound on the simulated swap, not a product limit
 const USD_RE = /^\d{1,7}(\.\d{1,6})?$/;
 const KEY_RE = /^0x[0-9a-fA-F]{40}:0x[0-9a-f]{64}$/;
-const KNOWN_PATHS = new Set(['/preflight', '/health', '/verify.json']);
+const KNOWN_PATHS = new Set(['/preflight', '/health', '/verify.json', '/dashboard', '/dashboard.json']);
 const erc20Meta = parseAbi(['function name() view returns (string)', 'function version() view returns (string)', 'function symbol() view returns (string)']);
 const usdcAbi = parseAbi([
   'function authorizationState(address,bytes32) view returns (bool)',
@@ -250,7 +257,7 @@ export const paymentStats = (app) => {
 export function createApp({
   network, vault, usdc, usdcDomain, price, maxTimeoutSeconds = 120, minBuy = 1n, tokens, facilitator, settleFacilitator = facilitator, chainCtx,
   settlementProbe = async () => ({ status: 'unknown', why: 'no probe configured' }), statePath = null, limits: limitsIn = {}, log = defaultLog,
-  verifyReport = null,
+  verifyReport = null, agentTimeline = () => null,
 }) {
   checkMaxTimeout(maxTimeoutSeconds);
   const limits = { ...DEFAULT_LIMITS, ...limitsIn };
@@ -629,12 +636,14 @@ export function createApp({
     res.locals.code = 'VERIFY_UNAVAILABLE';
     res.status(503).set({ 'Retry-After': String(retryAfter), 'Cache-Control': 'no-store' }).json({ error: 'VERIFY_UNAVAILABLE', message });
   };
-  app.get('/verify.json', async (req, res) => {
-    if (!verifyReport) return unavailable(res, 3600, 'verifier not configured on this server');
+  /** true when verified.text holds a report younger than limits.verifyCacheMs; otherwise the 503 has been sent. */
+  async function freshReport(res) {
+    if (!verifyReport) { unavailable(res, 3600, 'verifier not configured on this server'); return false; }
     if (!verified.text || Date.now() - verified.at >= limits.verifyCacheMs) {
       if (verified.waiting >= limits.verifyMaxWaiting) {
         res.locals.code = 'VERIFY_BUSY';
-        return res.status(503).set({ 'Retry-After': '5', 'Cache-Control': 'no-store' }).json({ error: 'VERIFY_BUSY', message: 'too many requests are waiting for the report, retry shortly' });
+        res.status(503).set({ 'Retry-After': '5', 'Cache-Control': 'no-store' }).json({ error: 'VERIFY_BUSY', message: 'too many requests are waiting for the report, retry shortly' });
+        return false;
       }
       verified.running ??= Promise.resolve().then(() => verifyReport({ settled: settledTxs(done) })).then(
         (report) => { Object.assign(verified, { text: chain.toJson(report), at: Date.now() }); return true; },
@@ -648,15 +657,54 @@ export function createApp({
         verified.waiting -= 1;
       }
       if (ran.timedOut) emit({ event: 'verify_unavailable', cause: 'timeout' });
-      if (ran.value !== true) return unavailable(res, 15, 'chain data unavailable, retry shortly');
+      if (ran.value !== true) { unavailable(res, 15, 'chain data unavailable, retry shortly'); return false; }
     }
+    return true;
+  }
+  /** Age and Cache-Control of an answer built from the cached report: public, for what is left of its 60 s. */
+  const reportHeaders = () => {
     const age = Math.floor((Date.now() - verified.at) / 1000);
+    return { Age: String(age), 'Cache-Control': `public, max-age=${Math.max(0, Math.floor(limits.verifyCacheMs / 1000) - age)}` };
+  };
+  app.get('/verify.json', async (req, res) => {
+    if (!(await freshReport(res))) return;
     res.locals.code = 'VERIFY';
-    res.status(200).set({
-      'Content-Type': 'application/json; charset=utf-8', Age: String(age),
-      'Cache-Control': `public, max-age=${Math.max(0, Math.floor(limits.verifyCacheMs / 1000) - age)}`,
-    }).send(verified.text);
+    res.status(200).set({ 'Content-Type': 'application/json; charset=utf-8', ...reportHeaders() }).send(verified.text);
   });
+
+  // Paket 2: the dashboard, from the report above (freshReport: no computation of its own) and the agent timeline
+  // export. Built once per report: the timeline is read then, so it is at most limits.verifyCacheMs behind its file.
+  // A timeline that cannot be read is logged by its error code only (never a path) and the dashboard goes without it.
+  const dash = { at: null, json: null, html: null };
+  function dashboardNow() {
+    if (dash.at === verified.at) return dash;
+    let timeline = null;
+    try {
+      timeline = agentTimeline();
+    } catch (e) {
+      emit({ event: 'timeline_unavailable', cause: typeof e?.code === 'string' ? e.code : (e?.name ?? 'Error') });
+    }
+    const model = buildDashboard({ report: JSON.parse(verified.text), timeline, builtAt: new Date(verified.at).toISOString() });
+    return Object.assign(dash, { at: verified.at, json: chain.toJson(model), html: renderHtml(model) });
+  }
+  const dashboardRoute = (html) => async (req, res) => {
+    if (!(await freshReport(res))) return;
+    let d;
+    try {
+      d = dashboardNow();
+    } catch (e) {
+      emit({ event: 'dashboard_unavailable', detail: chain.redact(e?.message ?? String(e)) });
+      res.locals.code = 'DASHBOARD_UNAVAILABLE';
+      return res.status(503).set({ 'Retry-After': '15', 'Cache-Control': 'no-store' }).json({ error: 'DASHBOARD_UNAVAILABLE', message: 'dashboard could not be built, retry shortly' });
+    }
+    res.locals.code = 'DASHBOARD';
+    if (html) {
+      return res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': DASHBOARD_CSP, 'X-Content-Type-Options': 'nosniff', ...reportHeaders() }).send(d.html);
+    }
+    return res.status(200).set({ 'Content-Type': 'application/json; charset=utf-8', ...reportHeaders() }).send(d.json);
+  };
+  app.get('/dashboard.json', dashboardRoute(false));
+  app.get('/dashboard', dashboardRoute(true));
 
   // Only GET is sold. HEAD would be verified and settled with no body to show for it (Hermes T8), so it is refused too.
   app.all('/preflight', (req, res, next) => {
@@ -1000,6 +1048,7 @@ async function start(configPath) {
     minBuy: setup.minBuy, tokens: setup.tokens, facilitator, settleFacilitator: facilitatorFrom(cfg.facilitator, { timeoutMs: DEFAULT_LIMITS.settleTimeoutMs }),
     chainCtx: () => chain.context(setup.pub), settlementProbe: chainSettlementProbe(setup.pub, setup.usdc), statePath,
     verifyReport: verifierFor(cfg, setup, vault, deploymentOf(cfg).deployer),
+    agentTimeline: () => readTimelineFile(join(ROOT, 'state', `dashboard-${cfg.chainId}.json`)),
   });
   const server = serve(app, cfg.port, cfg.host);
   server.on('error', (e) => {
