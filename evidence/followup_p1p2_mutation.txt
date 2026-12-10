@@ -1,0 +1,30 @@
+Mutation check, 2026-12-10T09:34:19.778Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+  export: dashboard-export.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== chain/next-open-early-close: CAUGHT (exit 1, 113/114 pass) | PREMIUM/RETRY: a day before its 16:00 ET close still opens today (early closes forgotten)
+FAIL [CHAIN] A pure | next open after an early close: Fri 27 Nov 13:30 ET -> Mon 30 Nov; Thu 24 Dec 14:00 ET -> Mon 28 Dec (25 Dec holiday) | got ["2026-11-27T14:30:00.000Z","2026-12-24T14:30:00.000Z"], want ["2026-11-30T14:30:00.000Z","2026-12-28T14:30:00.000Z"]
+
+== chain/next-open-0930-boundary: CAUGHT (exit 1, 113/114 pass) | PREMIUM/RETRY: the next open strictly after the block time, so MARKET_CLOSED at 09:30:00 ET waits a day, not 0 (Hermes P1 P2)
+FAIL [CHAIN] A pure | boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1 | got [[[true,false,86400],[true,false,86400]],[[false,1],[false,1]]], want [[[true,true,0],[true,true,0]],[[false,1],[false,1]]]
+
+== chain/premium-decimals-swapped: CAUGHT (exit 1, 113/114 pass) | PREMIUM/RETRY: token and feed decimals swapped (invisible when both are 8; Hermes P1 P3)
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["0.000000","0.000000",204,"0.000000","0.010000"],["0.000000","0.000000",2
+
+== chain/premium-token-decimals-8: CAUGHT (exit 1, 113/114 pass) | PREMIUM/RETRY: token decimals taken as 8 (invisible on 8-decimal tokens; Hermes P1 P3)
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["0.000000","125.000000",-9999,"-124.999999","-4899999999.500000"],["0.000
+
+== export/export-no-fchmod: CAUGHT (exit 1, 48/49 pass) | PAKET 2: the export mode left to the umask (no fchmod on the fd; Hermes P2 D1)
+FAIL [DASHBOARD] X export | under umask 077 (a plain open gives 600) the export is still 0644 | got [0,"600","600"], want [0,"600","644"]
+
+== export/export-tmp-left: CAUGHT (exit 1, 48/49 pass) | PAKET 2: a failed export leaves its temp file behind
+FAIL [DASHBOARD] X export | a failed rename (output path is a non-empty directory) -> exit 1, the code only, no temp file left, the directory untouched | got [1,"dashboard export failed: EISDIR",["occupied.tmp-3335868"],["keep"]], want [1,"dashboard export failed: EISDIR",[],["keep"]]
+
+Result: all 6 mutants caught.

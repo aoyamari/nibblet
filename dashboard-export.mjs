@@ -8,7 +8,7 @@
 //
 // Run by the agent unit after each cycle (deploy/stocksmaxxing-agent.service, ExecStopPost) or by hand. The agent's own
 // files are never changed. Exit 0 written | 1 failed (the previous export, if any, stays).
-import { closeSync, existsSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, chmodSync, unlinkSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, fchmodSync, fsyncSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { timelineOf } from './lib/dashboard.mjs';
 
@@ -45,18 +45,20 @@ function sendsOf(dir, chainId) {
 
 function writeWhole(path, text) {
   const tmp = `${path}.tmp-${process.pid}`;
-  const fd = openSync(tmp, 'wx', 0o644);
+  const fd = openSync(tmp, 'wx', 0o644); // 'wx': a temp file that already exists is not ours, and is left alone
   try {
-    writeSync(fd, text);
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  try {
-    chmodSync(tmp, 0o644); // public on purpose, whatever the umask: the server's user is not root
+    try {
+      // Public on purpose (the server's user is not root). The open mode is cut by the umask, so set it on the fd
+      // before any byte is written: the mode never depends on the umask, not even for the temp file.
+      fchmodSync(fd, 0o644);
+      writeSync(fd, text);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
     renameSync(tmp, path);
   } catch (e) {
-    try { unlinkSync(tmp); } catch { /* already gone */ }
+    try { unlinkSync(tmp); } catch { /* already gone */ } // any failure after the open: no temp file is left behind
     throw e;
   }
 }

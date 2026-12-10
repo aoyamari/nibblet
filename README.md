@@ -131,12 +131,12 @@ caught when its suite fails on a test for that file.
 | Suite | Code under test | Tests | Mutants caught | Mutant evidence |
 |---|---|---|---|---|
 | vault | `contracts/Vault.sol` | 182/182 | 9/9 | `evidence/t3_mutation_result.txt` |
-| chain | `lib/chain.mjs` | 112/112 | 44/44 | `evidence/p1_chain_mutation.txt`, `evidence/p1_retry_rev_chain_mutation.txt` |
+| chain | `lib/chain.mjs` | 114/114 | 47/47 | `evidence/p1_chain_mutation.txt`, `evidence/p1_retry_rev_chain_mutation.txt`, `evidence/followup_p1p2_mutation.txt` |
 | server | `server.mjs` | 137/137 | 61/61 | `evidence/server_mutation_5b54265.txt`, `evidence/p1_server_mutation.txt`, `evidence/p2_server_mutation.txt` |
 | agent | `agent.mjs` | 133/133 | 111/111 | `evidence/t11_floor_mutation.txt` |
 | deploy | `deploy.mjs` | 22/22 | 10/10 | `evidence/t3_mutation_result.txt` |
 | verify | `lib/verify.mjs` | 64/64 | 36/36 | `evidence/t8_hermes_mutation_verify.txt`, `evidence/p2_verify_mutation.txt` |
-| dashboard | `lib/dashboard.mjs` | 47/47 | 18/18 | `evidence/p2_dashboard_mutation.txt` |
+| dashboard | `lib/dashboard.mjs`, `dashboard-export.mjs` | 49/49 | 20/20 | `evidence/p2_dashboard_mutation.txt`, `evidence/followup_p1p2_mutation.txt` |
 
 The tests were last run on 10 Dec 2026 (`evidence/t3_sim_result.json`, `t5_chain_result.json`, `t6_server_result.json`,
 `t10_agent_result.json`, `t4_deploy_roles_result.json`, `t8_verify_result.json`, `p2_dashboard_result.json`). Not every
@@ -146,8 +146,11 @@ mutant ran on the current version of its file:
   `Retry-After` header of a 503.
 - verify, 36: 5 ran on the current `lib/verify.mjs`. The other 31 ran before the report gained the NAV feed reads
   (version 3).
-- chain, 44: 30 ran before the retry rule was revised (`retryAdvice` and `needsInflow` only). The 14 retry and inflow
-  mutants ran after it.
+- chain, 47: 4 ran on the current `lib/chain.mjs` (the 09:30:00 open boundary, early closes, and the two token/feed
+  decimals mutants). 13 retry and inflow mutants ran after the retry rule was revised (`retryAdvice` and
+  `needsInflow` only) but before the boundary fix (`>` to `>=` in `nextMarketOpen`). The other 30 ran before both.
+- dashboard, 20: the 18 on `lib/dashboard.mjs` ran on its current version, which did not change after them. The 2 on
+  `dashboard-export.mjs` (mode set on the fd, no temp file left) ran on its current version.
 
 A full run of every suite is due once more before the submission. In an early full run, `chain/exec-ignored` was
 INVALID (exit 2, which does not count as caught); the rerun after a runner fix caught it.
@@ -215,6 +218,11 @@ Both come from reads the preflight already makes: no extra RPC call.
   - `needsInflow: true` when `ExceedsBudget` or `CapExceeded` is among the reasons: even after the wait, the vault needs
     USDC coming in. A `MARKET_CLOSED` + `ExceedsBudget` answer has the seconds to the open and `needsInflow: true`; an
     answer with only `ExceedsBudget` has `retryAfterSec: null` and `needsInflow: true`.
+  - `CapExceeded` needs inflow, not time. The per-token cap is `CAP_BPS = 4_000`, 40% of the cumulative invest budget,
+    a constant in the contract (`contracts/Vault.sol:137`, `:336`): no one can raise it, the owner included. Waiting
+    changes neither side of the check. `spent[token]` only grows, and `investTotal` grows only when new USDC is
+    allocated (`:229`). So the room under the cap comes back only with inflow. A smaller amount fits sooner, if the
+    room left is still at least the $0.50 minimum buy.
   - A blackout, a route, a policy or a deviation is neither: it has no known end and may outlast the wait.
 - **`premium`**: the probe swap of your amount against the Chainlink NAV feed, per UI share (`uiMultiplier` applied):
   `pricePerShareDex`, `pricePerShareFeed`, `premiumBps` (signed, + = the DEX is dearer), `premiumUsdPerShare` and
@@ -423,10 +431,11 @@ without a payment (60 a minute). They have exactly three sections, no chart and 
 - Position and links: the `/verify.json` report, from the same cache and the same single computation. A dashboard
   request reads nothing from the chain itself; the page is at most 60 s behind the chain, like the report.
 - Decisions: `dashboard-export.mjs` exports them from the agent's run log and the evidence of its send runs, into
-  `state/dashboard-8453.json` (mode 644). The agent's own files stay root-only (mode 600). The preflight service runs as
-  an unprivileged user and reads only the export, never them. Only known fields are exported, each checked against its
-  pattern (times, steps, verdicts, reason codes, amounts, addresses, tx hashes). The agent unit runs the export after
-  each cycle (`ExecStopPost`, without the agent key in its environment).
+  `state/dashboard-8453.json` (mode 644, set on the open file before it is written, so the umask does not matter). The
+  agent's own files stay root-only (mode 600). The preflight service runs as an unprivileged user and reads only the
+  export, never them. Only known fields are exported, each checked against its pattern (times, steps, verdicts, reason
+  codes, amounts, addresses, tx hashes). The agent unit runs the export after each cycle (`ExecStopPost`, without the
+  agent key in its environment).
 - Missing or unreadable export: the page shows sections 1 and 3 and says the timeline is not exported yet. The log
   names the error code only.
 

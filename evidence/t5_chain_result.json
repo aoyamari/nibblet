@@ -1,7 +1,7 @@
 {
- "at": "2026-12-10T08:53:01.890Z",
+ "at": "2026-12-10T09:32:10.872Z",
  "rpc": "default public Base RPC (URL not recorded)",
- "passed": 112,
+ "passed": 114,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
@@ -11,11 +11,11 @@
    "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "68511932",
-   "amountOut": "377367",
-   "feedAnswer": "13295772144",
-   "feedExpected": "376059",
-   "deviationBps": 34
+   "block": "68523676",
+   "amountOut": "376376",
+   "feedAnswer": "13296148679",
+   "feedExpected": "376048",
+   "deviationBps": 8
   },
   "times": {
    "open": "1797004800",
@@ -128,6 +128,12 @@
   },
   {
    "group": "A pure",
+   "case": "boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1",
+   "pass": true,
+   "detail": "got [[[true,true,0],[true,true,0]],[[false,1],[false,1]]]"
+  },
+  {
+   "group": "A pure",
    "case": "retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15",
    "pass": true,
    "detail": "got [234000,300,15]"
@@ -191,6 +197,12 @@
    "case": "premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null",
    "pass": true,
    "detail": "got [[null,null,101,null,\"0.005000\"],null,null]"
+  },
+  {
+   "group": "A pure",
+   "case": "premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000",
+   "pass": true,
+   "detail": "got [[\"127.551020\",\"125.000000\",204,\"2.551020\",\"0.010000\"],[\"127.551020\",\"125.000000\",204,\"2.551020\",\"20000.000000\"]]"
   },
   {
    "group": "A pure",
@@ -370,13 +382,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 68511932, head 68511935..68511935"
+   "detail": "pinned 68523676, head 68523679..68523679"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 377367 vs feed 376059 (34 bps)"
+   "detail": "out 376376 vs feed 376048 (8 bps)"
   },
   {
    "group": "C live smoke",
@@ -718,7 +730,7 @@
    "group": "E leaks",
    "case": "neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6)",
    "pass": true,
-   "detail": "111 lines checked"
+   "detail": "113 lines checked"
   }
  ]
 }

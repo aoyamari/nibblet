@@ -1,5 +1,5 @@
 {
- "at": "2026-12-10T08:55:49.668Z",
+ "at": "2026-12-10T09:37:52.601Z",
  "passed": 133,
  "failed": 0,
  "info": {
@@ -19,7 +19,7 @@
    "29029935669"
   ],
   "mainFlow": {
-   "vault": "0xd45e23F091E0DdFaddd935848073e8eD4FbAeF38",
+   "vault": "0x685836c60e9941b0170126FC3e7E93ca872C4b48",
    "txs": 5
   },
   "lockChildren": [
@@ -27,30 +27,30 @@
     "code": 2,
     "signed": 0,
     "sendRaw": 0,
-    "ms": 5,
+    "ms": 4,
     "refused": true
    },
    {
     "code": 0,
     "signed": 4,
     "sendRaw": 4,
-    "ms": 2434,
+    "ms": 1909,
     "refused": false
    }
   ],
   "refsFlood": {
-   "gas": "13138661",
-   "gasUsed": "10510929",
+   "gas": "13138616",
+   "gasUsed": "10510893",
    "cap": "14000000"
   },
   "refs201": {
-   "gas": "13138436",
-   "gasUsed": "10510749",
+   "gas": "13138511",
+   "gasUsed": "10510809",
    "why": null
   },
   "sepolia": {
    "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
-   "block": "69855352",
+   "block": "69867966",
    "inflow": "10000",
    "refs": [
     "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
@@ -66,17 +66,17 @@
    "cross": [
     {
      "step": "state",
-     "block": "69855352",
+     "block": "69867966",
      "ok": true
     },
     {
      "step": "allocate",
-     "block": "69855352",
+     "block": "69867966",
      "ok": true
     },
     {
      "step": "buys",
-     "block": "69855393",
+     "block": "69868008",
      "ok": true
     }
    ],
@@ -196,7 +196,7 @@
    "group": "B cycles",
    "case": "dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed",
    "pass": true,
-   "detail": "got [0,\"planned\",\"2200000\",[[\"0x8CeD6a0e305f6677A33b70962167cF1737880ad8\",\"1000000\"],[\"0xDA20a876147a9D4f066D3275Da5bD0b879ac0d32\",\"1000000\"]],\"200000\",\"2200000\"]"
+   "detail": "got [0,\"planned\",\"2200000\",[[\"0x31A76C5f814c6f248d2d21A0042aB8de598a6420\",\"1000000\"],[\"0xbaf39aae2172C1528Eb37cd1D9073b713a8Ae91D\",\"1000000\"]],\"200000\",\"2200000\"]"
   },
   {
    "group": "B cycles",
@@ -400,7 +400,7 @@
    "group": "F send faults",
    "case": "node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal",
    "pass": true,
-   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0xc3fad32c9898ce601d42a4113609edaaa3eb05c9565f8f4286df9ce441fc63b5\"]]"
+   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0xcfae9ca91c45c56df4f9ca994b4e7fafd75892082d06e078399d242e8e0f7e04\"]]"
   },
   {
    "group": "F send faults",
@@ -544,7 +544,7 @@
    "group": "I lock",
    "case": "first acquire takes the lock (file mode 600, names this pid); a second acquire while it is held -> held by this pid",
    "pass": true,
-   "detail": "got [\"function\",384,3331251,\"undefined\",3331251]"
+   "detail": "got [\"function\",384,3336268,\"undefined\",3336268]"
   },
   {
    "group": "I lock",
@@ -856,7 +856,7 @@
    "group": "H Sepolia",
    "case": "live Sepolia: the second RPC (another provider) agrees on the block hash and the vault state at the pinned block (Hermes #4)",
    "pass": true,
-   "detail": "[{\"step\":\"state\",\"block\":\"69855352\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69855352\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69855393\",\"ok\":true}]"
+   "detail": "[{\"step\":\"state\",\"block\":\"69867966\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69867966\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69868008\",\"ok\":true}]"
   },
   {
    "group": "H Sepolia",

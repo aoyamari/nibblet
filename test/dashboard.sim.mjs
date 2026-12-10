@@ -263,6 +263,31 @@ function exporter() {
     eq(g, 'exit 0; state/dashboard-8453.json = timelineOf(run log, send evidence) (the unparsable line skipped and counted)',
       [r.status, show(got) === show(want), /1 unreadable run-log line/.test(r.stdout), /5 decision\(s\) from 1 send run/.test(r.stdout)], [0, true, true, true]);
     eq(g, 'the export is mode 644 (the server is not root); no temp file is left', [existsSync(out) ? (statSync(out).mode & 0o777).toString(8) : 'missing', readdirSync(join(dir, 'state')).filter((f) => f.includes('.tmp-'))], ['644', []]);
+    // Under umask 077 a plain open gives 600 (the control file shows the umask applies here); the export is still 644,
+    // its mode set on the fd before the write (Hermes Paket 2 D1). The child inherits the umask; ours is restored.
+    const maskDir = mkdtempSync(join(tmpdir(), 'dash-umask-'));
+    mkdirSync(join(maskDir, 'state'));
+    const maskOut = join(maskDir, 'state', 'dashboard-8453.json');
+    const oldMask = process.umask(0o077);
+    let masked;
+    try {
+      writeFileSync(join(maskDir, 'control'), 'x', { mode: 0o644 });
+      masked = cli('8453', '--dir', maskDir);
+    } finally {
+      process.umask(oldMask);
+    }
+    const modeOf = (f) => (existsSync(f) ? (statSync(f).mode & 0o777).toString(8) : 'missing');
+    const maskModes = [masked.status, modeOf(join(maskDir, 'control')), modeOf(maskOut)];
+    rmSync(maskDir, { recursive: true, force: true });
+    eq(g, 'under umask 077 (a plain open gives 600) the export is still 0644', maskModes, [0, '600', '644']);
+    // The rename fails (the output path is a directory that is not empty): exit 1 with the code only, no temp file.
+    const occupied = join(dir, 'state', 'occupied');
+    mkdirSync(occupied);
+    writeFileSync(join(occupied, 'keep'), 'x');
+    const failed = cli('8453', '--dir', dir, '--out', occupied);
+    eq(g, 'a failed rename (output path is a non-empty directory) -> exit 1, the code only, no temp file left, the directory untouched',
+      [failed.status, failed.stderr.trim(), readdirSync(join(dir, 'state')).filter((f) => f.includes('.tmp-')), readdirSync(occupied)],
+      [1, 'dashboard export failed: EISDIR', [], ['keep']]);
     const after = [runLog, sendFile].map((f) => [readFileSync(f, 'utf8'), statSync(f).mode & 0o777]);
     record(g, 'the agent\'s files are untouched (content and mode 600)', show(after) === show(before) && after.every(([, mode]) => mode === 0o600), after.map(([, mode]) => mode.toString(8)).join(' ')); // no content in the evidence
     const emptyDir = mkdtempSync(join(tmpdir(), 'dash-empty-'));

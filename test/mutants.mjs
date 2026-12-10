@@ -1,7 +1,7 @@
 // Mutation check for all five suites. Each mutant is one source file with one deliberate bug, run through its
 // unchanged suite in a throwaway copy of the project. SIMULATION / READ ONLY, like the suites themselves.
 //
-//   node test/mutants.mjs [vault|chain|server|agent|deploy|verify|dashboard ...] [--only name,...] [--jobs N] [--out file] [--dry]   (--dry: only check that every patch applies)
+//   node test/mutants.mjs [vault|chain|server|agent|deploy|verify|dashboard|export ...] [--only name,...] [--jobs N] [--out file] [--dry]   (--dry: only check that every patch applies)
 //     writes evidence/t3_mutation_result.txt (or --out, e.g. for a partial run); exit 0 only if every mutant run is caught
 //
 // Caught = the suite exits 1 with at least one failure tagged for its target ([VAULT], [CHAIN], [SERVER], [AGENT], [DEPLOY]) and no
@@ -22,6 +22,7 @@ const TARGETS = {
   deploy: { file: 'deploy.mjs', suite: 'test/deploy.sim.mjs', tag: 'DEPLOY' },
   verify: { file: 'lib/verify.mjs', suite: 'test/verify.sim.mjs', tag: 'VERIFY' },
   dashboard: { file: 'lib/dashboard.mjs', suite: 'test/dashboard.sim.mjs', tag: 'DASHBOARD' },
+  export: { file: 'dashboard-export.mjs', suite: 'test/dashboard.sim.mjs', tag: 'DASHBOARD' },
 };
 
 const STALE = `        (, int256 answer,, uint256 updatedAt,) = IFeed(r.feed).latestRoundData();
@@ -81,7 +82,8 @@ const MUTANTS = [
   ["chain", "next-open-no-holiday", "PREMIUM/RETRY: next open ignores NYSE holidays", [["if (d.getUTCDay() === 0 || d.getUTCDay() === 6 || cal.holidays.includes(ymd)) continue;", "if (d.getUTCDay() === 0 || d.getUTCDay() === 6) continue;"]]],
   ["chain", "next-open-no-weekend", "PREMIUM/RETRY: next open ignores weekends", [["if (d.getUTCDay() === 0 || d.getUTCDay() === 6 || cal.holidays.includes(ymd)) continue;", "if (cal.holidays.includes(ymd)) continue;"]]],
   ["chain", "next-open-est-only", "PREMIUM/RETRY: next open always 14:30Z (EST): DST ignored", [["[13, 14].map((h) => Date.UTC(y, m - 1, day, h, 30) / 1000).find((t) => { const p = nyParts(t); return p.hour === '09' && p.minute === '30'; })", "Date.UTC(y, m - 1, day, 14, 30) / 1000"]]],
-  ["chain", "next-open-early-close", "PREMIUM/RETRY: a day before its 16:00 ET close still opens today (early closes forgotten)", [["if (open > now) return BigInt(open);", "if (open + 23_400 > now) return BigInt(open);"]]],
+  ["chain", "next-open-early-close", "PREMIUM/RETRY: a day before its 16:00 ET close still opens today (early closes forgotten)", [["if (open >= now) return BigInt(open);", "if (open + 23_400 >= now) return BigInt(open);"]]],
+  ["chain", "next-open-0930-boundary", "PREMIUM/RETRY: the next open strictly after the block time, so MARKET_CLOSED at 09:30:00 ET waits a day, not 0 (Hermes P1 P2)", [["if (open >= now) return BigInt(open);", "if (open > now) return BigInt(open);"]]],
   ["chain", "next-open-unknown-year", "PREMIUM/RETRY: a day outside the NYSE calendar counts as an open at 14:30Z (fail-open)", [["    if (!cal) return null;\n    const ymd", "    if (!cal) return BigInt(Date.UTC(y, m - 1, day, 14, 30) / 1000);\n    const ymd"]]],
   ["chain", "retry-market-fixed", "PREMIUM/RETRY: MARKET_CLOSED -> a fixed hour, not the next open", [["byReason[code] = next === null ? null : Number(next - BigInt(blockTime));", "byReason[code] = 3600;"]]],
   ["chain", "retry-wall-clock", "PREMIUM/RETRY: MARKET_CLOSED counted from the wall clock, not the block time", [["Number(next - BigInt(blockTime))", "Number(next - BigInt(Math.floor(Date.now() / 1000)))"]]],
@@ -99,6 +101,8 @@ const MUTANTS = [
   ["chain", "premium-per-share-raw", "PREMIUM/RETRY: premium per raw token instead of per UI share", [["premiumUsdPerShare: M ? usd6((D * E18 * M6) / (M * ud * amountOut * fd)) : null,", "premiumUsdPerShare: M ? usd6((D * M6) / (ud * amountOut * fd)) : null,"]]],
   ["chain", "premium-order-scale", "PREMIUM/RETRY: order premium left in USDC units (x 1e6), not USD", [["premiumUsdForOrder: usd6((D * M6) / (ud * td * fd)),", "premiumUsdForOrder: usd6((D * M6) / (td * fd)),"]]],
   ["chain", "premium-go-only", "PREMIUM/RETRY: premium only when the quote is inside the deviation limit", [["out.premium = q.ok ? premiumOf({", "out.premium = q.ok && out.checks.quote.ok ? premiumOf({"]]],
+  ["chain", "premium-decimals-swapped", "PREMIUM/RETRY: token and feed decimals swapped (invisible when both are 8; Hermes P1 P3)", [["const [ud, td, fd] = [usdcDecimals, tokenDecimals, feedDecimals]", "const [ud, td, fd] = [usdcDecimals, feedDecimals, tokenDecimals]"]]],
+  ["chain", "premium-token-decimals-8", "PREMIUM/RETRY: token decimals taken as 8 (invisible on 8-decimal tokens; Hermes P1 P3)", [["const [ud, td, fd] = [usdcDecimals, tokenDecimals, feedDecimals]", "const [ud, td, fd] = [usdcDecimals, 8, feedDecimals]"]]],
   ["chain", "premium-invented-multiplier", "PREMIUM/RETRY: no uiMultiplier read -> per-share values as if it were 1.0", [["const M = uiMultiplier > 0n ? uiMultiplier : null;", "const M = uiMultiplier > 0n ? uiMultiplier : 10n ** 18n;"]]],
   ["chain", "retry-unknown-open-ignored", "PREMIUM/RETRY: a market closed past the calendar is skipped, so FEED_STALE 300 wins", [["const retryAfterSec = timed.length === 0 || timed.includes(null) ? null : Math.max(...timed);", "const retryAfterSec = timed.every((t) => t === null) ? null : Math.max(...timed.filter((t) => t !== null));"]]],
   ["chain", "needs-inflow-no-cap", "PREMIUM/RETRY: CapExceeded is not flagged as needing inflow", [["export const NEEDS_INFLOW = Object.freeze(['ExceedsBudget', 'CapExceeded']);", "export const NEEDS_INFLOW = Object.freeze(['ExceedsBudget']);"]]],
@@ -206,6 +210,8 @@ const MUTANTS = [
   ["server", "dashboard-never-rebuilt", "PAKET 2: the first dashboard is served forever, whatever the report", [["if (dash.at === verified.at) return dash;", "if (dash.at !== null) return dash;"]]],
   ["server", "timeline-log-path", "PAKET 2: a timeline read error is logged with its message (the server path)", [["emit({ event: 'timeline_unavailable', cause: typeof e?.code === 'string' ? e.code : (e?.name ?? 'Error') });", "emit({ event: 'timeline_unavailable', cause: e?.message });"]]],
   ["server", "dashboard-error-text", "PAKET 2: the dashboard 503 quotes the build error", [["message: 'dashboard could not be built, retry shortly' });", "message: e?.message ?? 'dashboard could not be built' });"]]],
+  ["export", "export-no-fchmod", "PAKET 2: the export mode left to the umask (no fchmod on the fd; Hermes P2 D1)", [["      fchmodSync(fd, 0o644);\n", ""]]],
+  ["export", "export-tmp-left", "PAKET 2: a failed export leaves its temp file behind", [["    try { unlinkSync(tmp); } catch { /* already gone */ } // any failure after the open: no temp file is left behind\n", ""]]],
   ["verify", "nav-answer-roundid", "PAKET 2: the NAV feed answer is taken from the round id", [["answer: rounds[i][1], updatedAt: rounds[i][3] }", "answer: rounds[i][0], updatedAt: rounds[i][3] }"]]],
   ["verify", "token-old-stride", "PAKET 2: token symbol and balance still read with the old two-call stride", [["symbol: tv[4 * i], balance: tv[4 * i + 1],", "symbol: tv[2 * i], balance: tv[2 * i + 1],"]]],
   ["verify", "nav-decimals-swapped", "PAKET 2: token decimals taken from the route's feed decimals", [["decimals: Number(route(i)[5]), uiMultiplier", "decimals: Number(route(i)[4]), uiMultiplier"]]],

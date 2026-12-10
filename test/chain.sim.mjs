@@ -126,6 +126,12 @@ function pure() {
   eq(g, 'next open: 09:29 ET -> 60 s later; a next trading day outside the calendar -> null (Fri 31 Dec 2027 after the close, 2025)',
     [Number(chain.nextMarketOpen(ts('2026-12-08T14:29:00Z')) - ts('2026-12-08T14:29:00Z')), nx('2027-12-31T22:00:00Z'), nx('2025-12-31T16:00:00Z')], [60, null, null]);
   const ra = (codes, i) => chain.retryAdvice(codes, i === undefined ? undefined : ts(i));
+  // 09:30:00 ET is the open itself: marketStatus says open at that second, so the next open at or after it is that
+  // same second and a MARKET_CLOSED wait is 0 s, not a day (Hermes Paket 1 P2). One second earlier: closed, 1 s.
+  eq(g, 'boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1',
+    [['2026-12-08T14:30:00Z', '2026-03-09T13:30:00Z'].map((i) => [at(i).open, nx(i) === new Date(i).toISOString(), ra(['MARKET_CLOSED'], i).retryAfterSec]),
+      ['2026-12-08T14:29:59Z', '2026-03-09T13:29:59Z'].map((i) => [at(i).open, ra(['MARKET_CLOSED'], i).retryAfterSec])],
+    [[[true, true, 0], [true, true, 0]], [[false, 1], [false, 1]]]);
   eq(g, 'retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15',
     [ra(['MARKET_CLOSED'], '2026-12-11T21:30:00Z').retryAfterSec, ra(['FEED_STALE', 'StalePrice'], '2026-12-11T21:30:00Z').retryAfterSec, ra(['BLOCK_STALE']).retryAfterSec],
     [234_000, 300, 15]);
@@ -156,6 +162,25 @@ function pure() {
     fields(pm(495_000n, 8n * 10n ** 18n)), ['12.626262', '12.500000', 101, '0.126262', '0.005000']);
   eq(g, 'premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null',
     [fields(pm(495_000n, null)), pm(0n), pm(495_000n, 10n ** 18n, 0n)], [[null, null, 101, null, '0.005000'], null, null]);
+  // tokenDecimals 18 with feedDecimals 8, like an ERC-20 next to a Chainlink USD feed. Every case above is 8/8, where
+  // swapping the two or fixing either at 8 changes nothing (Hermes Paket 1 P3). Worked by hand:
+  //   usdIn 500000 = $0.50 (USDC, 6 decimals); answer 25000000000 = $250.00 per whole token (8 decimals);
+  //   uiMultiplier 2e18 = 2 UI shares per token; amountOut 1960000000000000 raw = 0.00196 token (18 decimals).
+  //   feed value of the fill = 0.00196 x $250 = $0.49, so the order pays $0.50 - $0.49 = $0.01 above it:
+  //     premiumUsdForOrder = "0.010000"
+  //     premiumBps         = 0.01 / 0.49 x 10000 = 204.08 -> 204 (toward zero)
+  //     pricePerShareFeed  = $250 / 2 shares = "125.000000"
+  //     pricePerShareDex   = $0.50 / 0.00196 = $255.1020408 a token, / 2 = $127.5510204 -> "127.551020"
+  //     premiumUsdPerShare = 127.5510204 - 125 = 2.5510204 -> "2.551020"
+  //   In integers (ud 1e6, td 1e18, fd 1e8): D = 5e5 x 1e18 x 1e8 - 1.96e15 x 2.5e10 x 1e6 = 5e31 - 4.9e31 = 1e30;
+  //     bps = 1e30 x 1e4 / 4.9e31 = 204; order = 1e30 x 1e6 / (1e6 x 1e18 x 1e8) = 10000 micro-USD = $0.010000.
+  // The same prices on a $1,000,000 order: usdIn 1e12, amountOut 3.92e21 raw = 3920 tokens = $980,000 at the feed.
+  //   D = 1e12 x 1e26 - 3.92e21 x 2.5e10 x 1e6 = 1e38 - 9.8e37 = 2e36 (far past 2^64; all BigInt until the result);
+  //     bps = 2e36 x 1e4 / 9.8e37 = 204; order = 2e36 x 1e6 / 1e32 = 2e10 micro-USD = $20,000.000000; per share as above.
+  const p18 = (usdIn, amountOut) => chain.premiumOf({ usdIn, amountOut, answer: 25_000_000_000n, feedDecimals: 8, tokenDecimals: 18, usdcDecimals: 6, uiMultiplier: 2n * 10n ** 18n });
+  eq(g, 'premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000',
+    [fields(p18(USD, 1_960_000_000_000_000n)), fields(p18(1_000_000_000_000n, 3_920_000_000_000_000_000_000n))],
+    [['127.551020', '125.000000', 204, '2.551020', '0.010000'], ['127.551020', '125.000000', 204, '2.551020', '20000.000000']]);
 
   const max = 14_400n;
   const fv = (answer, updatedAt) => chain.feedVerdict(answer, updatedAt, 1_000_000n, max).ok;
