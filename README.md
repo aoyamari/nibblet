@@ -516,7 +516,7 @@ Two kinds of money go into the vault, and they are kept apart.
 unspent budget. The vault has no withdraw path. Only the opex ($0.20) leaves, to the opexWallet.
 
 **How the agent sees the seed.** A plain transfer has no `AuthorizationUsed` before its `Transfer`, so `agent.mjs`
-allocates it as unattributed inflow. It accepts that from any sender (`agent.mjs:405-412`). The `Allocated` event lists
+allocates it as unattributed inflow. It accepts that from any sender (`agent.mjs:395-412`). The `Allocated` event lists
 only the x402 payments as refs, so on chain the seed shows as inflow without a payment.
 
 A seed sent through an EIP-3009 wallet would be read as a payment and claimed as one. It has to be a plain `transfer`.
