@@ -138,13 +138,13 @@ its issuer do is outside the vault.
 | Vault USDC falls by exactly `usdIn` | yes, `Deviation` | |
 | Each payment ref claimed once, refs within the inflow (`allocate`) | yes, `AlreadyClaimed`, `UnusedAuthorization`, `ClaimExceedsInflow` | |
 | Split 30/10/60, opex at most $0.20 per UTC day (`allocate`) | yes | |
-| **Buy only on a preflight `GO`** | **no** | yes (`agent.mjs:792-799`) |
-| **US market hours** (NYSE calendar), and no buy in the last 15 min | **no** | yes (`:363-366` wall clock, `:801-805` block time) |
+| **Buy only on a preflight `GO`, the market's and the vault's (`buyVerdict`)** | **no** | yes (`agent.mjs:579-581`, `:802-809`) |
+| **US market hours** (NYSE calendar), and no buy in the last 15 min | **no** | yes (`:364-367` wall clock, `:811-815` block time) |
 | **Canonical Aerodrome route and B20 transfer policy at buy time** | **no**, the route is checked once, at deploy | yes, in the preflight |
-| **Kill switch file** | **no** | yes (`:89`, checked again before every transaction) |
-| **At most 6 transactions per UTC day** | **no** | yes (`:90`, `:622`, `:655-656`) |
-| **At most $0.50 per buy, one buy per token per cycle** | **no**, any `usdIn` within budget and cap | yes (`maxBuyUsd`, `:777-778`) |
-| **A second RPC provider agrees** on state and simulations | **no** | yes (`:807-813`) |
+| **Kill switch file** | **no** | yes (`:90`, checked again before every transaction) |
+| **At most 6 transactions per UTC day** | **no** | yes (`:91`, `:632`, `:665-666`) |
+| **At most $0.50 per buy, one buy per token per cycle** | **no**, any `usdIn` within budget and cap | yes (`maxBuyUsd`, `:787-788`) |
+| **A second RPC provider agrees** on state and simulations | **no** | yes (`:817-823`) |
 | **ETH floor, fee cap, allocate gas cap, $0.10 minimum allocate, 2 allocates a day** | **no** | yes |
 
 Every rule in **bold** is in `agent.mjs` only. The owner can call `allocate` and `buy` directly, and so can anyone
@@ -220,29 +220,31 @@ caught when its suite fails on a test for that file.
 | Suite | Code under test | Tests | Mutants caught | Mutant evidence |
 |---|---|---|---|---|
 | vault | `contracts/Vault.sol` | 182/182 | 9/9 | `evidence/t3_mutation_result.txt` |
-| chain | `lib/chain.mjs` | 114/114 | 47/47 | `evidence/p1_chain_mutation.txt`, `evidence/p1_retry_rev_chain_mutation.txt`, `evidence/followup_p1p2_mutation.txt` |
-| server | `server.mjs` | 137/137 | 61/61 | `evidence/server_mutation_5b54265.txt`, `evidence/p1_server_mutation.txt`, `evidence/p2_server_mutation.txt` |
-| agent | `agent.mjs` | 133/133 | 111/111 | `evidence/t11_floor_mutation.txt` |
+| chain | `lib/chain.mjs` | 116/116 | 51/51 | `evidence/p3_mutation_chain.txt`, `evidence/p3_mutation_chain_rerun.txt` |
+| server | `server.mjs` | 139/139 | 62/62 | `evidence/server_mutation_5b54265.txt`, `evidence/p2_server_mutation.txt`, `evidence/p3_mutation_server.txt` |
+| agent | `agent.mjs` | 136/136 | 115/115 | `evidence/t11_floor_mutation.txt`, `evidence/p3_mutation_agent.txt` |
 | deploy | `deploy.mjs` | 22/22 | 10/10 | `evidence/t3_mutation_result.txt` |
-| verify | `lib/verify.mjs` | 64/64 | 36/36 | `evidence/t8_hermes_mutation_verify.txt`, `evidence/p2_verify_mutation.txt` |
-| dashboard | `lib/dashboard.mjs`, `dashboard-export.mjs` | 49/49 | 20/20 | `evidence/p2_dashboard_mutation.txt`, `evidence/followup_p1p2_mutation.txt` |
+| verify | `lib/verify.mjs` | 66/66 | 38/38 | `evidence/p3_mutation_verify_dashboard_full.txt` |
+| dashboard | `lib/dashboard.mjs`, `dashboard-export.mjs` | 50/50 | 22/22 | `evidence/p3_mutation_verify_dashboard_full.txt` |
 
 The tests were last run on 10 Dec 2026 (`evidence/t3_sim_result.json`, `t5_chain_result.json`, `t6_server_result.json`,
 `t10_agent_result.json`, `t4_deploy_roles_result.json`, `t8_verify_result.json`, `p2_dashboard_result.json`). Not every
 mutant ran on the current version of its file:
-- server, 61: the 14 dashboard and `/verify.json` cache mutants ran on the current `server.mjs`. 3 (`503-to-200` and the
-  2 `Retry-After` ones) ran before the dashboard routes. The other 44 ran before both the dashboard routes and the
-  `Retry-After` header of a 503.
-- verify, 36: 5 ran on the current `lib/verify.mjs`. The other 31 ran before the report gained the NAV feed reads
-  (version 3).
-- chain, 47: 4 ran on the current `lib/chain.mjs` (the 09:30:00 open boundary, early closes, and the two token/feed
-  decimals mutants). 13 retry and inflow mutants ran after the retry rule was revised (`retryAdvice` and
-  `needsInflow` only) but before the boundary fix (`>` to `>=` in `nextMarketOpen`). The other 30 ran before both.
-- dashboard, 20: the 18 on `lib/dashboard.mjs` ran on its current version, which did not change after them. The 2 on
-  `dashboard-export.mjs` (mode set on the fd, no temp file left) ran on its current version.
+- chain, 51: all ran on the current `lib/chain.mjs` (Paket 3). `retry-stale-price-null` survived the first run: since
+  Paket 3 the hints cover the market reasons only, so the vault's `StalePrice` no longer reached a preflight test. A
+  pure `retryAdvice(['StalePrice'])` test was added and the rerun caught it.
+- verify, 38, and dashboard, 22 (20 on `lib/dashboard.mjs`, 2 on `dashboard-export.mjs`): all ran on the current files.
+- server, 62: 4 ran on the current `server.mjs` (`body-no-agentVerdict`, `503-to-200` and the 2 `Retry-After` ones).
+  Its Paket 3 change is comments and the discovery text only. The 14 dashboard and `/verify.json` cache mutants ran
+  on the version just before it. The other 44 ran before both the dashboard routes and the `Retry-After` header of a
+  503.
+- agent, 115: 8 ran on the current `agent.mjs` (the 4 Paket 3 ones, `go-skipped`, `exec-only`, `unavailable-skip`,
+  `no-close-margin`). The other 107 ran before Paket 3, which changed only how the buy gate reads and records the
+  preflight.
 
-A full run of every suite is due once more before the submission. In an early full run, `chain/exec-ignored` was
-INVALID (exit 2, which does not count as caught); the rerun after a runner fix caught it.
+A full run of every suite is due once more before the submission. `chain/exec-ignored` (the verdict is the market's
+alone) is retired: since Paket 3 that is the design. Its opposite, `chain/verdict-includes-vault-budget`, is the bug
+now, and `agent/agent-ignores-agentVerdict` keeps the agent bound to the vault's verdict.
 
 ## How Nibblet differs
 
@@ -274,18 +276,23 @@ right now, as an x402 paid call ($0.01 in USDC). The money goes to the vault con
 enforces the same checks on chain. `server.mjs` serves it; `lib/chain.mjs` computes the verdict.
 
 **Whose budget.** The only inputs are `token` and `usd`. There is no budget, wallet or address parameter, and the
-caller's own USDC is never read. The budget, cap and minimum in a verdict are the vault's. `verdict` is `GO` only when
-both of its parts are:
-- `marketVerdict`: checks that do not depend on the vault's money. US market hours, the NAV feed age (60 s inside the
-  vault's 4 h), the vault's blackout for the token, the canonical Aerodrome route, the B20 transfer policy and a probe
-  swap of `usd` against the feed.
-- `executableVerdict`: `vault.buy(token, usd)` simulated from the vault's agent at the same block. `server.mjs:822`
-  passes no caller, so `lib/chain.mjs:669` uses the agent. `ExceedsBudget` and `CapExceeded` come from that
-  simulation: the vault's invest budget left and its 40% per-token cap. An amount under the vault's $0.50 minimum
-  never gets that far: it is refused for free, with a 400 before any payment (`server.mjs:732-735`).
+caller's own USDC is never read. A buyer pays to know the market, not the state of the vault's wallet, so the answer
+keeps the two apart:
+- `verdict` and `reasons`: the market only. US market hours, the block's age, the NAV feed age (60 s inside the vault's
+  4 h), the vault's blackout for the token, the canonical Aerodrome route, the B20 transfer policy and a probe swap of
+  `usd` against the feed (deviation, premium). `marketVerdict` is the same value, kept so older clients do not break.
+- `agentVerdict` `{ verdict, reasons, needsInflow }`: the vault's own buy, `vault.buy(token, usd)` simulated from the
+  vault's agent at the same block. `server.mjs:825` passes no caller, so `lib/chain.mjs:674` uses the agent.
+  `ExceedsBudget` and `CapExceeded` come from that simulation: the vault's invest budget left and its 40% per-token cap.
+  `executableVerdict` is the same value as `agentVerdict.verdict`, kept as an alias. An amount under the vault's $0.50
+  minimum never gets that far: it is refused for free, with a 400 before any payment (`server.mjs:735-738`).
 
-So while the vault's budget left is under $0.50, `verdict` and `executableVerdict` are `NO_GO` for every request. A
-buyer spending their own money should read `marketVerdict` and its reasons.
+Until Paket 3 (10 Dec 2026) `verdict` was `GO` only when both sides were, so while the vault's budget left was under
+$0.50 every buyer got `NO_GO` with `ExceedsBudget`, even in a healthy market. On the real vault at block 68208125
+(9 Dec 2026, 11:00 New York), TSLAc, NVDAc and GOOGLc were `NO_GO` before and are `verdict: GO` with
+`agentVerdict: NO_GO (ExceedsBudget)` now (`evidence/p3_preflight_example.txt`, read only). The agent still needs both:
+`agent.mjs` buys only when `verdict` and `agentVerdict.verdict` are `GO` (`buyVerdict`, `agent.mjs:579-581`). The
+top-level `needsInflow` of Paket 1 moved to `agentVerdict.needsInflow`.
 
 Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.147-135-78-16.sslip.io`
 
@@ -294,39 +301,52 @@ Live on Base mainnet since 9 Dec 2026 (Base Sepolia before): `https://preflight.
 | Path | Price | What |
 |---|---|---|
 | `GET /health` | free | network, `payTo` (vault), asset, price, tokens on the allowlist, minimum amount, and a market-hours hint |
-| `GET /preflight?token=&usd=` | $0.01 (x402 v2 `exact`, EIP-3009 USDC) | the verdict, `GO` or `NO_GO` with stable reason codes, for a buy by the vault: its budget and cap, not the caller's (see "Whose budget") |
+| `GET /preflight?token=&usd=` | $0.01 (x402 v2 `exact`, EIP-3009 USDC) | `verdict`, `GO` or `NO_GO` with stable reason codes, for the market (hours, feed, block, route, policy, probe swap); the vault's own budget, cap and simulated buy apart in `agentVerdict` (see "Whose budget") |
 | `GET /verify.json` | free | where the vault's USDC came from and went, rebuilt from the chain and read on two providers (see "Verifier") |
 | `GET /dashboard`, `GET /dashboard.json` | free | the same report as a page (and its data): position, agent decisions, links (see "Dashboard") |
 
 ### What a verdict carries besides GO / NO_GO
 
-Both come from reads the preflight already makes: no extra RPC call.
+All of it comes from reads the preflight already makes: no extra RPC call.
 
-- **`retryAfterSec`, `needsInflow` and `retryAdvice`**, on a `NO_GO` only. They are **advisory**: a hint for when a
-  wait could change the verdict, in seconds from the block of the answer. Nothing retries for you, and the vault's
-  agent does not use them (its timer stays at 15 minutes).
+- **`retryAfterSec` and `retryAdvice`**, on a market `NO_GO` only, over the market reasons. They are **advisory**: a
+  hint for when a wait could change the verdict, in seconds from the block of the answer. Nothing retries for you, and
+  the vault's agent does not use them (its timer stays at 15 minutes).
   - `MARKET_CLOSED`: until the next NYSE open, 09:30 New York time, from the block time and the NYSE calendar
     (weekends, holidays, early closes, DST). Friday 16:30 ET gives Monday 09:30 ET.
-  - `FEED_STALE` (and the vault's `StalePrice`): 300. `BLOCK_STALE`: 15, also sent as the `Retry-After` header of that
-    503.
+  - `FEED_STALE`: 300 (the vault's own `StalePrice` comes with it, in `agentVerdict`: the 60 s margin is stricter).
+    `BLOCK_STALE`: 15, also sent as the `Retry-After` header of that 503.
   - `retryAfterSec` is the largest of these time-based hints. Other reasons do not change it; they show `null` in
     `retryAdvice.byReason`. With no time-based reason, or a market closed past the NYSE calendar, it is `null`.
-  - `needsInflow: true` when `ExceedsBudget` or `CapExceeded` is among the reasons: even after the wait, the vault needs
-    USDC coming in. A `MARKET_CLOSED` + `ExceedsBudget` answer has the seconds to the open and `needsInflow: true`; an
-    answer with only `ExceedsBudget` has `retryAfterSec: null` and `needsInflow: true`.
+  - A blackout, a route, a policy or a deviation has no known end and may outlast the wait.
+- **`agentVerdict.needsInflow`**: `true` when `ExceedsBudget` or `CapExceeded` is among the vault's reasons: whatever
+  the wait, the vault needs USDC coming in before its agent can buy. It does not touch `verdict` or `retryAfterSec`. A
+  closed market with an empty vault is `verdict: NO_GO` (`MARKET_CLOSED`, `retryAfterSec` to the open) and
+  `agentVerdict: NO_GO` (`ExceedsBudget`, `needsInflow: true`); an open, healthy market with an empty vault is
+  `verdict: GO`, no retry fields, and the same `agentVerdict`.
   - `CapExceeded` needs inflow, not time. The per-token cap is `CAP_BPS = 4_000`, 40% of the cumulative invest budget,
     a constant in the contract (`contracts/Vault.sol:137`, `:336`): no one can raise it, the owner included. Waiting
     changes neither side of the check. `spent[token]` only grows, and `investTotal` grows only when new USDC is
     allocated (`:229`). So the room under the cap comes back only with inflow. A smaller amount fits sooner, if the
     room left is still at least the $0.50 minimum buy.
-  - A blackout, a route, a policy or a deviation is neither: it has no known end and may outlast the wait.
 - **`premium`**: the probe swap of your amount against the Chainlink NAV feed, per UI share (`uiMultiplier` applied):
   `pricePerShareDex`, `pricePerShareFeed`, `premiumBps` (signed, + = the DEX is dearer), `premiumUsdPerShare` and
   `premiumUsdForOrder` (what you pay above the feed value of what the swap returns). USD values are strings rounded
   toward zero to 6 decimals. `null` when there is no fill (feed answer 0, swap reverts).
 
-A real answer, read only on mainnet on 10 Dec 2026, is in `evidence/p1_preflight_live_example.txt`. While the vault's
-budget is under $0.50, every answer is `NO_GO` with `ExceedsBudget`, so it carries `needsInflow: true`.
+Real answers, read only on mainnet, before and after Paket 3, are in `evidence/p3_preflight_example.txt` (the Paket 1
+shape is in `evidence/p1_preflight_live_example.txt`). Trimmed, an open market with the vault's budget under $0.50:
+
+```json
+{
+  "request": { "token": "TSLAc", "usd": "0.5" },
+  "verdict": "GO", "marketVerdict": "GO", "executableVerdict": "NO_GO",
+  "agentVerdict": { "verdict": "NO_GO", "reasons": [{ "code": "ExceedsBudget" }], "needsInflow": true },
+  "reasons": [],
+  "source": { "chainId": 8453, "block": "68208125", "blockTime": "1796832000" },
+  "premium": { "premiumBps": -29 }
+}
+```
 
 ## When you are charged
 
@@ -496,7 +516,7 @@ Two kinds of money go into the vault, and they are kept apart.
 unspent budget. The vault has no withdraw path. Only the opex ($0.20) leaves, to the opexWallet.
 
 **How the agent sees the seed.** A plain transfer has no `AuthorizationUsed` before its `Transfer`, so `agent.mjs`
-allocates it as unattributed inflow. It accepts that from any sender (`agent.mjs:306-318`). The `Allocated` event lists
+allocates it as unattributed inflow. It accepts that from any sender (`agent.mjs:405-412`). The `Allocated` event lists
 only the x402 payments as refs, so on chain the seed shows as inflow without a payment.
 
 A seed sent through an EIP-3009 wallet would be read as a payment and claimed as one. It has to be a plain `transfer`.
@@ -516,8 +536,9 @@ without a payment (60 a minute). They have exactly three sections, no chart and 
 1. **Vault position.** Per token held or bought: shares (UI units, `uiMultiplier` applied), cost basis (the sum of its
    `Purchased.usdIn`), value, and the difference in USD. The value is **valued with the Chainlink NAV feed, not the DEX
    sell value**: what the feed says the tokens are worth, not what a swap would pay for them. Then the vault's USDC
-   (reserve, opex paid out, invest budget, invested, left), and the inflows apart: x402 revenue (customers and
-   self-payment) next to the builder seed, which is not revenue.
+   (reserve, opex paid out, invest budget, invested, left), and the inflows apart, each under its own title: customer
+   revenue (x402 from anyone but the builder and the vault roles), self-payment (x402 from the builder: a test) and
+   the builder seed, which is not revenue. No row sums them under "x402 revenue" (dashboard version 2).
 2. **Agent decisions.** Every `allocate` and buy step of a send run, with its verdict, reasons and transaction. The
    idle runs of the timer are one row per UTC day, counted by reason, not 96 rows.
 3. **Links.** Basescan for every transaction and for the vault, agent, opex wallet, owner, tokens and feeds, and
@@ -575,8 +596,10 @@ label (`labels.selfPayment` in the report): a test, not a customer.
 - `fundedBy` is exact per allocation: the vault keeps both the invest ranges and the spent ranges.
 - Inside an allocation with several inflows, the split is pro rata and labelled `approx`.
 
-**Totals.** x402 revenue (self-payment and customers apart), seed, other, reserve, opex out, invest budget, invested,
-unallocated (`balance - recordedBalance`), and each B20 token's `balanceOf(vault)`.
+**Totals.** Since report version 4 they open with the three inflows that matter, apart and each labelled:
+`customerRevenue` (x402 from anyone but the builder and the vault roles), `selfPayment` (x402 from them: a test) and
+`seed`. Then `revenueX402`, labelled as every x402 payment with self-payments included, other, reserve, opex out,
+invest budget, invested, unallocated (`balance - recordedBalance`), and each B20 token's `balanceOf(vault)`.
 
 **NAV feeds (report version 3).** Each token also carries, at the pinned block: its decimals and Chainlink NAV feed from
 the vault's own route (`vault.routes`), the feed's answer and `updatedAt`, and the token's `uiMultiplier`. They are read
@@ -607,13 +630,13 @@ with the rest of the state, so the two providers must agree on them too. The das
 
 At block 68212308 (9 Dec 2026, after the first allocate and buys) `evidence/verify.json` says:
 - status OK;
-- x402 revenue 0.01, all of it the gate self-payment, sent by a CDP facilitator signer;
+- customer revenue 0.00; self-payment 0.01 (the gate, sent by a CDP facilitator signer), the only x402 payment;
 - eip3009-direct 0.00;
 - seed 2.10;
 - reserve 0.633, opex out 0.20, invested 1.00 in 2 purchases (NVDAc 377130, GOOGLc 175428), 0.277 budget left;
 - 0 unallocated.
 
-The same chain read with no `facilitatorSigners` turns the gate into eip3009-direct and x402 revenue into 0.00.
+The same chain read with no `facilitatorSigners` turns the gate into eip3009-direct and the x402 total into 0.00.
 
 ## Agent
 

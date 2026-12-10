@@ -1,6 +1,6 @@
 {
- "at": "2026-12-10T09:37:52.601Z",
- "passed": 133,
+ "at": "2026-12-10T10:39:46.057Z",
+ "passed": 136,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
@@ -19,7 +19,7 @@
    "29029935669"
   ],
   "mainFlow": {
-   "vault": "0x685836c60e9941b0170126FC3e7E93ca872C4b48",
+   "vault": "0x6b0c2115b40255464747405Bab127dF67f096786",
    "txs": 5
   },
   "lockChildren": [
@@ -34,23 +34,23 @@
     "code": 0,
     "signed": 4,
     "sendRaw": 4,
-    "ms": 1909,
+    "ms": 1719,
     "refused": false
    }
   ],
   "refsFlood": {
-   "gas": "13138616",
-   "gasUsed": "10510893",
+   "gas": "13138631",
+   "gasUsed": "10510905",
    "cap": "14000000"
   },
   "refs201": {
-   "gas": "13138511",
-   "gasUsed": "10510809",
+   "gas": "13138526",
+   "gasUsed": "10510821",
    "why": null
   },
   "sepolia": {
    "vault": "0xb9aB01bAcEd42E7f03233cCf2279Bff8b6350d52",
-   "block": "69867966",
+   "block": "69886541",
    "inflow": "10000",
    "refs": [
     "0x083bf9e20ca8b4e776e0d35b25ae311688587b1de312a3d7910aff0cb4b4ea03"
@@ -66,17 +66,17 @@
    "cross": [
     {
      "step": "state",
-     "block": "69867966",
+     "block": "69886541",
      "ok": true
     },
     {
      "step": "allocate",
-     "block": "69867966",
+     "block": "69886541",
      "ok": true
     },
     {
      "step": "buys",
-     "block": "69868008",
+     "block": "69886575",
      "ok": true
     }
    ],
@@ -84,6 +84,12 @@
   }
  },
  "results": [
+  {
+   "group": "A pure",
+   "case": "buyVerdict: GO only when the market AND the vault (agentVerdict) say GO; market GO + vault NO_GO, the reverse, or no agentVerdict -> NO_GO",
+   "pass": true,
+   "detail": "got [\"GO\",\"NO_GO\",\"NO_GO\",\"NO_GO\",\"NO_GO\"]"
+  },
   {
    "group": "A pure",
    "case": "no flag -> dry-run on mainnet and on Sepolia",
@@ -196,7 +202,7 @@
    "group": "B cycles",
    "case": "dry-run: allocate planned with the whole inflow, 2 refs (the x402 payers), the plain transfer unattributed",
    "pass": true,
-   "detail": "got [0,\"planned\",\"2200000\",[[\"0x31A76C5f814c6f248d2d21A0042aB8de598a6420\",\"1000000\"],[\"0xbaf39aae2172C1528Eb37cd1D9073b713a8Ae91D\",\"1000000\"]],\"200000\",\"2200000\"]"
+   "detail": "got [0,\"planned\",\"2200000\",[[\"0xcF92B6F27222ecb8a92B585BaA5b19766650cc77\",\"1000000\"],[\"0x74cd5f6B428b3eeAC753B2e5f73fcbb1a583E36D\",\"1000000\"]],\"200000\",\"2200000\"]"
   },
   {
    "group": "B cycles",
@@ -337,6 +343,18 @@
    "detail": "got [\"NO_GO\",true,true,0,0]"
   },
   {
+   "group": "D preflight",
+   "case": "market GO, vault NO_GO (owner spent the budget first): token 1 skipped NO_GO with ExceedsBudget, recorded as before (verdict NO_GO, market GO, executable NO_GO)",
+   "pass": true,
+   "detail": "got [\"NO_GO\",\"GO\",\"NO_GO\",[\"ExceedsBudget\"],\"500000\",\"skip\",\"NO_GO\"]"
+  },
+  {
+   "group": "D preflight",
+   "case": "market GO, vault NO_GO: the cycle ends normally, every token skipped NO_GO, nothing planned or signed, no buy reached the second RPC",
+   "pass": true,
+   "detail": "got [0,[\"skip NO_GO\",\"skip NO_GO\",\"skip NO_GO\"],true,0,[\"state\",\"allocate\",\"buys\"]]"
+  },
+  {
    "group": "E fail-closed",
    "case": "inflow the logs do not explain -> allocate failed INFLOW_UNEXPLAINED, not simulated; the cycle goes on to the buys (budget $0: skipped), exit 0",
    "pass": true,
@@ -400,7 +418,7 @@
    "group": "F send faults",
    "case": "node refuses the broadcast -> stop TX_UNKNOWN, the hash stays pending in the journal",
    "pass": true,
-   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0xcfae9ca91c45c56df4f9ca994b4e7fafd75892082d06e078399d242e8e0f7e04\"]]"
+   "detail": "got [1,\"TX_UNKNOWN\",1,0,[\"0x9772f28d2f195549d839358bc4d75bbc15257af5774f7cbffb2b54e25040de21\"]]"
   },
   {
    "group": "F send faults",
@@ -544,7 +562,7 @@
    "group": "I lock",
    "case": "first acquire takes the lock (file mode 600, names this pid); a second acquire while it is held -> held by this pid",
    "pass": true,
-   "detail": "got [\"function\",384,3336268,\"undefined\",3336268]"
+   "detail": "got [\"function\",384,3343035,\"undefined\",3343035]"
   },
   {
    "group": "I lock",
@@ -856,7 +874,7 @@
    "group": "H Sepolia",
    "case": "live Sepolia: the second RPC (another provider) agrees on the block hash and the vault state at the pinned block (Hermes #4)",
    "pass": true,
-   "detail": "[{\"step\":\"state\",\"block\":\"69867966\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69867966\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69868008\",\"ok\":true}]"
+   "detail": "[{\"step\":\"state\",\"block\":\"69886541\",\"ok\":true},{\"step\":\"allocate\",\"block\":\"69886541\",\"ok\":true},{\"step\":\"buys\",\"block\":\"69886575\",\"ok\":true}]"
   },
   {
    "group": "H Sepolia",
@@ -872,7 +890,7 @@
   },
   {
    "group": "L leaks",
-   "case": "no private key (41: throwaway agent keys, the real agent key, the testnet key) in 140 printed lines or 95 evidence/journal/run log files",
+   "case": "no private key (42: throwaway agent keys, the real agent key, the testnet key) in 143 printed lines or 96 evidence/journal/run log files",
    "pass": true,
    "detail": ""
   },

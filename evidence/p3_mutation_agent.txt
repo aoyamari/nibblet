@@ -1,0 +1,48 @@
+Mutation check, 2026-12-10T11:44:06.536Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+  export: dashboard-export.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== agent/go-skipped: CAUGHT (exit 1, 129/135 pass) | a buy is planned/sent whatever the preflight verdict
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,"planned",["skip MARKET_CLOSING","skip MARKET_CLOSING","skip MARKET_CLOSING"],[true,true,true]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]]
+FAIL [AGENT] D preflight | feed 4 h - 30 s old: the vault would buy (executable GO) but preflight says FEED_STALE -> no buy (the 60 s margin alone) | got ["14370","GO","NO_GO",["FEED_STALE"],"planned"], want ["14370","GO","NO_GO",["FEED_STALE"],"skip"]
+FAIL [AGENT] D preflight | feed 5% off the pool -> DEVIATION in the probe and Deviation in the simulated buy -> no buy | got ["NO_GO",true,true,null], want ["NO_GO",true,true,"skip"]
+FAIL [AGENT] D preflight | feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned | got [null,false,false,1,1], want ["NO_GO",true,true,0,0]
+FAIL [AGENT] D preflight | market GO, vault NO_GO (owner spent the budget first): token 1 skipped NO_GO with ExceedsBudget, recorded as before (verdict NO_GO, market GO, executable NO_GO) | got ["NO_GO","GO","NO_GO",["ExceedsBudget"],"500000",null,null], want ["NO_GO","GO","NO_GO",["ExceedsBudget"],
+FAIL [AGENT] D preflight | market GO, vault NO_GO: the cycle ends normally, every token skipped NO_GO, nothing planned or signed, no buy reached the second RPC | got [1,["undefined undefined"],true,0,["state","allocate","buys","buy 0xb20000000000000000000078ee7ce2fE4908108C"]], want [0,["skip NO_GO"
+
+== agent/exec-only: CAUGHT (exit 1, 132/135 pass) | only the executable verdict counts (market hours, feed margin, deviation probe ignored)
+FAIL [AGENT] C market | Saturday: allocate still planned, every buy NO_GO MARKET_CLOSED, nothing planned | got [0,"planned",["skip MARKET_CLOSING","skip MARKET_CLOSING","skip MARKET_CLOSING"],[true,true,true]], want [0,"planned",["skip NO_GO","skip NO_GO","skip NO_GO"],[true,true,true]]
+FAIL [AGENT] D preflight | feed 4 h - 30 s old: the vault would buy (executable GO) but preflight says FEED_STALE -> no buy (the 60 s margin alone) | got ["14370","GO","NO_GO",["FEED_STALE"],"planned"], want ["14370","GO","NO_GO",["FEED_STALE"],"skip"]
+FAIL [AGENT] D preflight | feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned | got ["NO_GO",true,true,0,1], want ["NO_GO",true,true,0,0]
+
+== agent/agent-ignores-agentVerdict: CAUGHT (exit 1, 132/135 pass) | PAKET 3: buyVerdict = the market verdict alone; the vault's budget, cap and simulated buy ignored (undoes Hermes #1)
+FAIL [AGENT] A pure | buyVerdict: GO only when the market AND the vault (agentVerdict) say GO; market GO + vault NO_GO, the reverse, or no agentVerdict -> NO_GO | got ["GO","GO","NO_GO","NO_GO","GO"], want ["GO","NO_GO","NO_GO","NO_GO","NO_GO"]
+FAIL [AGENT] D preflight | market GO, vault NO_GO (owner spent the budget first): token 1 skipped NO_GO with ExceedsBudget, recorded as before (verdict NO_GO, market GO, executable NO_GO) | got ["GO","GO","NO_GO",["ExceedsBudget"],"500000",null,null], want ["NO_GO","GO","NO_GO",["ExceedsBudget"],"50
+FAIL [AGENT] D preflight | market GO, vault NO_GO: the cycle ends normally, every token skipped NO_GO, nothing planned or signed, no buy reached the second RPC | got [1,["undefined undefined"],true,0,["state","allocate","buys","buy 0xb20000000000000000000078ee7ce2fE4908108C"]], want [0,["skip NO_GO"
+
+== agent/agent-gate-market-field: CAUGHT (exit 1, 133/135 pass) | PAKET 3: the buy gate reads the preflight's market `verdict` instead of buyVerdict
+FAIL [AGENT] D preflight | market GO, vault NO_GO (owner spent the budget first): token 1 skipped NO_GO with ExceedsBudget, recorded as before (verdict NO_GO, market GO, executable NO_GO) | got ["NO_GO","GO","NO_GO",["ExceedsBudget"],"500000",null,null], want ["NO_GO","GO","NO_GO",["ExceedsBudget"],
+FAIL [AGENT] D preflight | market GO, vault NO_GO: the cycle ends normally, every token skipped NO_GO, nothing planned or signed, no buy reached the second RPC | got [1,["undefined undefined"],true,0,["state","allocate","buys","buy 0xb20000000000000000000078ee7ce2fE4908108C"]], want [0,["skip NO_GO"
+
+== agent/agent-verdict-missing-go: CAUGHT (exit 1, 134/135 pass) | PAKET 3: a preflight result without agentVerdict counts as the vault saying GO (fail-open)
+FAIL [AGENT] A pure | buyVerdict: GO only when the market AND the vault (agentVerdict) say GO; market GO + vault NO_GO, the reverse, or no agentVerdict -> NO_GO | got ["GO","NO_GO","NO_GO","NO_GO","GO"], want ["GO","NO_GO","NO_GO","NO_GO","NO_GO"]
+
+== agent/agent-records-market-reasons: CAUGHT (exit 1, 132/135 pass) | PAKET 3: the evidence keeps only the market reasons (StalePrice, Deviation, ExceedsBudget lost)
+FAIL [AGENT] D preflight | feed 5% off the pool -> DEVIATION in the probe and Deviation in the simulated buy -> no buy | got ["NO_GO",true,false,"skip"], want ["NO_GO",true,true,"skip"]
+FAIL [AGENT] D preflight | feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned | got ["NO_GO",true,false,0,0], want ["NO_GO",true,true,0,0]
+FAIL [AGENT] D preflight | market GO, vault NO_GO (owner spent the budget first): token 1 skipped NO_GO with ExceedsBudget, recorded as before (verdict NO_GO, market GO, executable NO_GO) | got ["NO_GO","GO","NO_GO",[],"500000","skip","NO_GO"], want ["NO_GO","GO","NO_GO",["ExceedsBudget"],"500000","
+
+== agent/unavailable-skip: CAUGHT (exit 1, 134/135 pass) | an unavailable preflight skips the token instead of stopping the cycle
+FAIL [AGENT] G RPC | preflight unavailable for token 1 -> the cycle stops (no skip to the next token) | got [0,null,null,3,true,false], want [1,"UNAVAILABLE","buy",1,true,false]
+
+== agent/no-close-margin: CAUGHT (exit 1, 134/135 pass) | a GO minutes before the close is bought
+FAIL [AGENT] C market | 10 min before the close, default margin 15 min (Hermes #6): preflight GO, but no buy | got [0,[["GO","planned",null],["GO","planned",null],["GO","planned",null]]], want [0,[["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"],["GO","skip","MARKET_CLOSING"]]]
+
+Result: all 8 mutants caught.

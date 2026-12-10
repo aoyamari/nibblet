@@ -30,6 +30,7 @@ import * as S from './sim-vault.mjs';
 import {
   runCycle, runAgent, acquireLock, modeFrom, loadAgentConfig, errorName, liveIo, vaultAgentAbi, MAINNET, CLOSE_MARGIN_DEFAULT, DRY_RUN_LABEL,
   gate, killSwitchOn, txsToday, allocatesToday, revertedToday, summaryOf, pickRefs, KILL_SWITCH, MAX_REFS, ALLOCATE_GAS_CAP, REF_FLOOR,
+  buyVerdict,
 } from '../agent.mjs';
 import { vaultFromDeployment } from '../server.mjs';
 
@@ -344,6 +345,10 @@ const journalOf = (cfg) => (existsSync(cfg.journal) ? JSON.parse(readFileSync(cf
 function pure() {
   const g = 'A pure';
   const throws = (fn, re) => { try { fn(); return 'no throw'; } catch (e) { return re.test(e.message) ? true : e.message; } };
+  // Paket 3: the preflight's `verdict` is the market's only; a buy needs the vault's agentVerdict GO as well.
+  const pv = (market, agent) => buyVerdict({ verdict: market, ...(agent === undefined ? {} : { agentVerdict: { verdict: agent, reasons: [], needsInflow: false } }) });
+  eq(g, 'buyVerdict: GO only when the market AND the vault (agentVerdict) say GO; market GO + vault NO_GO, the reverse, or no agentVerdict -> NO_GO',
+    [pv('GO', 'GO'), pv('GO', 'NO_GO'), pv('NO_GO', 'GO'), pv('NO_GO', 'NO_GO'), pv('GO', undefined)], ['GO', 'NO_GO', 'NO_GO', 'NO_GO', 'NO_GO']);
   eq(g, 'no flag -> dry-run on mainnet and on Sepolia', [modeFrom([], 8453).send, modeFrom(['--dry-run'], 84532).send], [false, false]);
   eq(g, '--send without --mainnet is refused on a mainnet config', throws(() => modeFrom(['--send'], 8453), /--send needs --mainnet/), true);
   eq(g, '--send --mainnet is refused on a Sepolia config (no testnet send path)', throws(() => modeFrom(['--send', '--mainnet'], 84532), /--mainnet with a chain 84532/), true);
@@ -500,6 +505,31 @@ async function noGo() {
   eq(g, 'feed 5% off the pool -> DEVIATION in the probe and Deviation in the simulated buy -> no buy', [v[1]?.verdict, reasonsOf(r.ev.buys[1]).includes('DEVIATION'), reasonsOf(r.ev.buys[1]).includes('Deviation'), r.ev.buys[1]?.decision], ['NO_GO', true, true, 'skip']);
   eq(g, 'feed 4 h + 60 s old -> FEED_STALE and StalePrice from the vault -> no buy; cycle ends normally with nothing planned', [v[2]?.verdict, reasonsOf(r.ev.buys[2]).includes('FEED_STALE'), reasonsOf(r.ev.buys[2]).includes('StalePrice'), r.code, r.ev.buys.filter((b) => b.decision === 'planned').length],
     ['NO_GO', true, true, 0, 0]);
+}
+
+// Paket 3: the market is fine but the vault is not. The owner buys tokens 2 and 3 for $0.50 each between the agent's
+// state read and its preflights (a real race: the owner may call buy() too), so the agent sized $0.50 from a budget of
+// $1.34 that is now $0.34. Every preflight is market GO with agentVerdict NO_GO (ExceedsBudget): the agent must skip,
+// as before Paket 3, and never reach the second RPC or the plan.
+async function vaultSaysNo() {
+  const g = 'D preflight';
+  const sc = await scenario({ pays: [{ acct: privateKeyToAccount(generatePrivateKey()), value: 2_200_000n }] });
+  const [, t2, t3] = TOKENS.map((t) => t.token);
+  const ownerBuys = { calls: [t2, t3].map((t) => ({ from: sc.owner, to: sc.vault, data: encodeFunctionData({ abi: C.Vault.abi, functionName: 'buy', args: [t, USD] }) })) };
+  const ctx0 = sc.sim.io.ctx;
+  // io.cross.ctx so far: 'state' (the allocate check reuses it) and 'buys', right after the state the agent sizes from.
+  // Every primary read after that sees the owner's buys. Too early, and token 1 would be skipped before any preflight
+  // (BUDGET_LEFT_UNDER_MINIMUM); too late, and token 1 would be planned: either way the checks below fail.
+  sc.sim.io.ctx = (o = {}) => (sc.sim.stats.crossCtx >= 2 ? ctx0({ ...o, prelude: [...(o.prelude ?? []), ownerBuys] }) : ctx0(o));
+  const r = await cycle(sc, simCfg(), DRY);
+  sc.sim.io.ctx = ctx0;
+  const v = r.ev.buys.map((b) => b.verdict);
+  eq(g, 'market GO, vault NO_GO (owner spent the budget first): token 1 skipped NO_GO with ExceedsBudget, recorded as before (verdict NO_GO, market GO, executable NO_GO)',
+    [v[0]?.verdict, v[0]?.marketVerdict, v[0]?.executableVerdict, reasonsOf(r.ev.buys[0]), r.ev.buys[0]?.usdIn, r.ev.buys[0]?.decision, r.ev.buys[0]?.why],
+    ['NO_GO', 'GO', 'NO_GO', ['ExceedsBudget'], USD, 'skip', 'NO_GO']);
+  eq(g, 'market GO, vault NO_GO: the cycle ends normally, every token skipped NO_GO, nothing planned or signed, no buy reached the second RPC',
+    [r.code, r.ev.buys.map((b) => `${b.decision} ${b.why}`), r.ev.buys.every((b) => b.verdict?.executableVerdict === 'NO_GO'), sc.sim.stats.signed, r.ev.cross.map((x) => x.step)],
+    [0, ['skip NO_GO', 'skip NO_GO', 'skip NO_GO'], true, 0, ['state', 'allocate', 'buys']]);
 }
 
 // ------------------------------------------------------------------ E allocate and key fail-closed
@@ -1221,6 +1251,7 @@ try {
   await mainFlow();
   await marketHours();
   await noGo();
+  await vaultSaysNo();
   await allocateChecks();
   await sendFaults();
   await sendGuards();

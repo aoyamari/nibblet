@@ -1,0 +1,284 @@
+Mutation check, 2026-12-10T11:55:41.955Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+  export: dashboard-export.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== verify/x402-any-earlier: CAUGHT (exit 1, 65/66 pass) | any earlier AuthorizationUsed in the tx makes a transfer x402, not only the log right before it
+FAIL [VERIFY] A pure | AuthorizationUsed two logs before the Transfer (another log between) -> not x402: the owner's is seed, a stranger's other | got [["x402",true,"self-payment, test not traction"],["x402",false,"x402 payment"]], want [["seed",false,"builder seed, not revenue"],["other",false,"una
+
+== verify/x402-any-authorizer: CAUGHT (exit 1, 65/66 pass) | an AuthorizationUsed by someone else than the sender makes the transfer x402
+FAIL [VERIFY] A pure | AuthorizationUsed right before but by another authorizer -> not x402 (a stranger's transfer is other) | got ["x402",false,"x402 payment"], want ["other",false,"unattributed inflow, not revenue"]
+
+== verify/x402-any-contract: CAUGHT (exit 1, 65/66 pass) | an AuthorizationUsed from any contract counts, not only USDC's
+FAIL [VERIFY] A pure | an AuthorizationUsed emitted by another contract (not USDC) -> not x402 | got ["x402",false,"x402 payment"], want ["other",false,"unattributed inflow, not revenue"]
+
+== verify/self-unlabelled: CAUGHT (exit 1, 62/66 pass) | a payment from the owner, agent, opex wallet or deployer is not labelled self-payment
+FAIL [VERIFY] A pure | x402 from the owner, the agent, the opex wallet or the deployer -> self-payment, "self-payment, test not traction" | got [["x402",true,"x402 payment"],["x402",true,"x402 payment"],["x402",true,"x402 payment"],["x402",true,"x402 payment"]], want [["x402",true,"self-payment, tes
+FAIL [VERIFY] A pure | F1: a direct EIP-3009 transfer from the owner, the deployer or a vault role is still labelled self-payment (not revenue either way) | got [["eip3009-direct",true,"eip3009-direct, not revenue"],["eip3009-direct",true,"eip3009-direct, not revenue"],["eip3009-direct",true,"eip300
+FAIL [VERIFY] B vault | every inflow classed from its receipt: seed, x402 customer, x402 self, other | got [["0x90fc16fda54d9122cc2c932181fde8714e07a5d6590dc1bdc585511d4121ec89","seed","builder seed, not revenue"],["0xf3ce8ea769cda1cca06e11ee237c7a4fe67391d05b89d662b5e2acefdc8b32f1","x402","x402 pay
+FAIL [VERIFY] B vault | F1: relayer not a facilitator signer -> the customer 3.00 and the owner 0.01 are eip3009-direct, not revenue (owner still self-payment); revenue 0; refs still backed, OK | got ["OK","0.00","3.01","0.01",[["0xf3ce8ea769cda1cca06e11ee237c7a4fe67391d05b89d662b5e2acefdc8b32f1","e
+
+== verify/seed-label: CAUGHT (exit 1, 65/66 pass) | the seed label loses "not revenue"
+FAIL [VERIFY] A pure | labels are the decided wording | got ["builder seed","self-payment, test not traction","eip3009-direct, not revenue"], want ["builder seed, not revenue","self-payment, test not traction","eip3009-direct, not revenue"]
+
+== verify/seed-any-sender: CAUGHT (exit 1, 59/66 pass) | a plain transfer from anyone counts as builder seed
+FAIL [VERIFY] A pure | AuthorizationUsed two logs before the Transfer (another log between) -> not x402: the owner's is seed, a stranger's other | got [["seed",false,"builder seed, not revenue"],["seed",false,"builder seed, not revenue"]], want [["seed",false,"builder seed, not revenue"],["other",fa
+FAIL [VERIFY] A pure | AuthorizationUsed right before but by another authorizer -> not x402 (a stranger's transfer is other) | got ["seed",false,"builder seed, not revenue"], want ["other",false,"unattributed inflow, not revenue"]
+FAIL [VERIFY] A pure | an AuthorizationUsed emitted by another contract (not USDC) -> not x402 | got ["seed",false,"builder seed, not revenue"], want ["other",false,"unattributed inflow, not revenue"]
+FAIL [VERIFY] A pure | plain transfer from the builder (default: the owner) -> seed, "builder seed, not revenue"; from anyone else -> other, not revenue | got [["seed",false,"builder seed, not revenue"],["seed",false,"builder seed, not revenue"]], want [["seed",false,"builder seed, not revenue"],["o
+FAIL [VERIFY] A pure | builders named explicitly: a plain transfer from a named builder -> seed; the owner then is not one | got [["seed",false,"builder seed, not revenue"],["seed",false,"builder seed, not revenue"]], want [["seed",false,"builder seed, not revenue"],["other",false,"unattributed infl
+FAIL [VERIFY] B vault | revenue x402 3.01 = customer 3.00 + owner self-payment 0.01 (labelled); seed 1.00 (labelled); stranger 0.50 is other, not revenue | got ["3.01",2,"3.00","0.01","self-payment, test not traction","1.50","builder seed, not revenue","0.00","unattributed inflow, not revenue"], wan
+FAIL [VERIFY] B vault | every inflow classed from its receipt: seed, x402 customer, x402 self, other | got [["0x1606ab9db70e07ea59028d37efef134ea7b9488579563bc80d1f9c177cb9b348","seed","builder seed, not revenue"],["0xba9d69190daf7d0ccdfb0ea515a486f70e8f6a701be08323e704f8294a1fb267","x402","x402 pay
+
+== verify/fundedby-all-exact: CAUGHT (exit 1, 64/66 pass) | fundedBy calls a pro-rata split of several inflows exact
+FAIL [VERIFY] A pure | fundedBy: inside an allocation of three inflows the split is pro rata, labelled approx, and adds up to the overlap | got [[["0xb","341880","exact"],["0xc","1139","exact"],["0xd","56981","exact"]],"400000"], want [[["0xb","341880","approx"],["0xc","1139","approx"],["0xd","56981
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","100000"],["2","400000"]],[["0x9ce861f2c551e9dcb24fd3e59ebd0613a79900841b677c782c8900251fc13a45","100000","exact"],["0x7649
+
+== verify/fundedby-whole-range: CAUGHT (exit 1, 62/66 pass) | fundedBy charges a purchase from the start of an allocation, not from where it started spending
+FAIL [VERIFY] A pure | fundedBy: a buy spanning two allocations -> 100000 from #1 and 400000 from #2 (exact ranges) | got [["1","600000","exact"],["2","400000","exact"]], want [["1","100000","exact"],["2","400000","exact"]]
+FAIL [VERIFY] A pure | fundedBy: a buy wholly in the second allocation -> #2 only | got [["1","600000"],["2","600000"]], want [["2","500000"]]
+FAIL [VERIFY] A pure | fundedBy: a range no allocation covers -> nothing | got {"allocations":[{"id":"1","amount":"600000","basis":"exact"},{"id":"2","amount":"2357000","basis":"exact"}],"inflows":[{"allocationId":"1","tx":"0xa","from":"0x00000000000000000000000000000000000000A1","kind":"seed","labe
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","600000"],["2","400000"]],[["0x5148064271ed1cb430813e0baa9d84ebacacf666caae196eb0ec3992c8e09a9d","600000","exact"],["0xefaf
+
+== verify/fundedby-no-remainder: CAUGHT (exit 1, 64/66 pass) | the pro-rata shares are floored and no longer add up to the purchase
+FAIL [VERIFY] A pure | fundedBy: inside an allocation of three inflows the split is pro rata, labelled approx, and adds up to the overlap | got [[["0xb","341880","approx"],["0xc","1139","approx"],["0xd","56980","approx"]],"399999"], want [[["0xb","341880","approx"],["0xc","1139","approx"],["0xd","56
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","100000"],["2","400000"]],[["0x0a52f7f1d5548b3c11534c02e626a3f4fcb4b095b77756ddb60957ea93776636","100000","exact"],["0xfec3
+
+== verify/alloc-keeps-inflows: CAUGHT (exit 1, 55/66 pass) | an allocation also takes the inflows the previous one already took
+FAIL [VERIFY] B vault | status OK, every check passes | got ["PROBLEMS",["every allocation took exactly its inflow (the transfers logged since the previous Allocated)"]], want ["OK",[]]
+FAIL [VERIFY] B vault | allocation #1 took the seed; #2 took the customer, the self-payment and the stranger; both refs backed by their x402 transfers | got [["1","0xb4c08d77133d20e5c7030dc3839e5160852dc72b728ddd66e6ff055c84db2dd1",["0x03fba3f86395fbf4458ffeea10b61d264edcce8abbdda00d227aba4f97a5d906
+FAIL [VERIFY] B vault | purchase 2 spans both allocations: 100000 from #1 (seed, exact) and 400000 from #2 split pro rata over its three inflows (approx) | got [["1","2"],[["1","100000"],["2","400000"]],[["0x03fba3f86395fbf4458ffeea10b61d264edcce8abbdda00d227aba4f97a5d906","100000","exact"],["0x03fb
+FAIL [VERIFY] B vault | F1: relayer not a facilitator signer -> the customer 3.00 and the owner 0.01 are eip3009-direct, not revenue (owner still self-payment); revenue 0; refs still backed, OK | got ["PROBLEMS","0.00","3.01","0.01",[["0x1e6bdb5a75ced2c1b636f8ce5cd68d487308089061ba4d5d8dd4a08798794c
+FAIL [VERIFY] B vault | F2: the customer's tx hash in the server settle record (any case) -> x402 via settle-record, revenue 3.00; the owner's stays direct | got ["PROBLEMS","3.00","settle-record","eip3009-direct",1], want ["OK","3.00","settle-record","eip3009-direct",1]
+FAIL [VERIFY] B vault | second run on the same verifier: same report, no getLogs from the deploy block again, receipts kept (depth 0 in this test) | getLogs 12 then 0, receipts 8 then 0
+FAIL [VERIFY] C cross | F10: an RPC error on the second provider's receipts -> a report, status UNVERIFIED (not OK, not MISMATCH), reason { step receipt, error name }, totals as the primary reads them | got ["PROBLEMS",[{"step":"receipt","error":"HttpRequestError"}],[],true,false], want ["UNVERIFIED
+FAIL [VERIFY] C cross | F10: the second provider's head unreadable -> UNVERIFIED (step head), pinned at the primary head - 3 | got ["PROBLEMS",["head"],"67700007"], want ["UNVERIFIED",["head"],"67700007"]
+FAIL [VERIFY] C cross | F10: the second provider's state unreadable -> UNVERIFIED (step state); no receipt asked of it after that | got ["PROBLEMS",["state"]], want ["UNVERIFIED",["state"]]
+FAIL [VERIFY] C cross | F10: the second provider serves another chain -> UNVERIFIED naming the chain, its data unused | got ["PROBLEMS",[{"step":"chainId","error":"the cross provider serves chain 1, not 8453"}]], want ["UNVERIFIED",[{"step":"chainId","error":"the cross provider serves chain 1, not 8
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["PROBLEMS","MISMATCH"], want ["OK","MISMATCH"]
+
+== verify/ref-any-amount: CAUGHT (exit 1, 65/66 pass) | an Allocated ref is backed by an x402 payment of any amount
+FAIL [VERIFY] A pure | an Allocated ref that matches an x402 payment (authorizer, nonce, amount) is backed; one with another amount is not -> PROBLEMS | got ["OK",true,"OK",true], want ["OK",true,"PROBLEMS",false]
+
+== verify/balance-unchecked: CAUGHT (exit 1, 63/66 pass) | the vault balance is not checked against all USDC in minus out (a missed transfer passes)
+FAIL [VERIFY] A pure | a transfer the scan missed (balance 2.11, found 0.01) -> PROBLEMS, the balance check fails | got ["OK",true], want ["PROBLEMS",false]
+FAIL [VERIFY] A pure | F10: unread cross + a provider difference before it -> MISMATCH; unread cross + a failed check -> PROBLEMS | got ["MISMATCH","UNVERIFIED"], want ["MISMATCH","PROBLEMS"]
+FAIL [VERIFY] C cross | the log scan misses the seed transfer (both providers agree on what was read) -> PROBLEMS, never OK: balance and allocation checks fail | got ["PROBLEMS",["every"]], want ["PROBLEMS",["USDC","every"]]
+
+== verify/outflow-unexplained-ok: CAUGHT (exit 1, 65/66 pass) | USDC out that is neither opex nor a buy is counted as a buy
+FAIL [VERIFY] A pure | USDC out of the vault that is neither opex nor a buy -> PROBLEMS, listed as unexplained | got ["OK",["buy"]], want ["PROBLEMS",["unexplained"]]
+
+== verify/mismatch-not-status: CAUGHT (exit 1, 51/66 pass) | a provider difference gives PROBLEMS, not MISMATCH
+FAIL [VERIFY] A pure | any provider difference -> MISMATCH (whatever the other checks say) | got "PROBLEMS", want "MISMATCH"
+FAIL [VERIFY] A pure | F10: the cross provider unread, every other check passes -> UNVERIFIED (never OK), the cross check fails naming the step | got ["PROBLEMS",false,true,[{"step":"receipt","error":"HttpRequestError"}]], want ["UNVERIFIED",false,true,[{"step":"receipt","error":"HttpRequestError"}]
+FAIL [VERIFY] A pure | F10: unread cross + a provider difference before it -> MISMATCH; unread cross + a failed check -> PROBLEMS | got ["PROBLEMS","PROBLEMS"], want ["MISMATCH","PROBLEMS"]
+FAIL [VERIFY] C cross | the second provider's receipt of the seed says another amount -> MISMATCH naming that tx | got ["PROBLEMS",[["receipt","0x7affbc758b4aaf1cc8f863d4fbb044f61c9ad12c96ed72cc945e21502388219a"]]], want ["MISMATCH",[["receipt","0x7affbc758b4aaf1cc8f863d4fbb044f61c9ad12c96ed72cc945e
+FAIL [VERIFY] C cross | the second provider has no receipt for a purchase -> MISMATCH | got ["PROBLEMS",[["receipt","0xa967e96a92ae5f7eb6541c77f55fe565e2cd01680e8aaaafe54bbd1403f78700"]]], want ["MISMATCH",[["receipt","0xa967e96a92ae5f7eb6541c77f55fe565e2cd01680e8aaaafe54bbd1403f78700"]]]
+FAIL [VERIFY] C cross | the second provider reads another USDC balance at the pinned block -> MISMATCH (state) | got ["PROBLEMS",["state"]], want ["MISMATCH",["state"]]
+FAIL [VERIFY] C cross | the second provider reads another NAV feed answer at the pinned block -> MISMATCH (state) | got ["PROBLEMS",["state"]], want ["MISMATCH",["state"]]
+FAIL [VERIFY] C cross | a primary log that is not in its own receipt -> MISMATCH (logs; and the receipt's real log is missing from the scan) | got ["PROBLEMS",[["logs","0xe635ebe8ee97e8dc9eebfdc77e605d469b5f724407bfca845ba614d4589460d4"],["scan","0xe635ebe8ee97e8dc9eebfdc77e605d469b5f724407bfca845ba
+FAIL [VERIFY] C cross | F11: getLogs drops the USDC transfer out of a buy (the tx is still found by its Purchased) -> MISMATCH (scan) for that tx, not just PROBLEMS | got ["PROBLEMS",[["scan","0xe3f5a71f4cf76b06da294ba988f15ddd6051cc030adfd55bd93ee4796a6569c2"]]], want ["MISMATCH",[["scan","0xe3f5a7
+FAIL [VERIFY] C cross | F11: getLogs drops a vault event (the second Purchased; the tx is still found by its USDC out) -> MISMATCH (scan) | got ["PROBLEMS",[["scan","0xa967e96a92ae5f7eb6541c77f55fe565e2cd01680e8aaaafe54bbd1403f78700"]]], want ["MISMATCH",[["scan","0xa967e96a92ae5f7eb6541c77f55fe565e
+FAIL [VERIFY] C cross | F10: an RPC error on the second provider's receipts -> a report, status UNVERIFIED (not OK, not MISMATCH), reason { step receipt, error name }, totals as the primary reads them | got ["PROBLEMS",[{"step":"receipt","error":"HttpRequestError"}],[],true,false], want ["UNVERIFIED
+FAIL [VERIFY] C cross | F10: the second provider's head unreadable -> UNVERIFIED (step head), pinned at the primary head - 3 | got ["PROBLEMS",["head"],"67700007"], want ["UNVERIFIED",["head"],"67700007"]
+FAIL [VERIFY] C cross | F10: the second provider's state unreadable -> UNVERIFIED (step state); no receipt asked of it after that | got ["PROBLEMS",["state"]], want ["UNVERIFIED",["state"]]
+FAIL [VERIFY] C cross | F10: the second provider serves another chain -> UNVERIFIED naming the chain, its data unused | got ["PROBLEMS",[{"step":"chainId","error":"the cross provider serves chain 1, not 8453"}]], want ["UNVERIFIED",[{"step":"chainId","error":"the cross provider serves chain 1, not 8
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["OK","PROBLEMS"], want ["OK","MISMATCH"]
+
+== verify/receipts-not-compared: CAUGHT (exit 1, 64/66 pass) | the second provider's receipts are read but not compared
+FAIL [VERIFY] C cross | the second provider's receipt of the seed says another amount -> MISMATCH naming that tx | got ["OK",[]], want ["MISMATCH",[["receipt","0x89f4734843730f017abf1dfd88ea5e9a861efb60c6ead7ce806d268a359212a0"]]]
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["OK","OK"], want ["OK","MISMATCH"]
+
+== verify/missing-receipt-ok: CAUGHT (exit 1, 65/66 pass) | a receipt the second provider does not have is skipped silently
+FAIL [VERIFY] C cross | the second provider has no receipt for a purchase -> MISMATCH | got ["OK",[]], want ["MISMATCH",[["receipt","0x43438e423a6f168029afd3f080ac26dcd02d6fee45cb113aa456475a9027b484"]]]
+
+== verify/state-not-compared: CAUGHT (exit 1, 64/66 pass) | the two providers' state at the pinned block is not compared
+FAIL [VERIFY] C cross | the second provider reads another USDC balance at the pinned block -> MISMATCH (state) | got ["OK",[]], want ["MISMATCH",["state"]]
+FAIL [VERIFY] C cross | the second provider reads another NAV feed answer at the pinned block -> MISMATCH (state) | got ["OK",[]], want ["MISMATCH",["state"]]
+
+== verify/log-not-in-receipt: CAUGHT (exit 1, 65/66 pass) | a primary log missing from its own receipt goes unnoticed
+FAIL [VERIFY] C cross | a primary log that is not in its own receipt -> MISMATCH (logs; and the receipt's real log is missing from the scan) | got ["MISMATCH",[["scan","0x45002b19be755cc66e09ae7bb08d046d5c234f80718094abfc306cd93dcb9632"]]], want ["MISMATCH",[["logs","0x45002b19be755cc66e09ae7bb08d04
+
+== verify/rpc-error-swallowed: CAUGHT (exit 1, 65/66 pass) | an RPC error on the second provider's receipts reads as a missing receipt (MISMATCH) instead of UNVERIFIED
+FAIL [VERIFY] C cross | F10: an RPC error on the second provider's receipts -> a report, status UNVERIFIED (not OK, not MISMATCH), reason { step receipt, error name }, totals as the primary reads them | got ["MISMATCH",[],[{"what":"receipt","tx":"0xfff3fbb37b3229e2a3f8a6039887e0b339ee6f7e2d7fa8044e5
+
+== verify/pin-higher-head: CAUGHT (exit 1, 65/66 pass) | the pin follows the higher head, past what the second provider has
+FAIL [VERIFY] C cross | the pin is the lower head - 3 (the second provider trails by 2 blocks) | got "67700007", want "67700005"
+
+== verify/cache-young-receipts: CAUGHT (exit 1, 65/66 pass) | receipts inside the safe depth are kept between runs (a reorg is never seen)
+FAIL [VERIFY] C cross | a receipt inside the safe depth is not kept: the same verifier sees the second provider change after a run -> OK then MISMATCH | got ["OK","OK"], want ["OK","MISMATCH"]
+
+== verify/revenue-any-sender: CAUGHT (exit 1, 60/66 pass) | any EIP-3009 transfer counts as x402 revenue, whoever submitted it (undoes Hermes T8 F1)
+FAIL [VERIFY] A pure | F1: the same EIP-3009 transfer sent by someone else (the payer, a stranger) -> eip3009-direct, "eip3009-direct, not revenue" | got [["x402",false,"eip3009-direct, not revenue"],["x402",false,"eip3009-direct, not revenue"]], want [["eip3009-direct",false,"eip3009-direct, not re
+FAIL [VERIFY] A pure | F2: sent by someone else but its hash is in the server settle record -> x402 (via settle-record); another hash in the record does not count | got ["settle-record",["x402",false,"x402 payment"],["x402",false,"eip3009-direct, not revenue"]], want ["settle-record",["x402",false,"
+FAIL [VERIFY] A pure | F1: a direct EIP-3009 transfer from the owner, the deployer or a vault role is still labelled self-payment (not revenue either way) | got [["x402",true,"self-payment, test not traction"],["x402",true,"self-payment, test not traction"],["x402",true,"self-payment, test not tract
+FAIL [VERIFY] A pure | F1: no facilitator configured -> no transfer is x402 revenue without the settle record | got ["x402",false,"eip3009-direct, not revenue"], want ["eip3009-direct",false,"eip3009-direct, not revenue"]
+FAIL [VERIFY] B vault | F1: relayer not a facilitator signer -> the customer 3.00 and the owner 0.01 are eip3009-direct, not revenue (owner still self-payment); revenue 0; refs still backed, OK | got ["OK","3.01","0.00","0.00",[],[true,true]], want ["OK","0.00","3.01","0.01",[["0xd2dd0dada951b5b6594
+FAIL [VERIFY] B vault | F2: the customer's tx hash in the server settle record (any case) -> x402 via settle-record, revenue 3.00; the owner's stays direct | got ["OK","3.01","settle-record","x402",1], want ["OK","3.00","settle-record","eip3009-direct",1]
+
+== verify/facilitator-ignored: CAUGHT (exit 1, 61/66 pass) | the facilitator signers are not consulted (only the settle record counts)
+FAIL [VERIFY] A pure | x402: AuthorizationUsed by the sender right before the Transfer, from a customer, sent by a facilitator signer -> x402, "x402 payment" | got ["eip3009-direct",false,"eip3009-direct, not revenue"], want ["x402",false,"x402 payment"]
+FAIL [VERIFY] A pure | x402 from the owner, the agent, the opex wallet or the deployer -> self-payment, "self-payment, test not traction" | got [["eip3009-direct",true,"self-payment, test not traction"],["eip3009-direct",true,"self-payment, test not traction"],["eip3009-direct",true,"self-payment, t
+FAIL [VERIFY] B vault | revenue x402 3.01 = customer 3.00 + owner self-payment 0.01 (labelled); seed 1.00 (labelled); stranger 0.50 is other, not revenue | got ["0.00",0,"0.00","0.00","self-payment, test not traction","1.00","builder seed, not revenue","0.50","unattributed inflow, not revenue"], wan
+FAIL [VERIFY] B vault | v4: customerRevenue = x402 minus self-payments (3.00, 1 payment), selfPayment 0.01 (1 payment), as revenueX402 splits them | got ["0.00",0,"0.00",0,true], want ["3.00",1,"0.01",1,true]
+FAIL [VERIFY] B vault | every inflow classed from its receipt: seed, x402 customer, x402 self, other | got [["0x043d6ed2c208d5481fa2ad94581807d702a4b9de6a14da63397a8fdf1363566e","seed","builder seed, not revenue"],["0xd9b7d6609d5e7d10cfea01ae1851f22a353e064a87bedc4b07fdf9131a0385b3","eip3009-direct"
+
+== verify/settle-record-ignored: CAUGHT (exit 1, 64/66 pass) | a transaction in the server settle record is not revenue unless a facilitator sent it (undoes Hermes T8 F2)
+FAIL [VERIFY] A pure | F2: sent by someone else but its hash is in the server settle record -> x402 (via settle-record); another hash in the record does not count | got [null,["eip3009-direct",false,"eip3009-direct, not revenue"],["eip3009-direct",false,"eip3009-direct, not revenue"]], want ["settle
+FAIL [VERIFY] B vault | F2: the customer's tx hash in the server settle record (any case) -> x402 via settle-record, revenue 3.00; the owner's stays direct | got ["OK","0.00",null,"eip3009-direct",1], want ["OK","3.00","settle-record","eip3009-direct",1]
+
+== verify/direct-self-unlabelled: CAUGHT (exit 1, 64/66 pass) | a direct EIP-3009 payment from the owner or deployer loses its self-payment label
+FAIL [VERIFY] A pure | F1: a direct EIP-3009 transfer from the owner, the deployer or a vault role is still labelled self-payment (not revenue either way) | got [["eip3009-direct",true,"eip3009-direct, not revenue"],["eip3009-direct",true,"eip3009-direct, not revenue"],["eip3009-direct",true,"eip300
+FAIL [VERIFY] B vault | F1: relayer not a facilitator signer -> the customer 3.00 and the owner 0.01 are eip3009-direct, not revenue (owner still self-payment); revenue 0; refs still backed, OK | got ["OK","0.00","3.01","0.01",[["0x958b804f4fd6ab172754074c6a072cd470efe9426f94234cb338cd7703d88690","e
+
+== verify/direct-label: CAUGHT (exit 1, 65/66 pass) | the eip3009-direct label loses "not revenue"
+FAIL [VERIFY] A pure | labels are the decided wording | got ["builder seed, not revenue","self-payment, test not traction","eip3009-direct"], want ["builder seed, not revenue","self-payment, test not traction","eip3009-direct, not revenue"]
+
+== verify/deployer-not-builder: CAUGHT (exit 1, 65/66 pass) | the deployer is not a builder by default (only the owner)
+FAIL [VERIFY] B vault | the deployer from the deploy record is a builder next to the owner: its plain 0.50 becomes builder seed (the owner's 1.00 stays seed) | got ["1.00","0.50",["0x5AEc800465734625cE8179ada207375B6D8a3643"]], want ["1.50","0.00",["0x5AEc800465734625cE8179ada207375B6D8a3643","0x20f
+
+== verify/cross-error-throws: CAUGHT (exit 1, 63/66 pass) | an error on the second provider throws (no report, the server answers 503) instead of UNVERIFIED (undoes Hermes T8 F10)
+FAIL [VERIFY] C cross | F10: an RPC error on the second provider's receipts -> a report, status UNVERIFIED (not OK, not MISMATCH), reason { step receipt, error name }, totals as the primary reads them | got ["THREW HttpRequestError",[],[],false,null], want ["UNVERIFIED",[{"step":"receipt","error":"H
+FAIL [VERIFY] C cross | F10: the second provider's head unreadable -> UNVERIFIED (step head), pinned at the primary head - 3 | got ["THREW Error",[],null], want ["UNVERIFIED",["head"],"67700007"]
+FAIL [VERIFY] C cross | F10: the second provider's state unreadable -> UNVERIFIED (step state); no receipt asked of it after that | got ["THREW Error",[]], want ["UNVERIFIED",["state"]]
+
+== verify/unverified-ok: CAUGHT (exit 1, 61/66 pass) | a report the second provider could not confirm says OK (undoes Hermes T8 F10)
+FAIL [VERIFY] A pure | F10: the cross provider unread, every other check passes -> UNVERIFIED (never OK), the cross check fails naming the step | got ["OK",false,true,[{"step":"receipt","error":"HttpRequestError"}]], want ["UNVERIFIED",false,true,[{"step":"receipt","error":"HttpRequestError"}]]
+FAIL [VERIFY] C cross | F10: an RPC error on the second provider's receipts -> a report, status UNVERIFIED (not OK, not MISMATCH), reason { step receipt, error name }, totals as the primary reads them | got ["OK",[{"step":"receipt","error":"HttpRequestError"}],[],true,false], want ["UNVERIFIED",[{"s
+FAIL [VERIFY] C cross | F10: the second provider's head unreadable -> UNVERIFIED (step head), pinned at the primary head - 3 | got ["OK",["head"],"67700007"], want ["UNVERIFIED",["head"],"67700007"]
+FAIL [VERIFY] C cross | F10: the second provider's state unreadable -> UNVERIFIED (step state); no receipt asked of it after that | got ["OK",["state"]], want ["UNVERIFIED",["state"]]
+FAIL [VERIFY] C cross | F10: the second provider serves another chain -> UNVERIFIED naming the chain, its data unused | got ["OK",[{"step":"chainId","error":"the cross provider serves chain 1, not 8453"}]], want ["UNVERIFIED",[{"step":"chainId","error":"the cross provider serves chain 1, not 8453"}]
+
+== verify/unverified-before-problems: CAUGHT (exit 1, 65/66 pass) | UNVERIFIED hides a failed consistency check
+FAIL [VERIFY] A pure | F10: unread cross + a provider difference before it -> MISMATCH; unread cross + a failed check -> PROBLEMS | got ["MISMATCH","UNVERIFIED"], want ["MISMATCH","PROBLEMS"]
+
+== verify/scan-gap-ignored: CAUGHT (exit 1, 63/66 pass) | a receipt log the primary log scan did not return goes unnoticed (undoes Hermes T8 F11)
+FAIL [VERIFY] C cross | a primary log that is not in its own receipt -> MISMATCH (logs; and the receipt's real log is missing from the scan) | got ["MISMATCH",[["logs","0xd3d6cf473d2eaacbd22f167cf6989834c886e90ace305e537c8b96017a4c2b83"]]], want ["MISMATCH",[["logs","0xd3d6cf473d2eaacbd22f167cf69898
+FAIL [VERIFY] C cross | F11: getLogs drops the USDC transfer out of a buy (the tx is still found by its Purchased) -> MISMATCH (scan) for that tx, not just PROBLEMS | got ["OK",[]], want ["MISMATCH",[["scan","0x63d9ca19985c5251e003885c2a7b14f34ad2a2bea5004a2315666d9454c4529f"]]]
+FAIL [VERIFY] C cross | F11: getLogs drops a vault event (the second Purchased; the tx is still found by its USDC out) -> MISMATCH (scan) | got ["OK",[]], want ["MISMATCH",[["scan","0x6103f7de4737532c0b410def3865c8c90c28d441d2432802305a4b74778675a6"]]]
+
+== verify/scan-vault-only: CAUGHT (exit 1, 64/66 pass) | only vault logs are matched against the scan, not USDC transfers to/from the vault
+FAIL [VERIFY] C cross | a primary log that is not in its own receipt -> MISMATCH (logs; and the receipt's real log is missing from the scan) | got ["MISMATCH",[["logs","0xb8431c868e27a4b8ce1434dff3860714ececb33cd6ed8fb02e42cdfb8b5999bd"]]], want ["MISMATCH",[["logs","0xb8431c868e27a4b8ce1434dff38607
+FAIL [VERIFY] C cross | F11: getLogs drops the USDC transfer out of a buy (the tx is still found by its Purchased) -> MISMATCH (scan) for that tx, not just PROBLEMS | got ["OK",[]], want ["MISMATCH",[["scan","0x2015438221c5a15c0d52050a91f300ca8508dade104fafe8ed805456781c2186"]]]
+
+== export/export-no-fchmod: CAUGHT (exit 1, 49/50 pass) | PAKET 2: the export mode left to the umask (no fchmod on the fd; Hermes P2 D1)
+FAIL [DASHBOARD] X export | under umask 077 (a plain open gives 600) the export is still 0644 | got [0,"600","600"], want [0,"600","644"]
+
+== export/export-tmp-left: CAUGHT (exit 1, 49/50 pass) | PAKET 2: a failed export leaves its temp file behind
+FAIL [DASHBOARD] X export | a failed rename (output path is a non-empty directory) -> exit 1, the code only, no temp file left, the directory untouched | got [1,"dashboard export failed: EISDIR",["occupied.tmp-3354244"],["keep"]], want [1,"dashboard export failed: EISDIR",[],["keep"]]
+
+== verify/nav-answer-roundid: CAUGHT (exit 1, 63/66 pass) | PAKET 2: the NAV feed answer is taken from the round id
+FAIL [VERIFY] A pure | readState, two tokens: each gets its own symbol, balance, uiMultiplier, route decimals and feed round (answer, updatedAt), all at the pinned block | got [{"address":"0x1111111111111111111111111111111111111111","symbol":"ONE","balance":"100","decimals":6,"uiMultiplier":"1000000
+FAIL [VERIFY] B vault | version 3: NVDAc carries its NAV feed at the pinned block: the vault route's feed and decimals, the answer (= the clPrice both buys recorded), updatedAt, uiMultiplier (= the buys' multiplier) | got [4,"0xf723d25A62c2C7E211146764E1b9198bE0D35569",8,8,"1",["13387741113","133877
+FAIL [VERIFY] C cross | the second provider reads another NAV feed answer at the pinned block -> MISMATCH (state) | got ["OK",[]], want ["MISMATCH",["state"]]
+
+== verify/token-old-stride: CAUGHT (exit 1, 65/66 pass) | PAKET 2: token symbol and balance still read with the old two-call stride
+FAIL [VERIFY] A pure | readState, two tokens: each gets its own symbol, balance, uiMultiplier, route decimals and feed round (answer, updatedAt), all at the pinned block | got [{"address":"0x1111111111111111111111111111111111111111","symbol":"ONE","balance":"100","decimals":6,"uiMultiplier":"1000000
+
+== verify/nav-decimals-swapped: CAUGHT (exit 1, 65/66 pass) | PAKET 2: token decimals taken from the route's feed decimals
+FAIL [VERIFY] A pure | readState, two tokens: each gets its own symbol, balance, uiMultiplier, route decimals and feed round (answer, updatedAt), all at the pinned block | got [{"address":"0x1111111111111111111111111111111111111111","symbol":"ONE","balance":"100","decimals":8,"uiMultiplier":"1000000
+
+== verify/nav-updated-started: CAUGHT (exit 1, 65/66 pass) | PAKET 2: the feed's startedAt is reported as updatedAt
+FAIL [VERIFY] A pure | readState, two tokens: each gets its own symbol, balance, uiMultiplier, route decimals and feed round (answer, updatedAt), all at the pinned block | got [{"address":"0x1111111111111111111111111111111111111111","symbol":"ONE","balance":"100","decimals":6,"uiMultiplier":"1000000
+
+== verify/customer-revenue-includes-self: CAUGHT (exit 1, 64/66 pass) | PAKET 3: customerRevenue counts the builder's self-payments
+FAIL [VERIFY] A pure | v4 totals open with customerRevenue $0.00, selfPayment $0.01, seed $2.10, each labelled; revenueX402 labelled as every x402 payment | got [["customerRevenue","selfPayment","seed"],["0.01",1,"customer revenue: x402 payments from anyone but the builder and the vault roles"],["0.
+FAIL [VERIFY] B vault | v4: customerRevenue = x402 minus self-payments (3.00, 1 payment), selfPayment 0.01 (1 payment), as revenueX402 splits them | got ["3.01",2,"0.01",1,false], want ["3.00",1,"0.01",1,true]
+
+== verify/revenue-x402-unlabelled: CAUGHT (exit 1, 65/66 pass) | PAKET 3: the all-x402 sum has no label again ("x402 revenue $0.01" with no word on whose)
+FAIL [VERIFY] A pure | v4 totals open with customerRevenue $0.00, selfPayment $0.01, seed $2.10, each labelled; revenueX402 labelled as every x402 payment | got [["customerRevenue","selfPayment","seed"],["0.00",0,"customer revenue: x402 payments from anyone but the builder and the vault roles"],["0.
+
+== dashboard/esc-noop: CAUGHT (exit 1, 47/50 pass) | PAKET 2: esc() returns the text unescaped
+FAIL [DASHBOARD] H html | esc() escapes & < > " ' | got "&<>\"'x", want "&amp;&lt;&gt;&quot;&#39;x"
+FAIL [DASHBOARD] H html | hostile strings in the report come out escaped (symbol, label, status, tx text) | got [true,true,true,false,false], want [false,false,false,true,true]
+FAIL [DASHBOARD] H html | a verifier status other than OK is flagged
+
+== dashboard/esc-no-quote: CAUGHT (exit 1, 48/50 pass) | PAKET 2: esc() leaves quotes (an attribute can be broken out of)
+FAIL [DASHBOARD] H html | esc() escapes & < > " ' | got "&amp;&lt;&gt;\"'x", want "&amp;&lt;&gt;&quot;&#39;x"
+FAIL [DASHBOARD] H html | hostile strings in the report come out escaped (symbol, label, status, tx text) | got [false,false,false,true,false], want [false,false,false,true,true]
+
+== dashboard/html-symbol-raw: CAUGHT (exit 1, 49/50 pass) | PAKET 2: the token symbol reaches the page unescaped
+FAIL [DASHBOARD] H html | hostile strings in the report come out escaped (symbol, label, status, tx text) | got [true,false,false,true,true], want [false,false,false,true,true]
+
+== dashboard/value-no-token-decimals: CAUGHT (exit 1, 45/50 pass) | PAKET 2: NAV value forgets the token decimals
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["49830126.427204","0.50",1,"49830125.927204"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["50347836.00","50347835.50","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] P position | total: cost $1.00, value $1.001779, +$0.001779 | got {"costBasisUsd":"1.00","navValueUsd":"100177962.427204","diffUsd":"100177961.427204"}, want {"costBasisUsd":"1.00","navValueUsd":"1.001779","diffUsd":"0.001779"}
+FAIL [DASHBOARD] P position | no uiMultiplier -> no shares, no per-share price; the value (raw x answer) stays | got [null,null,"49830126.427204"], want [null,null,"0.498301"]
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/value-ui-shares: CAUGHT (exit 1, 45/50 pass) | PAKET 2: NAV value times the UI multiplier (the feed is per raw token; cf. vault/mult)
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["0.498568","0.50",1,"-0.001432"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503667","0.003667","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] P position | total: cost $1.00, value $1.001779, +$0.001779 | got {"costBasisUsd":"1.00","navValueUsd":"1.002235","diffUsd":"0.002235"}, want {"costBasisUsd":"1.00","navValueUsd":"1.001779","diffUsd":"0.001779"}
+FAIL [DASHBOARD] P position | no uiMultiplier -> no shares, no per-share price; the value (raw x answer) stays | got [null,null,"0.00"], want [null,null,"0.498301"]
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/price-no-multiplier: CAUGHT (exit 1, 48/50 pass) | PAKET 2: NAV per share is the raw price (multiplier ignored)
+FAIL [DASHBOARD] P position | NVDAc shares and NAV per share use the UI multiplier: 0.00377332 shares at $132.058799 | got ["0.00377332","132.129839"], want ["0.00377332","132.058799"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503478","0.003478","0.00175494","287.00"], want ["0.503478","0.003478","0.00175494","286.891807"]
+
+== dashboard/diff-sign: CAUGHT (exit 1, 47/50 pass) | PAKET 2: difference = cost - value
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["0.498301","0.50",1,"0.001699"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503478","-0.003478","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/cost-all-tokens: CAUGHT (exit 1, 43/50 pass) | PAKET 2: cost basis sums every purchase, whatever the token
+FAIL [DASHBOARD] P position | NVDAc: value = balance x feed answer (0.00377130 raw x $132.12983965) = $0.498301, cost $0.50 from Purchased, difference -$0.001699 | got ["0.498301","1.00",2,"-0.501699"], want ["0.498301","0.50",1,"-0.001699"]
+FAIL [DASHBOARD] P position | GOOGLc feed above the buy -> positive difference: $0.503478 value, +$0.003478, 0.00175494 shares at $286.891807 | got ["0.503478","-0.496522","0.00175494","286.891807"], want ["0.503478","0.003478","0.00175494","286.891807"]
+FAIL [DASHBOARD] P position | only tokens held or bought are rows; the others are listed as not held | got [["NVDAc","AAPLc","GOOGLc","TSLAc"],[]], want [["NVDAc","GOOGLc"],["AAPLc","TSLAc"]]
+FAIL [DASHBOARD] P position | total: cost $1.00, value $1.001779, +$0.001779 | got {"costBasisUsd":"4.00","navValueUsd":"1.001779","diffUsd":"-2.998221"}, want {"costBasisUsd":"1.00","navValueUsd":"1.001779","diffUsd":"0.001779"}
+FAIL [DASHBOARD] P position | feed answer 0 -> no NAV value, no difference, no total value (never $0) | got [null,null,null,"4.00"], want [null,null,null,"1.00"]
+FAIL [DASHBOARD] P position | a version 2 token without feed -> no value for it | got "0.00", want null
+FAIL [DASHBOARD] H html | signed differences: -$0.001699 and +$0.003478
+
+== dashboard/feed-zero-valued: CAUGHT (exit 1, 49/50 pass) | PAKET 2: a feed answer of 0 values the token at $0 instead of no value
+FAIL [DASHBOARD] P position | feed answer 0 -> no NAV value, no difference, no total value (never $0) | got ["0.00","-0.50","0.503478","1.00"], want [null,null,null,"1.00"]
+
+== dashboard/seed-in-revenue: CAUGHT (exit 1, 48/50 pass) | PAKET 2: the builder seed is counted into customer revenue
+FAIL [DASHBOARD] P position | v2 inflows: customer revenue $0.00, self-payment $0.01 (1 payment) and builder seed $2.10 apart, each labelled; no x402 sum that reads as revenue | got [["customerRevenue","selfPayment","seed","eip3009Direct","other"],["2.10",0,"customer revenue: x402 payments from anyo
+FAIL [DASHBOARD] H html | inflow titles: customer revenue $0.00 first, then self-payment $0.01 and builder seed $2.10, each its own row; no "x402 revenue" title anywhere | got [["customer revenue (x402) $2.10 0","self-payment (x402, the builder) $0.01 1","builder seed $2.10 1"],false], want [["custo
+
+== dashboard/customer-from-x402-total: CAUGHT (exit 1, 48/50 pass) | PAKET 3: customer revenue shown as the all-x402 sum (the self-payment counted as revenue)
+FAIL [DASHBOARD] P position | v2 inflows: customer revenue $0.00, self-payment $0.01 (1 payment) and builder seed $2.10 apart, each labelled; no x402 sum that reads as revenue | got [["customerRevenue","selfPayment","seed","eip3009Direct","other"],["0.01",1,"customer revenue: x402 payments from anyo
+FAIL [DASHBOARD] H html | inflow titles: customer revenue $0.00 first, then self-payment $0.01 and builder seed $2.10, each its own row; no "x402 revenue" title anywhere | got [["customer revenue (x402) $0.01 1","self-payment (x402, the builder) $0.01 1","builder seed $2.10 1"],false], want [["custo
+
+== dashboard/html-x402-revenue-title: CAUGHT (exit 1, 49/50 pass) | PAKET 3: the page titles the customer row "x402 revenue" again
+FAIL [DASHBOARD] H html | inflow titles: customer revenue $0.00 first, then self-payment $0.01 and builder seed $2.10, each its own row; no "x402 revenue" title anywhere | got [["x402 revenue $0.00 0","self-payment (x402, the builder) $0.01 1","builder seed $2.10 1"],true], want [["customer revenue 
+
+== dashboard/nav-label-dropped: CAUGHT (exit 1, 48/50 pass) | PAKET 2: the position no longer says it is the NAV feed, not the DEX sell value
+FAIL [DASHBOARD] P position | the valuation says it is the NAV feed, not the DEX sell value | got ["valued at the current price","valued with the Chainlink NAV feed, not the DEX sell value"], want ["valued with the Chainlink NAV feed, not the DEX sell value","valued at the current price"]
+FAIL [DASHBOARD] H html | the page says the value is the NAV feed, not the DEX sell value
+
+== dashboard/timeline-dry-run: CAUGHT (exit 1, 48/50 pass) | PAKET 2: dry runs count as decisions
+FAIL [DASHBOARD] T timeline | decisions of the send run in order: allocate $2.11 sent, NVDAc GO sent, AAPLc NO_GO (FEED_STALE, StalePrice) skipped, GOOGLc GO sent, TSLAc skip (budget under the minimum); the dry run and Sepolia left out | got [["allocate",null,"2.11",null,[],"sent",null,"0x9999999999
+FAIL [DASHBOARD] T timeline | in the dashboard each decision names its token by the report's symbol and links its tx | got [[null,"[url]"],["NVDAc","[url]
+
+== dashboard/timeline-any-chain: CAUGHT (exit 1, 48/50 pass) | PAKET 2: send runs of another chain count as decisions
+FAIL [DASHBOARD] T timeline | decisions of the send run in order: allocate $2.11 sent, NVDAc GO sent, AAPLc NO_GO (FEED_STALE, StalePrice) skipped, GOOGLc GO sent, TSLAc skip (budget under the minimum); the dry run and Sepolia left out | got [["allocate",null,"2.11",null,[],"sent",null,"0x9999999999
+FAIL [DASHBOARD] T timeline | in the dashboard each decision names its token by the report's symbol and links its tx | got [[null,"[url]"],["NVDAc","[url]
+
+== dashboard/idle-includes-active: CAUGHT (exit 1, 48/50 pass) | PAKET 2: a run with transactions is also counted idle
+FAIL [DASHBOARD] T timeline | idle runs per UTC day with reasons, most first; the run with a tx is not idle (its evidence file is the decision) | got [[{"day":"2026-12-10","runs":3,"first":"2026-12-10T05:15:02.869Z","last":"2026-12-10T23:45:00.000Z","reasons":[{"decision":"skip","why":"MARKET_CLOSED
+FAIL [DASHBOARD] H html | idle runs one row per day with counted reasons
+
+== dashboard/idle-per-run: CAUGHT (exit 1, 48/50 pass) | PAKET 2: idle runs are one row each, not one per UTC day
+FAIL [DASHBOARD] T timeline | idle runs per UTC day with reasons, most first; the run with a tx is not idle (its evidence file is the decision) | got [[],1], want [[{"day":"2026-12-10","runs":3,"first":"2026-12-10T05:15:02.869Z","last":"2026-12-10T23:45:00.000Z","reasons":[{"decision":"skip","why":"
+FAIL [DASHBOARD] H html | idle runs one row per day with counted reasons
+
+== dashboard/clean-keeps-unknown: CAUGHT (exit 1, 49/50 pass) | PAKET 2: cleanTimeline passes unknown decision fields through
+FAIL [DASHBOARD] T timeline | cleanTimeline: a value off its pattern becomes null or is dropped, an entry without a time or a known step is dropped, unknown fields vanish | got [null,[{"at":"2026-12-09T15:12:20.466Z","step":"buy","token":null,"usd":null,"decision":"sent","verdict":null,"reasons":["F
+
+== dashboard/clean-tx-unchecked: CAUGHT (exit 1, 49/50 pass) | PAKET 2: a decision tx is not checked against the hash pattern
+FAIL [DASHBOARD] T timeline | cleanTimeline: a value off its pattern becomes null or is dropped, an entry without a time or a known step is dropped, unknown fields vanish | got [null,[{"at":"2026-12-09T15:12:20.466Z","step":"buy","token":null,"usd":null,"decision":"sent","verdict":null,"reasons":["F
+
+== dashboard/tx-what-overwritten: CAUGHT (exit 1, 49/50 pass) | PAKET 2: a transaction with two roles (allocate and its opex) keeps only the last
+FAIL [DASHBOARD] P position | every transaction once, in block order, with a Basescan URL and what it did (allocate and its opex together) | got [["0x7777777777777777777777777777777777777777777777777777777777777777","68139446","[url]
+
+Result: all 60 mutants caught.

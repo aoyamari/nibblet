@@ -17,12 +17,14 @@
 // answer, including MARKET_CLOSED; /health shows the market state for free (README). A paid answer is never
 // conditional: no ETag, and If-None-Match / If-Modified-Since are dropped, since a 304 has no body but would be settled.
 //
-// The verdict (lib/chain.mjs): GO only when the market checks pass AND vault.buy(token, usd) simulated from the
-// vault's agent at the same block succeeds with the right balance changes. Time is the block's, never the request's.
-// Responses carry stable codes only; the redacted detail of a failed read goes to the log, never to the buyer.
-// A NO_GO also carries retryAfterSec + needsInflow + retryAdvice (advisory, from the block time, over the reasons a
-// wait can fix; needsInflow = budget or cap), and every answer with a probe fill carries premium (DEX vs NAV feed per
-// UI share). A 503 with a hint sets the Retry-After header to it.
+// The verdict (lib/chain.mjs, Paket 3): `verdict` (alias `marketVerdict`) and `reasons` are the market's: hours, feed
+// age, blackout, route, B20 policy, the probe swap. The vault's own buy, vault.buy(token, usd) simulated from its agent
+// at the same block (its budget, cap and minimum), is a separate agentVerdict { verdict, reasons, needsInflow }: the
+// buyer pays for the market, not for the vault's wallet. agent.mjs buys only when both are GO. Time is the block's,
+// never the request's. Responses carry stable codes only; the redacted detail of a failed read goes to the log, never
+// to the buyer. A market NO_GO also carries retryAfterSec + retryAdvice (advisory, from the block time, over the
+// reasons a wait can fix), and every answer with a probe fill carries premium (DEX vs NAV feed per UI share). A 503
+// with a hint sets the Retry-After header to it.
 //
 // One EIP-3009 authorization (payer, nonce) buys one answer:
 //   - nonce must be 32 bytes of lowercase hex, else the standard 402 (PAYMENT-REQUIRED) before the facilitator.
@@ -277,9 +279,9 @@ export function createApp({
   const routes = {
     'GET /preflight': {
       accepts,
-      description: 'Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink '
-        + 'NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault\'s own buy() simulates '
-        + 'successfully from its agent at the same block (budget, cap, minimum, deviation are the vault\'s).',
+      description: 'Pre-trade check before buying a tokenized stock on Base with USDC: verdict GO only if US market hours, the '
+        + 'Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap of your amount pass. The vault\'s '
+        + 'own buy() simulated from its agent (its budget, cap and minimum, not yours) is reported apart, in agentVerdict.',
       mimeType: 'application/json',
       extensions: declareDiscoveryExtension({
         input: { token: symbols[0], usd: '0.5' },
@@ -292,9 +294,10 @@ export function createApp({
         },
         output: {
           example: {
-            verdict: 'NO_GO', marketVerdict: 'NO_GO', executableVerdict: 'GO',
+            verdict: 'NO_GO', marketVerdict: 'NO_GO', executableVerdict: 'NO_GO',
+            agentVerdict: { verdict: 'NO_GO', reasons: [{ code: 'ExceedsBudget' }], needsInflow: true },
             reasons: [{ code: 'MARKET_CLOSED', why: 'WEEKEND', newYork: '2026-12-12 Sat 11:00' }], warnings: [], flags: [],
-            retryAfterSec: 167400, needsInflow: false, retryAdvice: { advisory: true, byReason: { MARKET_CLOSED: 167400 } },
+            retryAfterSec: 167400, retryAdvice: { advisory: true, byReason: { MARKET_CLOSED: 167400 } },
             premium: { pricePerShareDex: '101.010101', pricePerShareFeed: '100.000000', premiumBps: 101, premiumUsdPerShare: '1.010101', premiumUsdForOrder: '0.005000' },
           },
         },

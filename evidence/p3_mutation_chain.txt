@@ -1,0 +1,292 @@
+Mutation check, 2026-12-10T11:23:23.134Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+  export: dashboard-export.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== chain/default-go: CAUGHT (exit 1, 109/115 pass) | a failed read answers GO
+FAIL [CHAIN] C live smoke | non-vault address (getters revert) -> NO_GO unavailable DATA_UNAVAILABLE | got ["GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC down -> NO_GO unavailable, never GO | got ["GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["GO",true,["WRONG_CHAIN"]], want ["NO_GO",true,["WRONG_CHAIN"]]
+FAIL [CHAIN] D vault in simulation | vault limits out of range -> NO_GO unavailable VAULT_PARAMS_INVALID (Hermes #6) | got ["DEVIATION_BPS 1001:GO/true/VAULT_PARAMS_INVALID","MIN_BUY 0:GO/true/VAULT_PARAMS_INVALID","CAP_BPS 10001:GO/true/VAULT_PARAMS_INVALID","MAX_FEED_AGE 60s:GO/true/VAULT_PARAMS_I
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once | got [null,{"verdict":"GO","reasons":[{"code":"BLOCK_STALE"}],"needsInflow":false},null,null,["BLOCK_STALE"]], want [15,{"verdict":"NO_
+FAIL [CHAIN] D vault in simulation | fault injection: the GO run makes 13 requests; failing any one of them -> NO_GO + unavailable | 1:GO/unavailable 2:GO/unavailable 3:GO/unavailable 4:GO/unavailable 5:GO/unavailable 6:GO/unavailable 7:GO/unavailable 8:GO/unavailable 9:GO/unavailable 10:GO/unavaila
+
+== chain/dev-const: CAUGHT (exit 1, 114/115 pass) | deviation limit hard-coded 200 instead of the vault getter
+FAIL [CHAIN] D vault in simulation | vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION + vault Deviation (GO on the real vault) | got [["GO","GO","NO_GO",[],["Deviation"]],"100"], want [["NO_GO","NO_GO","NO_GO",["DEVIATION"],["Deviation"]],"100"]
+
+== chain/age-const: CAUGHT (exit 1, 114/115 pass) | feed age hard-coded 4h instead of the vault getter
+FAIL [CHAIN] D vault in simulation | vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + StalePrice | got [["GO","GO","NO_GO",[],["StalePrice"]],"3600"], want [["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]],"3600"]
+
+== chain/no-chain: CAUGHT (exit 1, 114/115 pass) | no chainId check
+FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["NO_GO",true,["DATA_UNAVAILABLE"]], want ["NO_GO",true,["WRONG_CHAIN"]]
+
+== chain/verdict-includes-vault-budget: CAUGHT (exit 1, 109/115 pass) | PAKET 3: the buyer's verdict includes the vault's own buy again (budget, cap, minimum)
+FAIL [CHAIN] D vault in simulation | unfunded vault, healthy market -> verdict GO (market), agentVerdict NO_GO ExceedsBudget; no vault code in the top-level reasons | got ["NO_GO","GO","NO_GO",[],["ExceedsBudget"]], want ["GO","GO","NO_GO",[],["ExceedsBudget"]]
+FAIL [CHAIN] D vault in simulation | unfunded vault: agentVerdict.needsInflow true; a market GO carries no retry fields and no top-level needsInflow; aliases executableVerdict = agentVerdict.verdict | got [true,true,true,false,"NO_GO"], want [true,false,false,false,"NO_GO"]
+FAIL [CHAIN] D vault in simulation | $0.499999 -> verdict GO (market), agentVerdict BelowMinimum (vault MIN_BUY $0.50, not an inflow problem) | got ["NO_GO","NO_GO",["BelowMinimum"],false], want ["GO","NO_GO",["BelowMinimum"],false]
+FAIL [CHAIN] D vault in simulation | $10 allocated: $2.720001 -> agentVerdict CapExceeded (needsInflow), verdict still GO; $2.72 (= 40% of invest) passes the cap | got ["NO_GO",["CapExceeded"],true,false], want ["GO",["CapExceeded"],true,false]
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> agentVerdict CALLER_NOT_AGENT, buy not simulated (Hermes #10); the market verdict is GO | got [["NO_GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true], want [["GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+FAIL [CHAIN] D vault in simulation | gas limit 300k (buy needs ~390k with buffer) -> agentVerdict GAS_TOO_HIGH (Hermes #11); the market verdict is GO | got ["NO_GO","GO","NO_GO",[],["GAS_TOO_HIGH"]], want ["GO","GO","NO_GO",[],["GAS_TOO_HIGH"]]
+
+== chain/reasons-include-vault: CAUGHT (exit 1, 89/115 pass) | PAKET 3: the top-level reasons list the vault's codes too (ExceedsBudget next to market codes)
+FAIL [CHAIN] C live smoke | non-vault address (getters revert) -> NO_GO unavailable DATA_UNAVAILABLE | got ["NO_GO",true,["DATA_UNAVAILABLE","DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC down -> NO_GO unavailable, never GO | got ["NO_GO",true,["DATA_UNAVAILABLE","DATA_UNAVAILABLE"]], want ["NO_GO",true,["DATA_UNAVAILABLE"]]
+FAIL [CHAIN] C live smoke | RPC serving another chain -> NO_GO unavailable WRONG_CHAIN | got ["NO_GO",true,["WRONG_CHAIN","WRONG_CHAIN"]], want ["NO_GO",true,["WRONG_CHAIN"]]
+FAIL [CHAIN] C live smoke | RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not | raw has key: true, result has key: false, internal "RPC: HTTP request failed.
+FAIL [CHAIN] D vault in simulation | unfunded vault, healthy market -> verdict GO (market), agentVerdict NO_GO ExceedsBudget; no vault code in the top-level reasons | got ["GO","GO","NO_GO",["ExceedsBudget"],["ExceedsBudget"]], want ["GO","GO","NO_GO",[],["ExceedsBudget"]]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED","ExceedsBudget"],["ExceedsBudget"]],167400,{
+FAIL [CHAIN] D vault in simulation | feed 5h old -> FEED_STALE + vault StalePrice | got ["NO_GO","NO_GO","NO_GO",["FEED_STALE","StalePrice"],["StalePrice"]], want ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]]
+FAIL [CHAIN] D vault in simulation | FEED_STALE (+ the vault's StalePrice in agentVerdict) -> retryAfterSec 300 (advisory), no inflow needed | got [300,false,{"FEED_STALE":300,"StalePrice":300}], want [300,false,{"FEED_STALE":300}]
+FAIL [CHAIN] D vault in simulation | feed updatedAt 1h in the future -> FEED_STALE + StalePrice | got ["NO_GO","NO_GO","NO_GO",["FEED_STALE","StalePrice"],["StalePrice"]], want ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]]
+FAIL [CHAIN] D vault in simulation | feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped, no premium | got ["NO_GO","NO_GO","NO_GO",["FEED_STALE","StalePrice"],["StalePrice"],true,null], want ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"],true,null]
+FAIL [CHAIN] D vault in simulation | feed -3% -> market DEVIATION; the buy reverts in the router (amountOutMinimum) -> EXTERNAL_REVERT | got ["NO_GO","NO_GO","NO_GO",["DEVIATION","EXTERNAL_REVERT"],["EXTERNAL_REVERT"]], want ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["EXTERNAL_REVERT"]]
+FAIL [CHAIN] D vault in simulation | feed +3% -> market DEVIATION + vault Deviation | got ["NO_GO","NO_GO","NO_GO",["DEVIATION","Deviation"],["Deviation"]], want ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["Deviation"]]
+FAIL [CHAIN] D vault in simulation | feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3) | got ["NO_GO","NO_GO","NO_GO",["EXPECTED_ZERO","ZeroAmount"],["ZeroAmount"]], want ["NO_GO","NO_GO","NO_GO",["EXPECTED_ZERO"],["ZeroAmount"]]
+FAIL [CHAIN] D vault in simulation | owner blackout -> BLACKOUT + vault Blackout, retry null | got ["NO_GO","NO_GO","NO_GO",["BLACKOUT","Blackout"],["Blackout"],null], want ["NO_GO","NO_GO","NO_GO",["BLACKOUT"],["Blackout"],null]
+FAIL [CHAIN] D vault in simulation | token not on the allowlist -> NOT_ALLOWED | got ["NOT_ALLOWED","NOT_ALLOWED"], want ["NOT_ALLOWED"]
+FAIL [CHAIN] D vault in simulation | usdIn 0 / a number / undefined, a symbol for token, a bad caller -> BAD_INPUT (Hermes #6) | got ["BAD_INPUT,BAD_INPUT","BAD_INPUT,BAD_INPUT","BAD_INPUT,BAD_INPUT","BAD_INPUT,BAD_INPUT","BAD_INPUT,BAD_INPUT"], want ["BAD_INPUT","BAD_INPUT","BAD_INPUT","BAD_INPUT",
+FAIL [CHAIN] D vault in simulation | no vault -> NO_GO unavailable VAULT_PARAMS_INVALID | got [true,["VAULT_PARAMS_INVALID","VAULT_PARAMS_INVALID"]], want [true,["VAULT_PARAMS_INVALID"]]
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> agentVerdict CALLER_NOT_AGENT, buy not simulated (Hermes #10); the market verdict is GO | got [["GO","GO","NO_GO",["CALLER_NOT_AGENT"],["CALLER_NOT_AGENT"]],true], want [["GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+FAIL [CHAIN] D vault in simulation | USDC blacklists the vault -> market POLICY (USDC_BLACKLISTED), executable EXTERNAL_REVERT (Hermes #7) | got [["NO_GO","NO_GO","NO_GO",["POLICY","EXTERNAL_REVERT"],["EXTERNAL_REVERT"]],["USDC_BLACKLISTED"]], want [["NO_GO","NO_GO","NO_GO",["POLICY"],["EXTERNAL_REV
+FAIL [CHAIN] D vault in simulation | USDC paused -> market POLICY + SWAP_REVERTS, executable EXTERNAL_REVERT | got [["NO_GO","NO_GO","NO_GO",["POLICY","SWAP_REVERTS","EXTERNAL_REVERT"],["EXTERNAL_REVERT"]],["USDC_PAUSED","USDC_VAULT_TO_POOL_FAILS"]], want [["NO_GO","NO_GO","NO_GO",["POLICY","SWAP_RE
+FAIL [CHAIN] D vault in simulation | gas limit 300k (buy needs ~390k with buffer) -> agentVerdict GAS_TOO_HIGH (Hermes #11); the market verdict is GO | got ["GO","GO","NO_GO",["GAS_TOO_HIGH"],["GAS_TOO_HIGH"]], want ["GO","GO","NO_GO",[],["GAS_TOO_HIGH"]]
+FAIL [CHAIN] D vault in simulation | vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION + vault Deviation (GO on the real vault) | got [["NO_GO","NO_GO","NO_GO",["DEVIATION","Deviation"],["Deviation"]],"100"], want [["NO_GO","NO_GO","NO_GO",["DEVIATION"],["Deviation"]],"100"]
+FAIL [CHAIN] D vault in simulation | vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + StalePrice | got [["NO_GO","NO_GO","NO_GO",["FEED_STALE","StalePrice"],["StalePrice"]],"3600"], want [["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]],"3600"]
+FAIL [CHAIN] D vault in simulation | vault limits out of range -> NO_GO unavailable VAULT_PARAMS_INVALID (Hermes #6) | got ["DEVIATION_BPS 1001:NO_GO/true/VAULT_PARAMS_INVALID,VAULT_PARAMS_INVALID","MIN_BUY 0:NO_GO/true/VAULT_PARAMS_INVALID,VAULT_PARAMS_INVALID","CAP_BPS 10001:NO_GO/true/VAULT_PARAM
+FAIL [CHAIN] D vault in simulation | block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used | got [true,["BLOCK_STALE","BLOCK_STALE"],false,false], want [true,["BLOCK_STALE"],false,false]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once | got [15,{"verdict":"NO_GO","reasons":[{"code":"BLOCK_STALE"}],"needsInflow":false},{"BLOCK_STALE":15},true,["BLOCK_STALE","BLOCK_STALE
+
+== chain/agent-verdict-market-reasons: CAUGHT (exit 1, 94/115 pass) | PAKET 3: agentVerdict carries the market reasons, not the vault's
+FAIL [CHAIN] D vault in simulation | unfunded vault, healthy market -> verdict GO (market), agentVerdict NO_GO ExceedsBudget; no vault code in the top-level reasons | got ["GO","GO","NO_GO",[],[]], want ["GO","GO","NO_GO",[],["ExceedsBudget"]]
+FAIL [CHAIN] D vault in simulation | $0.499999 -> verdict GO (market), agentVerdict BelowMinimum (vault MIN_BUY $0.50, not an inflow problem) | got ["GO","NO_GO",[],false], want ["GO","NO_GO",["BelowMinimum"],false]
+FAIL [CHAIN] D vault in simulation | $10 allocated: $2.720001 -> agentVerdict CapExceeded (needsInflow), verdict still GO; $2.72 (= 40% of invest) passes the cap | got ["GO",[],true,false], want ["GO",["CapExceeded"],true,false]
+FAIL [CHAIN] D vault in simulation | Saturday -> market MARKET_CLOSED, executable GO (the vault does not check hours: advisory, Hermes #13), verdict NO_GO | got ["NO_GO","NO_GO","GO",["MARKET_CLOSED"],["MARKET_CLOSED"]], want ["NO_GO","NO_GO","GO",["MARKET_CLOSED"],[]]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["MARKET_CLOSED"]],167400,{"MARKET_CLOSED":
+FAIL [CHAIN] D vault in simulation | allReasons (what agent.mjs records): the market and the vault reasons in one list, as `reasons` read before Paket 3 | got [["MARKET_CLOSED","MARKET_CLOSED"],[]], want [["MARKET_CLOSED","ExceedsBudget"],["ExceedsBudget"]]
+FAIL [CHAIN] D vault in simulation | feed 5h old -> FEED_STALE + vault StalePrice | got ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["FEED_STALE"]], want ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]]
+FAIL [CHAIN] D vault in simulation | feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5), retry 300 | got ["NO_GO","NO_GO","GO",["FEED_STALE"],["FEED_STALE"],300], want ["NO_GO","NO_GO","GO",["FEED_STALE"],[],300]
+FAIL [CHAIN] D vault in simulation | feed updatedAt 1h in the future -> FEED_STALE + StalePrice | got ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["FEED_STALE"]], want ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]]
+FAIL [CHAIN] D vault in simulation | feed answer 0 -> FEED_STALE + StalePrice, probe swap skipped, no premium | got ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["FEED_STALE"],true,null], want ["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"],true,null]
+FAIL [CHAIN] D vault in simulation | feed -3% -> market DEVIATION; the buy reverts in the router (amountOutMinimum) -> EXTERNAL_REVERT | got ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["DEVIATION"]], want ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["EXTERNAL_REVERT"]]
+FAIL [CHAIN] D vault in simulation | feed +3% -> market DEVIATION + vault Deviation | got ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["DEVIATION"]], want ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["Deviation"]]
+FAIL [CHAIN] D vault in simulation | feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3) | got ["NO_GO","NO_GO","NO_GO",["EXPECTED_ZERO"],["EXPECTED_ZERO"]], want ["NO_GO","NO_GO","NO_GO",["EXPECTED_ZERO"],["ZeroAmount"]]
+FAIL [CHAIN] D vault in simulation | owner blackout -> BLACKOUT + vault Blackout, retry null | got ["NO_GO","NO_GO","NO_GO",["BLACKOUT"],["BLACKOUT"],null], want ["NO_GO","NO_GO","NO_GO",["BLACKOUT"],["Blackout"],null]
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> agentVerdict CALLER_NOT_AGENT, buy not simulated (Hermes #10); the market verdict is GO | got [["GO","GO","NO_GO",[],[]],true], want [["GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+FAIL [CHAIN] D vault in simulation | USDC blacklists the vault -> market POLICY (USDC_BLACKLISTED), executable EXTERNAL_REVERT (Hermes #7) | got [["NO_GO","NO_GO","NO_GO",["POLICY"],["POLICY"]],["USDC_BLACKLISTED"]], want [["NO_GO","NO_GO","NO_GO",["POLICY"],["EXTERNAL_REVERT"]],["USDC_BLACKLISTED"]
+FAIL [CHAIN] D vault in simulation | USDC paused -> market POLICY + SWAP_REVERTS, executable EXTERNAL_REVERT | got [["NO_GO","NO_GO","NO_GO",["POLICY","SWAP_REVERTS"],["POLICY","SWAP_REVERTS"]],["USDC_PAUSED","USDC_VAULT_TO_POOL_FAILS"]], want [["NO_GO","NO_GO","NO_GO",["POLICY","SWAP_REVERTS"],["EX
+FAIL [CHAIN] D vault in simulation | vault on a MockRouter route: the vault can buy (executable GO) but the route is not canonical Aerodrome -> NO_GO (Hermes #9) | got [["NO_GO","NO_GO","GO",["ROUTE","POLICY"],["ROUTE","POLICY"]],["ROUTER_NOT_CANONICAL","FACTORY_NOT_CANONICAL"],["TOKEN_POOL_TO_VAULT
+FAIL [CHAIN] D vault in simulation | gas limit 300k (buy needs ~390k with buffer) -> agentVerdict GAS_TOO_HIGH (Hermes #11); the market verdict is GO | got ["GO","GO","NO_GO",[],[]], want ["GO","GO","NO_GO",[],["GAS_TOO_HIGH"]]
+FAIL [CHAIN] D vault in simulation | vault with DEVIATION_BPS 100: feed +1.5% -> DEVIATION + vault Deviation (GO on the real vault) | got [["NO_GO","NO_GO","NO_GO",["DEVIATION"],["DEVIATION"]],"100"], want [["NO_GO","NO_GO","NO_GO",["DEVIATION"],["Deviation"]],"100"]
+FAIL [CHAIN] D vault in simulation | vault with MAX_FEED_AGE 1h: feed 2h old -> FEED_STALE + StalePrice | got [["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["FEED_STALE"]],"3600"], want [["NO_GO","NO_GO","NO_GO",["FEED_STALE"],["StalePrice"]],"3600"]
+
+== chain/retry-over-vault-reasons: CAUGHT (exit 1, 113/115 pass) | PAKET 3: retry hints over the vault reasons too (ExceedsBudget back in byReason)
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],167400,{"MARKET_CLOSED":
+FAIL [CHAIN] D vault in simulation | FEED_STALE (+ the vault's StalePrice in agentVerdict) -> retryAfterSec 300 (advisory), no inflow needed | got [300,false,{"FEED_STALE":300,"StalePrice":300}], want [300,false,{"FEED_STALE":300}]
+
+== chain/all-reasons-dup: CAUGHT (exit 1, 114/115 pass) | PAKET 3: allReasons (the agent's record) lists a code twice when both sides carry it
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once | got [15,{"verdict":"NO_GO","reasons":[{"code":"BLOCK_STALE"}],"needsInflow":false},{"BLOCK_STALE":15},true,["BLOCK_STALE","BLOCK_STALE
+
+== chain/no-delta: CAUGHT (exit 1, 113/115 pass) | a successful buy() is trusted without the USDC delta (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1) | got [false,["BUY_TOKEN_DELTA","BUY_NO_EVENT"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA","BUY_NO_EVENT"]]
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing (and logs a matching Purchased) -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA (Hermes #1) | got [false,["BUY_TOKEN_DELTA"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA"]]
+
+== chain/no-event: CAUGHT (exit 1, 114/115 pass) | a successful buy() is trusted without Purchased (undoes Hermes #1)
+FAIL [CHAIN] D vault in simulation | buy() that returns usdIn but moves nothing -> not ok: BUY_USDC_DELTA + BUY_TOKEN_DELTA + BUY_NO_EVENT (Hermes #1) | got [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA"]], want [false,["BUY_USDC_DELTA","BUY_TOKEN_DELTA","BUY_NO_EVENT"]]
+
+== chain/zero-dev: CAUGHT (exit 1, 114/115 pass) | deviationVerdict accepts zero amounts (undoes Hermes #3)
+FAIL [CHAIN] A pure | deviation needs expected > 0 and received > 0: (0,0) (1,0) (0,500000) all fail (Hermes #3) | got [true,false,false], want [false,false,false]
+
+== chain/no-expected-zero: CAUGHT (exit 1, 114/115 pass) | a zero expected amount is reported as plain DEVIATION (undoes Hermes #3)
+FAIL [CHAIN] D vault in simulation | feed so high that usdIn buys 0 raw -> market EXPECTED_ZERO + vault ZeroAmount (Hermes #3) | got ["NO_GO","NO_GO","NO_GO",["DEVIATION"],["ZeroAmount"]], want ["NO_GO","NO_GO","NO_GO",["EXPECTED_ZERO"],["ZeroAmount"]]
+
+== chain/cal-jul5: CAUGHT (exit 1, 113/115 pass) | 2027-07-05 (Independence Day observed) missing (undoes Hermes #4)
+FAIL [CHAIN] A pure | NYSE table in lib/chain.mjs == the published 2026 + 2027 calendar, exactly | got {"2026":{"holidays":["2026-01-01","2026-01-19","2026-02-16","2026-04-03","2026-05-25","2026-06-19","2026-07-03","2026-09-07","2026-11-26","2026-12-25"],"early":["2026-11-27","2026-12-24"]},"2027":{
+FAIL [CHAIN] A pure | every 2026/2027 holiday (20) closed all day as HOLIDAY, incl. 2027-01-01, 07-05, 11-25, 12-24 | got ["2026-01-01:HOLIDAY","2026-01-19:HOLIDAY","2026-02-16:HOLIDAY","2026-04-03:HOLIDAY","2026-05-25:HOLIDAY","2026-06-19:HOLIDAY","2026-07-03:HOLIDAY","2026-09-07:HOLIDAY","2026-11-
+
+== chain/cal-fail-open: CAUGHT (exit 1, 114/115 pass) | a year outside the calendar trades as normal (undoes Hermes #4)
+FAIL [CHAIN] A pure | years outside the calendar are closed (fail-closed): Wed 31 Dec 2025, Mon 3 Jan 2028 | got ["OPEN","OPEN"], want ["CALENDAR_UNKNOWN","CALENDAR_UNKNOWN"]
+
+== chain/no-early: CAUGHT (exit 1, 114/115 pass) | early closes ignored (undoes Hermes #4)
+FAIL [CHAIN] A pure | every early close (2026-11-27, 2026-12-24, 2027-11-26): 12:59 ET open, 13:00 ET EARLY_CLOSE | got ["OPEN/OPEN","OPEN/OPEN","OPEN/OPEN"], want ["OPEN/EARLY_CLOSE","OPEN/EARLY_CLOSE","OPEN/EARLY_CLOSE"]
+
+== chain/no-dst: CAUGHT (exit 1, 111/115 pass) | New York fixed at UTC-5, no DST (undoes Hermes #4)
+FAIL [CHAIN] A pure | market DST 2026: Fri 6 Mar EST opens 14:30Z; Mon 9 Mar EDT opens 13:30Z and closes 20:00Z; Mon 2 Nov EST again 14:30Z | got [false,true,false,false,true,true,false,true], want [false,true,false,true,true,false,false,true]
+FAIL [CHAIN] A pure | next open across DST: Fri 6 Mar 17:00 EST -> Mon 9 Mar 09:30 EDT (13:30Z); Fri 30 Oct 17:00 EDT -> Mon 2 Nov 09:30 EST (14:30Z) | got ["2026-03-09T14:30:00.000Z","2026-11-02T14:30:00.000Z"], want ["2026-03-09T13:30:00.000Z","2026-11-02T14:30:00.000Z"]
+FAIL [CHAIN] A pure | next open skips holidays: Thu 2 Jul (3 Jul closed) -> Mon 6 Jul; Thu 2 Apr (Good Friday) -> Mon 6 Apr | got ["2026-07-06T14:30:00.000Z","2026-04-06T14:30:00.000Z"], want ["2026-07-06T13:30:00.000Z","2026-04-06T13:30:00.000Z"]
+FAIL [CHAIN] A pure | boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1 | got [[[true,true,0],[false,false,3600]],[[false,1],[false,3601]]], want [[[true,true,0],[true,true,0]],[[false,1],[false,1]]]
+
+== chain/no-lag: CAUGHT (exit 1, 113/115 pass) | a stale block is used (undoes Hermes #5)
+FAIL [CHAIN] D vault in simulation | block 120s behind the wall clock -> NO_GO unavailable BLOCK_STALE; 20s behind -> used | got [false,["MARKET_CLOSED"],false,false], want [true,["BLOCK_STALE"],false,false]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once | got [12754,{"verdict":"GO","reasons":[],"needsInflow":false},{"MARKET_CLOSED":12754},true,["MARKET_CLOSED"]], want [15,{"verdict":"NO_
+
+== chain/no-caller: CAUGHT (exit 1, 114/115 pass) | any caller is simulated (undoes Hermes #10)
+FAIL [CHAIN] D vault in simulation | caller neither agent nor owner -> agentVerdict CALLER_NOT_AGENT, buy not simulated (Hermes #10); the market verdict is GO | got [["GO","GO","NO_GO",[],["NotOwner"]],null], want [["GO","GO","NO_GO",[],["CALLER_NOT_AGENT"]],true]
+
+== chain/no-redact: CAUGHT (exit 1, 112/115 pass) | redact returns the text unchanged, URL and key included (undoes Hermes #15)
+FAIL [CHAIN] A pure | redact: whole URLs incl. host, scheme-less host/path and IP:port, registered RPC hosts anywhere; file names kept (Hermes #15, server #6) | got ["HTTP request failed.\nURL: [url] viem@2.21.0","[url]","no url
+FAIL [CHAIN] C live smoke | RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not | raw has key: true, result has key: true, internal "RPC: HTTP request failed.
+FAIL [CHAIN] E leaks | neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6) | 114 lines checked
+
+== chain/redact-host-kept: CAUGHT (exit 1, 113/115 pass) | URLs cut to scheme://host:port again, host kept (undoes Hermes server #6)
+FAIL [CHAIN] A pure | redact: whole URLs incl. host, scheme-less host/path and IP:port, registered RPC hosts anywhere; file names kept (Hermes #15, server #6) | got ["HTTP request failed.\nURL: http://[url]\nVersion: viem@2.21.0","[url]","no url here","fetch [url] failed","at [u
+FAIL [CHAIN] C live smoke | RPC with a key in its path: viem's own error has it; the preflight result (JSON, inspect, internal detail) does not | raw has key: true, result has key: false, internal "RPC: HTTP request failed.
+
+== chain/next-open-no-holiday: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: next open ignores NYSE holidays
+FAIL [CHAIN] A pure | next open after an early close: Fri 27 Nov 13:30 ET -> Mon 30 Nov; Thu 24 Dec 14:00 ET -> Mon 28 Dec (25 Dec holiday) | got ["2026-11-30T14:30:00.000Z","2026-12-25T14:30:00.000Z"], want ["2026-11-30T14:30:00.000Z","2026-12-28T14:30:00.000Z"]
+FAIL [CHAIN] A pure | next open skips holidays: Thu 2 Jul (3 Jul closed) -> Mon 6 Jul; Thu 2 Apr (Good Friday) -> Mon 6 Apr | got ["2026-07-03T13:30:00.000Z","2026-04-03T13:30:00.000Z"], want ["2026-07-06T13:30:00.000Z","2026-04-06T13:30:00.000Z"]
+
+== chain/next-open-no-weekend: CAUGHT (exit 1, 106/115 pass) | PREMIUM/RETRY: next open ignores weekends
+FAIL [CHAIN] A pure | next open: Fri 11 Dec 16:30 ET -> Mon 14 Dec 09:30 ET (14:30Z); Sat -> the same Monday; Thu 00:15 ET -> that day 09:30 | got ["2026-12-12T14:30:00.000Z","2026-12-13T14:30:00.000Z","2026-12-10T14:30:00.000Z"], want ["2026-12-14T14:30:00.000Z","2026-12-14T14:30:00.000Z","2026-12-
+FAIL [CHAIN] A pure | next open after an early close: Fri 27 Nov 13:30 ET -> Mon 30 Nov; Thu 24 Dec 14:00 ET -> Mon 28 Dec (25 Dec holiday) | got ["2026-11-28T14:30:00.000Z","2026-12-26T14:30:00.000Z"], want ["2026-11-30T14:30:00.000Z","2026-12-28T14:30:00.000Z"]
+FAIL [CHAIN] A pure | next open across DST: Fri 6 Mar 17:00 EST -> Mon 9 Mar 09:30 EDT (13:30Z); Fri 30 Oct 17:00 EDT -> Mon 2 Nov 09:30 EST (14:30Z) | got ["2026-03-07T14:30:00.000Z","2026-10-31T13:30:00.000Z"], want ["2026-03-09T13:30:00.000Z","2026-11-02T14:30:00.000Z"]
+FAIL [CHAIN] A pure | next open skips holidays: Thu 2 Jul (3 Jul closed) -> Mon 6 Jul; Thu 2 Apr (Good Friday) -> Mon 6 Apr | got ["2026-07-04T13:30:00.000Z","2026-04-04T13:30:00.000Z"], want ["2026-07-06T13:30:00.000Z","2026-04-06T13:30:00.000Z"]
+FAIL [CHAIN] A pure | retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15 | got [61200,300,15], want [234000,300,15]
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":300,"needsInflow":false,"byReason":{"MARKET_CLOSED":60,"FEED_STALE":300}},81000], want [{"retryAfterSec":300,"nee
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":81000,"needsInflow":true,"byReason":{"MARKET_CLOSED":81000,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInflow
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":81000,"needsInflow":false,"byReason":{"MARKET_CLOSED":81000,"DEVIATION":null}},[null,false]]
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [81000,false,false,true,true,false], want [81000,true,false,true,true,false]
+
+== chain/next-open-est-only: CAUGHT (exit 1, 112/115 pass) | PREMIUM/RETRY: next open always 14:30Z (EST): DST ignored
+FAIL [CHAIN] A pure | next open across DST: Fri 6 Mar 17:00 EST -> Mon 9 Mar 09:30 EDT (13:30Z); Fri 30 Oct 17:00 EDT -> Mon 2 Nov 09:30 EST (14:30Z) | got ["2026-03-09T14:30:00.000Z","2026-11-02T14:30:00.000Z"], want ["2026-03-09T13:30:00.000Z","2026-11-02T14:30:00.000Z"]
+FAIL [CHAIN] A pure | next open skips holidays: Thu 2 Jul (3 Jul closed) -> Mon 6 Jul; Thu 2 Apr (Good Friday) -> Mon 6 Apr | got ["2026-07-06T14:30:00.000Z","2026-04-06T14:30:00.000Z"], want ["2026-07-06T13:30:00.000Z","2026-04-06T13:30:00.000Z"]
+FAIL [CHAIN] A pure | boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1 | got [[[true,true,0],[true,false,3600]],[[false,1],[false,3601]]], want [[[true,true,0],[true,true,0]],[[false,1],[false,1]]]
+
+== chain/next-open-early-close: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: a day before its 16:00 ET close still opens today (early closes forgotten)
+FAIL [CHAIN] A pure | next open after an early close: Fri 27 Nov 13:30 ET -> Mon 30 Nov; Thu 24 Dec 14:00 ET -> Mon 28 Dec (25 Dec holiday) | got ["2026-11-27T14:30:00.000Z","2026-12-24T14:30:00.000Z"], want ["2026-11-30T14:30:00.000Z","2026-12-28T14:30:00.000Z"]
+
+== chain/next-open-0930-boundary: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: the next open strictly after the block time, so MARKET_CLOSED at 09:30:00 ET waits a day, not 0 (Hermes P1 P2)
+FAIL [CHAIN] A pure | boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1 | got [[[true,false,86400],[true,false,86400]],[[false,1],[false,1]]], want [[[true,true,0],[true,true,0]],[[false,1],[false,1]]]
+
+== chain/next-open-unknown-year: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: a day outside the NYSE calendar counts as an open at 14:30Z (fail-open)
+FAIL [CHAIN] A pure | next open: 09:29 ET -> 60 s later; a next trading day outside the calendar -> null (Fri 31 Dec 2027 after the close, 2025) | got [60,"2028-01-01T14:30:00.000Z","2025-12-31T14:30:00.000Z"], want [60,null,null]
+FAIL [CHAIN] A pure | retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null | got [59400,59400,null], want [null,null,null]
+
+== chain/retry-market-fixed: CAUGHT (exit 1, 107/115 pass) | PREMIUM/RETRY: MARKET_CLOSED -> a fixed hour, not the next open
+FAIL [CHAIN] A pure | boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1 | got [[[true,true,3600],[true,true,3600]],[[false,3600],[false,3600]]], want [[[true,true,0],[true,true,0]],[[false,1],[false,1]]]
+FAIL [CHAIN] A pure | retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15 | got [3600,300,15], want [234000,300,15]
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":3600,"needsInflow":false,"byReason":{"MARKET_CLOSED":3600,"FEED_STALE":300}},3600], want [{"retryAfterSec":300,"n
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":3600,"needsInflow":true,"byReason":{"MARKET_CLOSED":3600,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInflow":
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":3600,"needsInflow":false,"byReason":{"MARKET_CLOSED":3600,"DEVIATION":null}},[null,false]], 
+FAIL [CHAIN] A pure | retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null | got [3600,3600,3600], want [null,null,null]
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [3600,true,false,true,true,false], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],3600,{"MARKET_CLOSED":36
+
+== chain/retry-wall-clock: CAUGHT (exit 1, 108/115 pass) | PREMIUM/RETRY: MARKET_CLOSED counted from the wall clock, not the block time
+FAIL [CHAIN] A pure | boundary 09:30:00 ET (EST 14:30:00Z, EDT 13:30:00Z): open at that second, next open = that second, MARKET_CLOSED retry 0; 09:29:59 closed, retry 1 | got [[[true,true,-160549],[true,true,-23837749]],[[false,-160549],[false,-23837749]]], want [[[true,true,0],[true,true,0]],[[fals
+FAIL [CHAIN] A pure | retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15 | got [357851,300,15], want [234000,300,15]
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":300,"needsInflow":false,"byReason":{"MARKET_CLOSED":-160549,"FEED_STALE":300}},357851], want [{"retryAfterSec":30
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":357851,"needsInflow":true,"byReason":{"MARKET_CLOSED":357851,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInfl
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":357851,"needsInflow":false,"byReason":{"MARKET_CLOSED":357851,"DEVIATION":null}},[null,false
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [357786,true,false,true,true,false], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],357786,{"MARKET_CLOSED":
+
+== chain/retry-feed-null: CAUGHT (exit 1, 112/115 pass) | PREMIUM/RETRY: FEED_STALE gets no hint (null)
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":60,"needsInflow":false,"byReason":{"MARKET_CLOSED":60,"FEED_STALE":null}},167400], want [{"retryAfterSec":300,"ne
+FAIL [CHAIN] D vault in simulation | FEED_STALE (+ the vault's StalePrice in agentVerdict) -> retryAfterSec 300 (advisory), no inflow needed | got [null,false,{"FEED_STALE":null}], want [300,false,{"FEED_STALE":300}]
+FAIL [CHAIN] D vault in simulation | feed 4h - 30s old: vault would buy, preflight keeps a 60s margin -> FEED_STALE only (Hermes #5), retry 300 | got ["NO_GO","NO_GO","GO",["FEED_STALE"],[],null], want ["NO_GO","NO_GO","GO",["FEED_STALE"],[],300]
+
+== chain/retry-stale-price-null: SURVIVED (exit 0, 115/115 pass) | PREMIUM/RETRY: the vault StalePrice gets no hint, so FEED_STALE + StalePrice -> null
+
+== chain/retry-block-stale-null: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: BLOCK_STALE gets no hint (null)
+FAIL [CHAIN] A pure | retry: Fri 16:30 ET MARKET_CLOSED -> 234000 s (65 h, to Mon 09:30); FEED_STALE + StalePrice -> 300; BLOCK_STALE -> 15 | got [234000,300,null], want [234000,300,15]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once | got [null,{"verdict":"NO_GO","reasons":[{"code":"BLOCK_STALE"}],"needsInflow":false},{"BLOCK_STALE":null},true,["BLOCK_STALE"]], want 
+
+== chain/retry-any-null: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: every reason counts in the max, so a budget or cap reason nulls the wait (the rule before this revision)
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":null,"needsInflow":true,"byReason":{"MARKET_CLOSED":167400,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInflow
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":null,"needsInflow":false,"byReason":{"MARKET_CLOSED":167400,"DEVIATION":null}},[null,false]]
+
+== chain/retry-min: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: the smallest hint wins instead of the largest
+FAIL [CHAIN] A pure | retry FEED_STALE + MARKET_CLOSED takes the max: 60 s to the open + 300 -> 300; Saturday + FEED_STALE -> to Monday (167400); no inflow needed | got [{"retryAfterSec":60,"needsInflow":false,"byReason":{"MARKET_CLOSED":60,"FEED_STALE":300}},300], want [{"retryAfterSec":300,"needsI
+
+== chain/retry-on-go: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: retry fields on a GO too
+FAIL [CHAIN] D vault in simulation | GO carries no retry fields and no top-level needsInflow; agentVerdict GO with no reasons, no inflow needed | got [true,false,true,{"verdict":"GO","reasons":[],"needsInflow":false}], want [false,false,false,{"verdict":"GO","reasons":[],"needsInflow":false}]
+FAIL [CHAIN] D vault in simulation | unfunded vault: agentVerdict.needsInflow true; a market GO carries no retry fields and no top-level needsInflow; aliases executableVerdict = agentVerdict.verdict | got [true,true,true,false,"NO_GO"], want [true,false,false,false,"NO_GO"]
+
+== chain/retry-not-advisory: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: the hint is not marked advisory (no flag, no note)
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [167400,true,false,null,false,false], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once | got [15,{"verdict":"NO_GO","reasons":[{"code":"BLOCK_STALE"}],"needsInflow":false},{"BLOCK_STALE":15},null,["BLOCK_STALE"]], want [15,
+
+== chain/premium-sign: CAUGHT (exit 1, 108/115 pass) | PREMIUM/RETRY: premium sign flipped (+ = DEX cheaper)
+FAIL [CHAIN] A pure | premium: fill = feed -> 0 bps; 495000 raw (DEX dearer) -> +101 bps, +$1.010101 a share, +$0.005 on the order | got [["100.000000","100.000000",0,"0.000000","0.000000"],["101.010101","100.000000",-101,"-1.010101","-0.005000"]], want [["100.000000","100.000000",0,"0.000000","0.00
+FAIL [CHAIN] A pure | premium negative: 505000 raw (DEX cheaper) -> -99 bps (toward zero), -$0.990099 a share, -$0.005 on the order | got ["99.009900","100.000000",99,"0.990099","0.005000"], want ["99.009900","100.000000",-99,"-0.990099","-0.005000"]
+FAIL [CHAIN] A pure | premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged | got ["12.626262","12.500000",-101,"-0.126262","-0.005000"], want ["12.626262","12.500000",101,"0.126262","0.005000"]
+FAIL [CHAIN] A pure | premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null | got [[null,null,-101,null,"-0.005000"],null,null], want [[null,null,101,null,"0.005000"],null,null]
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["127.551020","125.000000",-204,"-2.551020","-0.010000"],["127.551020","12
+FAIL [CHAIN] D vault in simulation | feed -3% (DEX dearer than the feed) -> premium on a NO_GO too: +305..+312 bps, order premium > 0, DEX price > feed price | {"pricePerShareDex":"133.805431","pricePerShareFeed":"129.791268","premiumBps":-309,"premiumUsdPerShare":"-4.014162","premiumUsdForOrder":"-
+FAIL [CHAIN] D vault in simulation | feed +1.5% (DEX cheaper than the feed) -> negative premium: -151..-144 bps, negative per share and for the order | {"pricePerShareDex":"133.805431","pricePerShareFeed":"135.812513","premiumBps":147,"premiumUsdPerShare":"2.007081","premiumUsdForOrder":"0.007499","
+
+== chain/premium-bps-usdin: CAUGHT (exit 1, 109/115 pass) | PREMIUM/RETRY: premiumBps over the order amount, not over the feed value of the fill
+FAIL [CHAIN] A pure | premium: fill = feed -> 0 bps; 495000 raw (DEX dearer) -> +101 bps, +$1.010101 a share, +$0.005 on the order | got [["100.000000","100.000000",0,"0.000000","0.000000"],["101.010101","100.000000",100,"1.010101","0.005000"]], want [["100.000000","100.000000",0,"0.000000","0.00000
+FAIL [CHAIN] A pure | premium negative: 505000 raw (DEX cheaper) -> -99 bps (toward zero), -$0.990099 a share, -$0.005 on the order | got ["99.009900","100.000000",-100,"-0.990099","-0.005000"], want ["99.009900","100.000000",-99,"-0.990099","-0.005000"]
+FAIL [CHAIN] A pure | premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged | got ["12.626262","12.500000",100,"0.126262","0.005000"], want ["12.626262","12.500000",101,"0.126262","0.005000"]
+FAIL [CHAIN] A pure | premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null | got [[null,null,100,null,"0.005000"],null,null], want [[null,null,101,null,"0.005000"],null,null]
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["127.551020","125.000000",200,"2.551020","0.010000"],["127.551020","125.0
+FAIL [CHAIN] D vault in simulation | feed -3% (DEX dearer than the feed) -> premium on a NO_GO too: +305..+312 bps, order premium > 0, DEX price > feed price | {"pricePerShareDex":"133.805431","pricePerShareFeed":"129.791268","premiumBps":300,"premiumUsdPerShare":"4.014162","premiumUsdForOrder":"0.0
+
+== chain/premium-dex-raw: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: DEX price per raw token, uiMultiplier not applied
+FAIL [CHAIN] A pure | premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged | got ["101.010101","12.500000",101,"0.126262","0.005000"], want ["12.626262","12.500000",101,"0.126262","0.005000"]
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["255.102040","125.000000",204,"2.551020","0.010000"],["255.102040","125.0
+
+== chain/premium-feed-raw: CAUGHT (exit 1, 112/115 pass) | PREMIUM/RETRY: feed price per raw token, uiMultiplier not applied
+FAIL [CHAIN] A pure | premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged | got ["12.626262","100.000000",101,"0.126262","0.005000"], want ["12.626262","12.500000",101,"0.126262","0.005000"]
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["127.551020","250.000000",204,"2.551020","0.010000"],["127.551020","250.0
+FAIL [CHAIN] D vault in simulation | GO premium: from the probe fill and the feed already read (feed calibrated to the fill: |bps| <= 1); feed price per share = valuation.pricePerShare at 6 decimals | got [true,true,"133.877411",true], want [true,true,"133.805431",true]
+
+== chain/premium-per-share-raw: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: premium per raw token instead of per UI share
+FAIL [CHAIN] A pure | premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged | got ["12.626262","12.500000",101,"1.010101","0.005000"], want ["12.626262","12.500000",101,"0.126262","0.005000"]
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["127.551020","125.000000",204,"5.102040","0.010000"],["127.551020","125.0
+
+== chain/premium-order-scale: CAUGHT (exit 1, 110/115 pass) | PREMIUM/RETRY: order premium left in USDC units (x 1e6), not USD
+FAIL [CHAIN] A pure | premium: fill = feed -> 0 bps; 495000 raw (DEX dearer) -> +101 bps, +$1.010101 a share, +$0.005 on the order | got [["100.000000","100.000000",0,"0.000000","0.000000"],["101.010101","100.000000",101,"1.010101","5000.000000"]], want [["100.000000","100.000000",0,"0.000000","0.00
+FAIL [CHAIN] A pure | premium negative: 505000 raw (DEX cheaper) -> -99 bps (toward zero), -$0.990099 a share, -$0.005 on the order | got ["99.009900","100.000000",-99,"-0.990099","-5000.000000"], want ["99.009900","100.000000",-99,"-0.990099","-0.005000"]
+FAIL [CHAIN] A pure | premium per UI share: uiMultiplier 8 (8-for-1 split) divides both prices by 8; bps and the order premium unchanged | got ["12.626262","12.500000",101,"0.126262","5000.000000"], want ["12.626262","12.500000",101,"0.126262","0.005000"]
+FAIL [CHAIN] A pure | premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null | got [[null,null,101,null,"5000.000000"],null,null], want [[null,null,101,null,"0.005000"],null,null]
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["127.551020","125.000000",204,"2.551020","10000.000000"],["127.551020","1
+
+== chain/premium-go-only: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: premium only when the quote is inside the deviation limit
+FAIL [CHAIN] D vault in simulation | feed -3% (DEX dearer than the feed) -> premium on a NO_GO too: +305..+312 bps, order premium > 0, DEX price > feed price | null
+
+== chain/premium-decimals-swapped: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: token and feed decimals swapped (invisible when both are 8; Hermes P1 P3)
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["0.000000","0.000000",204,"0.000000","0.010000"],["0.000000","0.000000",2
+
+== chain/premium-token-decimals-8: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: token decimals taken as 8 (invisible on 8-decimal tokens; Hermes P1 P3)
+FAIL [CHAIN] A pure | premium with tokenDecimals 18 / feedDecimals 8 (worked by hand above): $0.50 -> +204 bps, $127.551020 DEX vs $125 feed a share, +$0.01 on the order; $1,000,000 -> the same bps and prices, +$20,000 | got [["0.000000","125.000000",-9999,"-124.999999","-4899999999.500000"],["0.000
+
+== chain/premium-invented-multiplier: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: no uiMultiplier read -> per-share values as if it were 1.0
+FAIL [CHAIN] A pure | premium without uiMultiplier: per-share values null, bps and order premium kept; no fill or no price -> null | got [["101.010101","100.000000",101,"1.010101","0.005000"],null,null], want [[null,null,101,null,"0.005000"],null,null]
+
+== chain/retry-unknown-open-ignored: CAUGHT (exit 1, 114/115 pass) | PREMIUM/RETRY: a market closed past the calendar is skipped, so FEED_STALE 300 wins
+FAIL [CHAIN] A pure | retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null | got [null,300,null], want [null,null,null]
+
+== chain/needs-inflow-no-cap: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: CapExceeded is not flagged as needing inflow
+FAIL [CHAIN] A pure | retry only ExceedsBudget -> retryAfterSec null + needsInflow true; only CapExceeded -> the same | got [{"retryAfterSec":null,"needsInflow":true,"byReason":{"ExceedsBudget":null}},{"retryAfterSec":null,"needsInflow":false,"byReason":{"CapExceeded":null}}], want [{"retryAfterSec"
+FAIL [CHAIN] D vault in simulation | $10 allocated: $2.720001 -> agentVerdict CapExceeded (needsInflow), verdict still GO; $2.72 (= 40% of invest) passes the cap | got ["GO",["CapExceeded"],false,false], want ["GO",["CapExceeded"],true,false]
+
+== chain/needs-inflow-never: CAUGHT (exit 1, 110/115 pass) | PREMIUM/RETRY: needsInflow always false
+FAIL [CHAIN] A pure | retry MARKET_CLOSED + ExceedsBudget (Saturday): the budget does not null the wait -> 167400 s to Monday 09:30 AND needsInflow true | got {"retryAfterSec":167400,"needsInflow":false,"byReason":{"MARKET_CLOSED":167400,"ExceedsBudget":null}}, want {"retryAfterSec":167400,"needsInf
+FAIL [CHAIN] A pure | retry only ExceedsBudget -> retryAfterSec null + needsInflow true; only CapExceeded -> the same | got [{"retryAfterSec":null,"needsInflow":false,"byReason":{"ExceedsBudget":null}},{"retryAfterSec":null,"needsInflow":false,"byReason":{"CapExceeded":null}}], want [{"retryAfterSec
+FAIL [CHAIN] D vault in simulation | unfunded vault: agentVerdict.needsInflow true; a market GO carries no retry fields and no top-level needsInflow; aliases executableVerdict = agentVerdict.verdict | got [false,false,false,false,"NO_GO"], want [true,false,false,false,"NO_GO"]
+FAIL [CHAIN] D vault in simulation | $10 allocated: $2.720001 -> agentVerdict CapExceeded (needsInflow), verdict still GO; $2.72 (= 40% of invest) passes the cap | got ["GO",["CapExceeded"],false,false], want ["GO",["CapExceeded"],true,false]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],167400,{"MARKET_CLOSED":
+
+== chain/needs-inflow-any-blocker: CAUGHT (exit 1, 113/115 pass) | PREMIUM/RETRY: any reason time does not fix counts as needing inflow (DEVIATION, BLACKOUT)
+FAIL [CHAIN] A pure | retry: a reason time does not fix is left out of the max and is not inflow: MARKET_CLOSED + DEVIATION -> 167400, needsInflow false; BLACKOUT alone -> null, false | got [{"retryAfterSec":167400,"needsInflow":true,"byReason":{"MARKET_CLOSED":167400,"DEVIATION":null}},[null,true]]
+FAIL [CHAIN] D vault in simulation | $0.499999 -> verdict GO (market), agentVerdict BelowMinimum (vault MIN_BUY $0.50, not an inflow problem) | got ["GO","NO_GO",["BelowMinimum"],true], want ["GO","NO_GO",["BelowMinimum"],false]
+
+== chain/needs-inflow-dropped: CAUGHT (exit 1, 107/115 pass) | PREMIUM/RETRY: the answer does not carry needsInflow (Paket 3: in agentVerdict)
+FAIL [CHAIN] D vault in simulation | GO carries no retry fields and no top-level needsInflow; agentVerdict GO with no reasons, no inflow needed | got [false,false,false,{"verdict":"GO","reasons":[]}], want [false,false,false,{"verdict":"GO","reasons":[],"needsInflow":false}]
+FAIL [CHAIN] D vault in simulation | unfunded vault: agentVerdict.needsInflow true; a market GO carries no retry fields and no top-level needsInflow; aliases executableVerdict = agentVerdict.verdict | got [null,false,false,false,"NO_GO"], want [true,false,false,false,"NO_GO"]
+FAIL [CHAIN] D vault in simulation | $0.499999 -> verdict GO (market), agentVerdict BelowMinimum (vault MIN_BUY $0.50, not an inflow problem) | got ["GO","NO_GO",["BelowMinimum"],null], want ["GO","NO_GO",["BelowMinimum"],false]
+FAIL [CHAIN] D vault in simulation | $10 allocated: $2.720001 -> agentVerdict CapExceeded (needsInflow), verdict still GO; $2.72 (= 40% of invest) passes the cap | got ["GO",["CapExceeded"],null,false], want ["GO",["CapExceeded"],true,false]
+FAIL [CHAIN] D vault in simulation | Saturday block -> retryAfterSec = seconds from the BLOCK time to the next NYSE open (a Monday or later, 09:30 ET), advisory | got [167400,true,false,true,true,null], want [167400,true,false,true,true,false]
+FAIL [CHAIN] D vault in simulation | Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true | got [["NO_GO","NO_GO","NO_GO",["MARKET_CLOSED"],["ExceedsBudget"]],167400,{"MARKET_CLOSED":
+FAIL [CHAIN] D vault in simulation | FEED_STALE (+ the vault's StalePrice in agentVerdict) -> retryAfterSec 300 (advisory), no inflow needed | got [300,null,{"FEED_STALE":300}], want [300,false,{"FEED_STALE":300}]
+FAIL [CHAIN] D vault in simulation | BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once | got [15,{"verdict":"NO_GO","reasons":[{"code":"BLOCK_STALE"}]},{"BLOCK_STALE":15},true,["BLOCK_STALE"]], want [15,{"verdict":"NO_GO","
+
+Result: NOT all mutants caught (50/51).

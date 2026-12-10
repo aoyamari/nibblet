@@ -1,0 +1,15 @@
+Mutation check, 2026-12-10T11:52:30.385Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+  export: dashboard-export.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== chain/retry-stale-price-null: CAUGHT (exit 1, 115/116 pass) | PREMIUM/RETRY: the vault StalePrice gets no hint, so FEED_STALE + StalePrice -> null
+FAIL [CHAIN] A pure | retry: the vault's StalePrice alone -> 300, as FEED_STALE (the rule kept from Paket 1) | got {"retryAfterSec":null,"needsInflow":false,"byReason":{"StalePrice":null}}, want {"retryAfterSec":300,"needsInflow":false,"byReason":{"StalePrice":300}}
+
+Result: all 1 mutants caught.

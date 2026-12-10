@@ -1,7 +1,7 @@
 {
- "at": "2026-12-10T09:32:10.872Z",
+ "at": "2026-12-10T11:52:02.951Z",
  "rpc": "default public Base RPC (URL not recorded)",
- "passed": 114,
+ "passed": 116,
  "failed": 0,
  "info": {
   "fixtureBlock": "67700000",
@@ -11,11 +11,11 @@
    "gasUsed": "206559"
   },
   "liveQuote": {
-   "block": "68523676",
-   "amountOut": "376376",
-   "feedAnswer": "13296148679",
-   "feedExpected": "376048",
-   "deviationBps": 8
+   "block": "68565644",
+   "amountOut": "374010",
+   "feedAnswer": "13359682838",
+   "feedExpected": "374260",
+   "deviationBps": -6
   },
   "times": {
    "open": "1797004800",
@@ -167,6 +167,12 @@
    "case": "retry: MARKET_CLOSED with no next open in the calendar (also with FEED_STALE 300), or no block time -> null",
    "pass": true,
    "detail": "got [null,null,null]"
+  },
+  {
+   "group": "A pure",
+   "case": "retry: the vault's StalePrice alone -> 300, as FEED_STALE (the rule kept from Paket 1)",
+   "pass": true,
+   "detail": "got {\"retryAfterSec\":300,\"needsInflow\":false,\"byReason\":{\"StalePrice\":300}}"
   },
   {
    "group": "A pure",
@@ -382,13 +388,13 @@
    "group": "C live smoke",
    "case": "no block given: pinned to head - 3 of this moment",
    "pass": true,
-   "detail": "pinned 68523676, head 68523679..68523679"
+   "detail": "pinned 68565644, head 68565647..68565647"
   },
   {
    "group": "C live smoke",
    "case": "live quote $0.50 NVDAc within ±5% of the live Chainlink feed (units sanity)",
    "pass": true,
-   "detail": "out 376376 vs feed 376048 (8 bps)"
+   "detail": "out 374010 vs feed 374260 (-6 bps)"
   },
   {
    "group": "C live smoke",
@@ -476,9 +482,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "GO carries no retry fields (retryAfterSec, needsInflow are for NO_GO only)",
+   "case": "GO carries no retry fields and no top-level needsInflow; agentVerdict GO with no reasons, no inflow needed",
    "pass": true,
-   "detail": "got [false,false,false]"
+   "detail": "got [false,false,false,{\"verdict\":\"GO\",\"reasons\":[],\"needsInflow\":false}]"
   },
   {
    "group": "D vault in simulation",
@@ -488,27 +494,27 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "unfunded vault -> market GO, executable ExceedsBudget, verdict NO_GO",
+   "case": "unfunded vault, healthy market -> verdict GO (market), agentVerdict NO_GO ExceedsBudget; no vault code in the top-level reasons",
    "pass": true,
-   "detail": "got [\"NO_GO\",\"GO\",\"NO_GO\",[],[\"ExceedsBudget\"]]"
+   "detail": "got [\"GO\",\"GO\",\"NO_GO\",[],[\"ExceedsBudget\"]]"
   },
   {
    "group": "D vault in simulation",
-   "case": "only ExceedsBudget -> retryAfterSec null + needsInflow true, advisory",
+   "case": "unfunded vault: agentVerdict.needsInflow true; a market GO carries no retry fields and no top-level needsInflow; aliases executableVerdict = agentVerdict.verdict",
    "pass": true,
-   "detail": "got [null,true,{\"ExceedsBudget\":null},true]"
+   "detail": "got [true,false,false,false,\"NO_GO\"]"
   },
   {
    "group": "D vault in simulation",
-   "case": "$0.499999 -> executable BelowMinimum (vault MIN_BUY $0.50)",
+   "case": "$0.499999 -> verdict GO (market), agentVerdict BelowMinimum (vault MIN_BUY $0.50, not an inflow problem)",
    "pass": true,
-   "detail": "got [\"NO_GO\",[\"BelowMinimum\"]]"
+   "detail": "got [\"GO\",\"NO_GO\",[\"BelowMinimum\"],false]"
   },
   {
    "group": "D vault in simulation",
-   "case": "$10 allocated: $2.720001 -> CapExceeded; $2.72 (= 40% of invest) passes the cap",
+   "case": "$10 allocated: $2.720001 -> agentVerdict CapExceeded (needsInflow), verdict still GO; $2.72 (= 40% of invest) passes the cap",
    "pass": true,
-   "detail": "got [[\"CapExceeded\"],false]"
+   "detail": "got [\"GO\",[\"CapExceeded\"],true,false]"
   },
   {
    "group": "D vault in simulation",
@@ -524,9 +530,15 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "Saturday + unfunded vault (MARKET_CLOSED + ExceedsBudget, the live case) -> retryAfterSec to the open AND needsInflow true",
+   "case": "Saturday + unfunded vault (the live case) -> verdict NO_GO MARKET_CLOSED, retryAfterSec to the open over the market reasons; agentVerdict ExceedsBudget, needsInflow true",
    "pass": true,
-   "detail": "got [[\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"MARKET_CLOSED\"],[\"ExceedsBudget\"]],167400,true,{\"MARKET_CLOSED\":167400,\"ExceedsBudget\":null}]"
+   "detail": "got [[\"NO_GO\",\"NO_GO\",\"NO_GO\",[\"MARKET_CLOSED\"],[\"ExceedsBudget\"]],167400,{\"MARKET_CLOSED\":167400},true]"
+  },
+  {
+   "group": "D vault in simulation",
+   "case": "allReasons (what agent.mjs records): the market and the vault reasons in one list, as `reasons` read before Paket 3",
+   "pass": true,
+   "detail": "got [[\"MARKET_CLOSED\",\"ExceedsBudget\"],[\"ExceedsBudget\"]]"
   },
   {
    "group": "D vault in simulation",
@@ -536,9 +548,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "FEED_STALE + StalePrice -> retryAfterSec 300 (advisory), no inflow needed",
+   "case": "FEED_STALE (+ the vault's StalePrice in agentVerdict) -> retryAfterSec 300 (advisory), no inflow needed",
    "pass": true,
-   "detail": "got [300,false,{\"FEED_STALE\":300,\"StalePrice\":300}]"
+   "detail": "got [300,false,{\"FEED_STALE\":300}]"
   },
   {
    "group": "D vault in simulation",
@@ -626,9 +638,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "caller neither agent nor owner -> CALLER_NOT_AGENT, buy not simulated (Hermes #10)",
+   "case": "caller neither agent nor owner -> agentVerdict CALLER_NOT_AGENT, buy not simulated (Hermes #10); the market verdict is GO",
    "pass": true,
-   "detail": "got [[\"NO_GO\",\"GO\",\"NO_GO\",[],[\"CALLER_NOT_AGENT\"]],true]"
+   "detail": "got [[\"GO\",\"GO\",\"NO_GO\",[],[\"CALLER_NOT_AGENT\"]],true]"
   },
   {
    "group": "D vault in simulation",
@@ -680,9 +692,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "gas limit 300k (buy needs ~390k with buffer) -> executable GAS_TOO_HIGH (Hermes #11)",
+   "case": "gas limit 300k (buy needs ~390k with buffer) -> agentVerdict GAS_TOO_HIGH (Hermes #11); the market verdict is GO",
    "pass": true,
-   "detail": "got [\"NO_GO\",\"GO\",\"NO_GO\",[],[\"GAS_TOO_HIGH\"]]"
+   "detail": "got [\"GO\",\"GO\",\"NO_GO\",[],[\"GAS_TOO_HIGH\"]]"
   },
   {
    "group": "D vault in simulation",
@@ -710,9 +722,9 @@
   },
   {
    "group": "D vault in simulation",
-   "case": "BLOCK_STALE -> retryAfterSec 15 (advisory), needsInflow false",
+   "case": "BLOCK_STALE -> retryAfterSec 15 (advisory), agentVerdict NO_GO with the same code, needsInflow false; allReasons lists it once",
    "pass": true,
-   "detail": "got [15,false,{\"BLOCK_STALE\":15},true]"
+   "detail": "got [15,{\"verdict\":\"NO_GO\",\"reasons\":[{\"code\":\"BLOCK_STALE\"}],\"needsInflow\":false},{\"BLOCK_STALE\":15},true,[\"BLOCK_STALE\"]]"
   },
   {
    "group": "D vault in simulation",
@@ -730,7 +742,7 @@
    "group": "E leaks",
    "case": "neither the fake RPC key nor any RPC host (fake or real) appears in a printed line or the evidence file (Hermes #15, server #6)",
    "pass": true,
-   "detail": "113 lines checked"
+   "detail": "115 lines checked"
   }
  ]
 }

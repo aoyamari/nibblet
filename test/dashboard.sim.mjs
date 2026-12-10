@@ -1,6 +1,6 @@
 // Paket 2: lib/dashboard.mjs and dashboard-export.mjs. PURE: no RPC, nothing sent. Groups:
 //   P position: value with the NAV feed (balance x answer), cost basis from Purchased, difference, shares with the UI
-//     multiplier, no feed -> no value, the USDC buckets, x402 revenue apart from the seed. Expected numbers were worked
+//     multiplier, no feed -> no value, the USDC buckets, customer revenue, self-payment and seed apart (v2). Expected numbers were worked
 //     out apart from the code (Python, integers).
 //   T timeline: the send-run decisions in order (allocate, NVDAc GO, AAPLc NO_GO with a stale feed, GOOGLc GO, TSLAc
 //     skip), dry runs and other chains left out, idle runs per UTC day and reason, cleanTimeline keeping known fields only.
@@ -54,10 +54,12 @@ const tok = (address, symbol, balance, answer, multiplier, updatedAt = '17968290
 });
 function reportFixture(over = {}) {
   return {
-    kind: 'stocksmaxxing-verify', version: 3, status: 'OK', network: 'eip155:8453', vault: VAULT, usdc: USDC, deployBlock: '68131665', block: '68499279',
+    kind: 'stocksmaxxing-verify', version: 4, status: 'OK', network: 'eip155:8453', vault: VAULT, usdc: USDC, deployBlock: '68131665', block: '68499279',
     labels: LABELS, roles: { owner: OWNER, agent: AGENT, opexWallet: OPEX }, builders: [OWNER],
     totals: {
-      revenueX402: { raw: '10000', usd: '0.01', payments: 1, selfPayment: { raw: '10000', usd: '0.01', payments: 1, label: LABELS.selfPayment }, customers: { raw: '0', usd: '0.00', payments: 0 } },
+      customerRevenue: { raw: '0', usd: '0.00', payments: 0, label: LABELS.customerRevenue },
+      selfPayment: { raw: '10000', usd: '0.01', payments: 1, label: LABELS.selfPayment },
+      revenueX402: { raw: '10000', usd: '0.01', payments: 1, label: LABELS.x402All, selfPayment: { raw: '10000', usd: '0.01', payments: 1, label: LABELS.selfPayment }, customers: { raw: '0', usd: '0.00', payments: 0 } },
       eip3009Direct: { raw: '0', usd: '0.00', transfers: 0, label: LABELS.direct },
       seed: { raw: '2100000', usd: '2.10', transfers: 1, label: LABELS.seed },
       otherInflow: { raw: '0', usd: '0.00', transfers: 0, label: LABELS.other },
@@ -145,9 +147,10 @@ function position() {
 
   eq(g, 'the vault USDC buckets from the report', p.balances,
     { usdcInVault: '0.91', reserve: '0.633', opexPaidOut: '0.20', investBudget: '1.277', invested: '1.00', budgetLeft: '0.277', unallocated: '0.00' });
-  eq(g, 'x402 revenue apart from the seed: $0.01 (1 payment, self-payment, labelled) vs builder seed $2.10 (labelled not revenue)',
-    [p.inflows.x402Revenue.usd, p.inflows.x402Revenue.payments, p.inflows.x402Revenue.selfPayment.label, p.inflows.x402Revenue.customers.usd, p.inflows.seed.usd, p.inflows.seed.label],
-    ['0.01', 1, LABELS.selfPayment, '0.00', '2.10', LABELS.seed]);
+  eq(g, 'v2 inflows: customer revenue $0.00, self-payment $0.01 (1 payment) and builder seed $2.10 apart, each labelled; no x402 sum that reads as revenue',
+    [Object.keys(p.inflows), [p.inflows.customerRevenue.usd, p.inflows.customerRevenue.payments, p.inflows.customerRevenue.label],
+      [p.inflows.selfPayment.usd, p.inflows.selfPayment.payments, p.inflows.selfPayment.label], [p.inflows.seed.usd, p.inflows.seed.label]],
+    [['customerRevenue', 'selfPayment', 'seed', 'eip3009Direct', 'other'], ['0.00', 0, LABELS.customerRevenue], ['0.01', 1, LABELS.selfPayment], ['2.10', LABELS.seed]]);
 
   const l = d.links;
   eq(g, 'every transaction once, in block order, with a Basescan URL and what it did (allocate and its opex together)',
@@ -225,6 +228,9 @@ function html(t) {
   record(g, 'idle runs one row per day with counted reasons', page.includes('<td>2026-12-11</td><td>4</td><td>skip NOTHING_TO_DO x2, skip MARKET_CLOSED x1, stopped RPC_MISMATCH x1</td>'));
   const links = [TX.gate, TX.seed, TX.alloc, TX.buyN, TX.buyG].every((x) => page.includes(`<a href="https://basescan.org/tx/${x}" rel="noopener noreferrer">`));
   record(g, 'every transaction and role is a Basescan link (rel noopener), /verify.json is linked', links && page.includes(`href="https://basescan.org/address/${OPEX}"`) && page.includes('<a href="/verify.json"'));
+  const inflowRows = [...page.matchAll(/<tr><td>([^<]*)<\/td><td>(\$[0-9.]+)<\/td><td>(\d+) (?:payment|transfer)\(s\)/g)].map((x) => `${x[1]} ${x[2]} ${x[3]}`);
+  eq(g, 'inflow titles: customer revenue $0.00 first, then self-payment $0.01 and builder seed $2.10, each its own row; no "x402 revenue" title anywhere',
+    [inflowRows.slice(0, 3), page.toLowerCase().includes('x402 revenue')], [['customer revenue (x402) $0.00 0', 'self-payment (x402, the builder) $0.01 1', 'builder seed $2.10 1'], false]);
   record(g, 'signed differences: -$0.001699 and +$0.003478', page.includes('<td>-$0.001699</td>') && page.includes('<td>+$0.003478</td>'));
   eq(g, 'no server path, env or state file name in the page or the JSON', ['/root', '/srv', 'state/', 'evidence/', '.env', 'runs.jsonl'].filter((x) => page.includes(x) || json.includes(x)), []);
 

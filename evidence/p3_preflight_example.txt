@@ -1,0 +1,150 @@
+Paket 3 example: preflight semantics before and after, 2026-12-10, READ ONLY.
+lib/chain.mjs preflight() against the real Base mainnet vault 0x66e05A882AB4C08E404c59E56399b74EE9A5626B
+(eth_call / eth_simulateV1 / eth_getBlockByNumber only; nothing signed or sent; body = what server.mjs sends,
+trimmed to the main fields; usd 0.5). "Before" = lib/chain.mjs at HEAD 4c466bb, "after" = this commit.
+
+A. Block 68208125, 2026-12-09 16:00:00 UTC (11:00 New York, market open), after the first buys: invest budget left
+   $0.277, under a $0.50 buy. A past block: preflight refuses a block more than 60 s behind the wall clock
+   (BLOCK_STALE), so for this read only the script reads Date.now as the block time + 4 s. The state is the real one.
+
+   Before (one verdict for market and vault together; every buyer got NO_GO from the vault's wallet):
+   TSLAc: verdict NO_GO (ExceedsBudget), marketVerdict GO, executableVerdict NO_GO, needsInflow true
+   NVDAc: verdict NO_GO (ExceedsBudget), marketVerdict GO, executableVerdict NO_GO, needsInflow true
+   GOOGLc: verdict NO_GO (ExceedsBudget), marketVerdict GO, executableVerdict NO_GO, needsInflow true
+   After (verdict = the market; the vault's side in agentVerdict):
+   TSLAc: verdict GO, agentVerdict NO_GO (ExceedsBudget), needsInflow true
+   NVDAc: verdict GO, agentVerdict NO_GO (ExceedsBudget), needsInflow true
+   GOOGLc: verdict GO, agentVerdict NO_GO (ExceedsBudget), needsInflow true
+   AAPLc: verdict NO_GO (FEED_STALE), agentVerdict NO_GO (StalePrice), needsInflow false   <- the market's own NO_GO: feed stale
+
+   TSLAc before:
+{
+ "request": {
+  "token": "TSLAc",
+  "tokenAddress": "0xb2000000000000000000001e800a7f5189430cD0",
+  "usd": "0.5"
+ },
+ "verdict": "NO_GO",
+ "marketVerdict": "GO",
+ "executableVerdict": "NO_GO",
+ "reasons": [
+  {
+   "code": "ExceedsBudget"
+  }
+ ],
+ "source": {
+  "chainId": 8453,
+  "block": "68208125",
+  "blockTime": "1796832000"
+ },
+ "retryAfterSec": null,
+ "needsInflow": true,
+ "retryAdvice": {
+  "advisory": true,
+  "byReason": {
+   "ExceedsBudget": null
+  },
+  "note": "(the fixed advisory text, see lib/chain.mjs RETRY_NOTE)"
+ },
+ "premium": {
+  "pricePerShareDex": "357.871381",
+  "pricePerShareFeed": "358.938750",
+  "premiumBps": -29,
+  "premiumUsdPerShare": "-1.067368",
+  "premiumUsdForOrder": "-0.001491",
+  "basis": "probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer"
+ }
+}
+
+   TSLAc after:
+{
+ "request": {
+  "token": "TSLAc",
+  "tokenAddress": "0xb2000000000000000000001e800a7f5189430cD0",
+  "usd": "0.5"
+ },
+ "verdict": "GO",
+ "marketVerdict": "GO",
+ "executableVerdict": "NO_GO",
+ "agentVerdict": {
+  "verdict": "NO_GO",
+  "reasons": [
+   {
+    "code": "ExceedsBudget"
+   }
+  ],
+  "needsInflow": true
+ },
+ "reasons": [],
+ "source": {
+  "chainId": 8453,
+  "block": "68208125",
+  "blockTime": "1796832000"
+ },
+ "premium": {
+  "pricePerShareDex": "357.871381",
+  "pricePerShareFeed": "358.938750",
+  "premiumBps": -29,
+  "premiumUsdPerShare": "-1.067368",
+  "premiumUsdForOrder": "-0.001491",
+  "basis": "probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer"
+ },
+ "hasTopLevelNeedsInflow": false
+}
+
+B. Live, latest block (market closed, before the open), after:
+   NVDAc: verdict NO_GO (MARKET_CLOSED), agentVerdict NO_GO (ExceedsBudget), needsInflow true
+   TSLAc: verdict NO_GO (MARKET_CLOSED), agentVerdict NO_GO (ExceedsBudget), needsInflow true
+
+   NVDAc after:
+{
+ "request": {
+  "token": "NVDAc",
+  "tokenAddress": "0xb20000000000000000000078ee7ce2fE4908108C",
+  "usd": "0.5"
+ },
+ "verdict": "NO_GO",
+ "marketVerdict": "NO_GO",
+ "executableVerdict": "NO_GO",
+ "agentVerdict": {
+  "verdict": "NO_GO",
+  "reasons": [
+   {
+    "code": "ExceedsBudget"
+   }
+  ],
+  "needsInflow": true
+ },
+ "reasons": [
+  {
+   "code": "MARKET_CLOSED",
+   "why": "BEFORE_OPEN",
+   "newYork": "2026-12-10 Thu 05:48"
+  }
+ ],
+ "source": {
+  "chainId": 8453,
+  "block": "68546530",
+  "blockTime": "1796899681"
+ },
+ "retryAfterSec": 13319,
+ "retryAdvice": {
+  "advisory": true,
+  "byReason": {
+   "MARKET_CLOSED": 13319
+  },
+  "note": "(the fixed advisory text, see lib/chain.mjs RETRY_NOTE)"
+ },
+ "premium": {
+  "pricePerShareDex": "133.032121",
+  "pricePerShareFeed": "132.889999",
+  "premiumBps": 10,
+  "premiumUsdPerShare": "0.142121",
+  "premiumUsdForOrder": "0.000534",
+  "basis": "probe swap of usdIn on the vault route at this block vs the Chainlink NAV feed; per UI share (uiMultiplier applied); + = DEX dearer"
+ },
+ "hasTopLevelNeedsInflow": false
+}
+
+agent.mjs buys only when verdict AND agentVerdict.verdict are GO (buyVerdict), so on block A it buys nothing, as
+before: test/agent.sim.mjs "vaultSaysNo" (market GO, vault ExceedsBudget -> skip NO_GO, nothing signed).

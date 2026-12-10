@@ -1,10 +1,10 @@
 {
- "at": "2026-12-10T09:39:27.538Z",
+ "at": "2026-12-10T10:45:09.836Z",
  "rpc": "default public Base RPC (URL not recorded)",
- "passed": 137,
+ "passed": 139,
  "failed": 0,
  "info": {
-  "baseBlock": "68525518",
+  "baseBlock": "68545232",
   "fixtureBlock": "67700000",
   "times": {
    "open": "1797004800",
@@ -14,8 +14,8 @@
    "x402Version": 2,
    "error": "Payment required",
    "resource": {
-    "url": "http://127.0.0.1:46847/preflight?token=NVDAc&usd=0.5",
-    "description": "Pre-trade check before buying a tokenized stock on Base with USDC: GO only if US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap pass AND the vault's own buy() simulates successfully from its agent at the same block (budget, cap, minimum, deviation are the vault's).",
+    "url": "http://127.0.0.1:42461/preflight?token=NVDAc&usd=0.5",
+    "description": "Pre-trade check before buying a tokenized stock on Base with USDC: verdict GO only if US market hours, the Chainlink NAV feed age, the Aerodrome route, the B20 transfer policy and a probe swap of your amount pass. The vault's own buy() simulated from its agent (its budget, cap and minimum, not yours) is reported apart, in agentVerdict.",
     "mimeType": "application/json"
    },
    "accepts": [
@@ -24,7 +24,7 @@
      "network": "eip155:8453",
      "amount": "10000",
      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-     "payTo": "0xA8958Ca59C72Bf786F839bDBA25A6e1C033cC572",
+     "payTo": "0xC9C23265d1226e230734e15432d7956cDc75AE9a",
      "maxTimeoutSeconds": 120,
      "extra": {
       "name": "USD Coin",
@@ -49,7 +49,16 @@
        "example": {
         "verdict": "NO_GO",
         "marketVerdict": "NO_GO",
-        "executableVerdict": "GO",
+        "executableVerdict": "NO_GO",
+        "agentVerdict": {
+         "verdict": "NO_GO",
+         "reasons": [
+          {
+           "code": "ExceedsBudget"
+          }
+         ],
+         "needsInflow": true
+        },
         "reasons": [
          {
           "code": "MARKET_CLOSED",
@@ -60,7 +69,6 @@
         "warnings": [],
         "flags": [],
         "retryAfterSec": 167400,
-        "needsInflow": false,
         "retryAdvice": {
          "advisory": true,
          "byReason": {
@@ -145,9 +153,9 @@
    }
   },
   "facilitator": {
-   "verify": 44,
-   "settle": 31,
-   "settled": 21,
+   "verify": 45,
+   "settle": 32,
+   "settled": 22,
    "failedSettle": 6,
    "submitted": 2
   }
@@ -163,7 +171,7 @@
    "group": "A free",
    "case": "402 asks for x402 v2 exact on eip155:8453, payTo = vault, asset = native USDC, 10000 units ($0.01), maxTimeoutSeconds 120 (T7)",
    "pass": true,
-   "detail": "exact eip155:8453 payTo 0xA8958Ca59C72Bf786F839bDBA25A6e1C033cC572 asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 120"
+   "detail": "exact eip155:8453 payTo 0xC9C23265d1226e230734e15432d7956cDc75AE9a asset 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 amount 10000 maxTimeoutSeconds 120"
   },
   {
    "group": "A free",
@@ -181,13 +189,13 @@
    "group": "A free",
    "case": "behind the loopback proxy (Caddy): the 402 resource URL takes the forwarded https scheme; direct stays http (T7)",
    "pass": true,
-   "detail": "https://127.0.0.1:46847/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:46847/preflight?token=NVDAc&usd=0.5"
+   "detail": "https://127.0.0.1:42461/preflight?token=NVDAc&usd=0.5 | direct http://127.0.0.1:42461/preflight?token=NVDAc&usd=0.5"
   },
   {
    "group": "A free",
    "case": "/health is free: payTo, asset, minUsd from the vault, market state (open + New York time), no-store (Hermes #12)",
    "pass": true,
-   "detail": "minUsd 0.5 market {\"open\":false,\"why\":\"BEFORE_OPEN\",\"newYork\":\"2026-12-10 Thu 04:38\",\"note\":\"free hint from the server clock; the paid verdict uses the block time and is charged when the market is closed too (NO_GO MARKET_CLOSED)\"}"
+   "detail": "minUsd 0.5 market {\"open\":false,\"why\":\"BEFORE_OPEN\",\"newYork\":\"2026-12-10 Thu 05:43\",\"note\":\"free hint from the server clock; the paid verdict uses the block time and is charged when the market is closed too (NO_GO MARKET_CLOSED)\"}"
   },
   {
    "group": "A free",
@@ -229,7 +237,7 @@
    "group": "A free",
    "case": "request log: every line is one JSON object with no raw CR/LF; injected text never reaches it; token/usd are the parsed values (Hermes #7)",
    "pass": true,
-   "detail": "[{\"at\":\"2026-12-10T09:38:00.272Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":400,\"ms\":1,\"token\":null,\"usd\":null,\"code\":\"BAD_INPUT\"},{\"at\":\"2026-12-10T09:38:00.275Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"other\",\"status\":404,\"ms\":2,\"token\":null,\"usd\":null}]"
+   "detail": "[{\"at\":\"2026-12-10T10:43:43.082Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":400,\"ms\":0,\"token\":null,\"usd\":null,\"code\":\"BAD_INPUT\"},{\"at\":\"2026-12-10T10:43:43.085Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"other\",\"status\":404,\"ms\":2,\"token\":null,\"usd\":null}]"
   },
   {
    "group": "B paid",
@@ -433,7 +441,19 @@
    "group": "B paid",
    "case": "request log: one JSON line per request, no payment header content; no hold left behind",
    "pass": true,
-   "detail": "67 request lines, e.g. {\"at\":\"2026-12-10T09:38:00.802Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":200,\"ms\":518,\"token\":\"NVDAc\",\"usd\":\"0.5\",\"verdict\":\"GO\"}"
+   "detail": "67 request lines, e.g. {\"at\":\"2026-12-10T10:43:43.483Z\",\"event\":\"request\",\"method\":\"GET\",\"path\":\"/preflight\",\"status\":200,\"ms\":388,\"token\":\"NVDAc\",\"usd\":\"0.5\",\"verdict\":\"GO\"}"
+  },
+  {
+   "group": "B paid",
+   "case": "healthy market, vault with no budget -> 200 verdict GO (market, alias marketVerdict), no reasons; the vault's ExceedsBudget only in agentVerdict (needsInflow true); settled",
+   "pass": true,
+   "detail": "200 verdict GO reasons  agent NO_GO ExceedsBudget needsInflow true"
+  },
+  {
+   "group": "B paid",
+   "case": "a market GO carries no retry fields and no top-level needsInflow, whatever the vault says",
+   "pass": true,
+   "detail": ""
   },
   {
    "group": "C faults",
@@ -469,7 +489,7 @@
    "group": "C faults",
    "case": "settle answer lost after settling -> chain says paid -> 200 + PAYMENT-RESPONSE with the real tx; settle_unknown logged (Hermes #9)",
    "pass": true,
-   "detail": "200 tx 0x496b46eb13 log error/paid"
+   "detail": "200 tx 0x5ab58364e9 log error/paid"
   },
   {
    "group": "C faults",
@@ -505,7 +525,7 @@
    "group": "C faults",
    "case": "once that transfer lands, the retry -> 200 + the receipt of that one transaction; settled once, no second payment asked",
    "pass": true,
-   "detail": "200 tx 0xbadd7b7f5a settled +1"
+   "detail": "200 tx 0xbe414f58d1 settled +1"
   },
   {
    "group": "C faults",
@@ -523,7 +543,7 @@
    "group": "C faults",
    "case": "settle transaction mined and reverted, nonce unused -> 402 settle_failed with that tx in PAYMENT-RESPONSE (no facilitator text), failedSettle counted, settle_failed logged (Hermes #13, r2 #7)",
    "pass": true,
-   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"settle_failed\",\"transaction\":\"0x99dbddb5f4454d35148793e6195260493f5a530fdc41de617aa74322b118c437\",\"network\":\"eip155:845 failedSettle 1"
+   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"settle_failed\",\"transaction\":\"0xd9d839c493b4ce1d43aa14d0716ea323b59caf6ba3ee9d6ca006adadb1e3518f\",\"network\":\"eip155:845 failedSettle 1"
   },
   {
    "group": "C faults",
@@ -541,7 +561,7 @@
    "group": "C faults",
    "case": "payer spends the same nonce on a transfer to another address between verify and settle -> 402 authorization_used_elsewhere (never 200), failedSettle counted (T1)",
    "pass": true,
-   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"authorization_used_elsewhere\",\"transaction\":\"\",\"network\":\"eip155:8453\",\"payer\":\"0xc0D48B5B88649879F0016d7b484FC579da7b1 failedSettle 1"
+   "detail": "402 [null,{},{\"success\":false,\"errorReason\":\"authorization_used_elsewhere\",\"transaction\":\"\",\"network\":\"eip155:8453\",\"payer\":\"0x6C7A0343a975385b1897BB3Dfc39E7B44F631 failedSettle 1"
   },
   {
    "group": "C faults",
@@ -589,13 +609,13 @@
    "group": "C faults",
    "case": "verify that never answers -> 502 FACILITATOR_TIMEOUT after verifyTimeoutMs (0.6 s here), not charged; facilitator_unhealthy, failedSettle 0; hold and slot released (Hermes r2 #4, #7)",
    "pass": true,
-   "detail": "502 FACILITATOR_TIMEOUT: not charged, retry in 606 ms, freed true"
+   "detail": "502 FACILITATOR_TIMEOUT: not charged, retry in 605 ms, freed true"
   },
   {
    "group": "C faults",
    "case": "buyer leaves during verify -> the verify is abandoned at once (not after its 5 s timeout), hold and slot released, the chain never read, nothing settled (Hermes r2 #4)",
    "pass": true,
-   "detail": "AbortError freed true in 6 ms, chain reads 0"
+   "detail": "AbortError freed true in 5 ms, chain reads 0"
   },
   {
    "group": "C faults",
@@ -619,7 +639,7 @@
    "group": "C faults",
    "case": "answer cache persisted: after settling, the state file (mode 600, written by rename, no temp file left) holds the answer and a hash of the signature, never the signature; a restarted server replays it: same body + receipt, no verify or settle (Hermes r2 #8)",
    "pass": true,
-   "detail": "200 file 2716 bytes mode 600 leftovers 0 loaded 1 replay 200 same true"
+   "detail": "200 file 2791 bytes mode 600 leftovers 0 loaded 1 replay 200 same true"
   },
   {
    "group": "C faults",
@@ -697,7 +717,7 @@
    "group": "V verify",
    "case": "a read slower than reportTimeoutMs -> 503 in time; a request during that read waits on it instead of starting another",
    "pass": true,
-   "detail": "503 503 in 210 ms, computations 1"
+   "detail": "503 503 in 213 ms, computations 1"
   },
   {
    "group": "V verify",
@@ -733,7 +753,7 @@
    "group": "V verify",
    "case": "F17: 100 requests waiting on one computation, the 101st -> 503 VERIFY_BUSY at once (Retry-After, no-store); the 100 then get the report, one computation",
    "pass": true,
-   "detail": "101st 503 VERIFY_BUSY in 3 ms, 100 -> 200, computations 1"
+   "detail": "101st 503 VERIFY_BUSY in 4 ms, 100 -> 200, computations 1"
   },
   {
    "group": "V verify",
@@ -793,7 +813,7 @@
    "group": "W dashboard",
    "case": "an unreadable timeline -> 200 without it (section 2 says so); the log names the error code only, never the path",
    "pass": true,
-   "detail": "200 available false, log {\"at\":\"2026-12-10T09:39:03.072Z\",\"event\":\"timeline_unavailable\",\"cause\":\"EACCES\"}"
+   "detail": "200 available false, log {\"at\":\"2026-12-10T10:44:45.007Z\",\"event\":\"timeline_unavailable\",\"cause\":\"EACCES\"}"
   },
   {
    "group": "W dashboard",
@@ -823,31 +843,31 @@
    "group": "D process",
    "case": "port 4199 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /root/.hermes/cache/scratch/server-test-OBxf6i/cfg-e48a89ed16773.json: port 4199 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /root/.hermes/cache/scratch/server-test-4dKMYS/cfg-ce473d686cbe7.json: port 4199 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "D process",
    "case": "port 20128 refused before anything starts",
    "pass": true,
-   "detail": "server not started: config /root/.hermes/cache/scratch/server-test-OBxf6i/cfg-07906f453940e.json: port 20128 is reserved for another service (never 4199 or 20128)"
+   "detail": "server not started: config /root/.hermes/cache/scratch/server-test-4dKMYS/cfg-412ad8cac2db.json: port 20128 is reserved for another service (never 4199 or 20128)"
   },
   {
    "group": "D process",
    "case": "port already in use -> start exits 1 before any chain read; `check` says FAIL port (T1)",
    "pass": true,
-   "detail": "server not started: port 40439 on [url] is already in use | PASS config | /root/.hermes/cache/scratch/server-test-OBxf6i/cfg-be8874b61bc21.json: port 40439 (not 4199/20128), price 0.01 USDC, maxTimeoutSeconds 120"
+   "detail": "server not started: port 37421 on [url] is already in use | PASS config | /root/.hermes/cache/scratch/server-test-4dKMYS/cfg-1455a11fdbfd2.json: port 37421 (not 4199/20128), price 0.01 USDC, maxTimeoutSeconds 120"
   },
   {
    "group": "D process",
    "case": "no deploy record -> refuses to start (payTo only from deployments/)",
    "pass": true,
-   "detail": "server not started: /root/.hermes/cache/scratch/server-test-OBxf6i/missing.json nggak ada: vault belum dideploy di base"
+   "detail": "server not started: /root/.hermes/cache/scratch/server-test-4dKMYS/missing.json nggak ada: vault belum dideploy di base"
   },
   {
    "group": "D process",
    "case": "`server.mjs check`: config, port, RPC chainId, USDC domain, facilitator PASS; payTo FAIL until deployed; exit 1",
    "pass": true,
-   "detail": "PASS config; PASS port 41269 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
+   "detail": "PASS config; PASS port 42161 on 127.0.0.1 free; PASS RPC chainId; PASS native USDC EIP-712 domain (read on chain); FAIL payTo = vault from the deploy record; PASS facilitator (url) /supported lists x402 v2 exact on eip155:8453"
   },
   {
    "group": "D process",
@@ -865,7 +885,7 @@
    "group": "D process",
    "case": "maxTimeoutSeconds: \"120\", 0, 601, 1.5 refused by loadConfig, createApp and `check` (FAIL config); 120 kept, absent -> 120 (Hermes #8)",
    "pass": true,
-   "detail": "\"120\":refused 0:refused 601:refused 1.5:refused 120:120 absent:120 | app refused true | FAIL config | config /root/.hermes/cache/scratch/server-test-OBxf6i/cfg-d334ad676be53.json: maxTimeoutSeconds \"120\" must be an integer from 1 to 600"
+   "detail": "\"120\":refused 0:refused 601:refused 1.5:refused 120:120 absent:120 | app refused true | FAIL config | config /root/.hermes/cache/scratch/server-test-4dKMYS/cfg-197ca8404af3c.json: maxTimeoutSeconds \"120\" must be an integer from 1 to 600"
   },
   {
    "group": "D process",
@@ -889,7 +909,7 @@
    "group": "D process",
    "case": "missing CDP secret -> refuses, message names the variable only",
    "pass": true,
-   "detail": "NOPE nggak ada di /root/.hermes/cache/scratch/server-test-OBxf6i/.env.cdp-test"
+   "detail": "NOPE nggak ada di /root/.hermes/cache/scratch/server-test-4dKMYS/.env.cdp-test"
   },
   {
    "group": "D process",
@@ -901,7 +921,7 @@
    "group": "D process",
    "case": "agent key from the environment -> an account for the configured address; the variable and AGENT_PRIVATE_KEY are gone from env, the rest kept; the account object never carries the key (T10)",
    "pass": true,
-   "detail": "0xFEEA0e1fbe90481e3e1Ae9021909Bc668282fE90 env KEEP"
+   "detail": "0x294e86Ca52F6c32e35855cf34F5c2BF18cd19fF0 env KEEP"
   },
   {
    "group": "D process",
@@ -913,25 +933,25 @@
    "group": "D process",
    "case": "agent key invalid, someone else's, or absent -> refused, the message names the variable and address only; from the envFile when the environment has none (T10)",
    "pass": true,
-   "detail": "T10_AGENT_KEY is not a valid private key / T10_AGENT_KEY is not the key of agent 0xFEEA0e1fbe90481e3e1Ae9021909Bc668282fE90 / T10_AGENT_KEY is not in the environment and the config names no envFile / file true"
+   "detail": "T10_AGENT_KEY is not a valid private key / T10_AGENT_KEY is not the key of agent 0x294e86Ca52F6c32e35855cf34F5c2BF18cd19fF0 / T10_AGENT_KEY is not in the environment and the config names no envFile / file true"
   },
   {
    "group": "D process",
    "case": "config agent: lowercase (unchecksummed) address or a bad keyVar refused, checksummed accepted; vault.agent() must equal the key's address (case-blind), no agent -> nothing to check (T10)",
    "pass": true,
-   "detail": "agent must be { keyVar, address (EIP-55 checksummed), envFile? } | agent key 0xFEEA0e1fbe90481e3e1Ae9021909Bc668282fE90 is not vault.agent() 0x9e80A9256F322DC8996E34F2F269c958005aFC93"
+   "detail": "agent must be { keyVar, address (EIP-55 checksummed), envFile? } | agent key 0x294e86Ca52F6c32e35855cf34F5c2BF18cd19fF0 is not vault.agent() 0x84c49A2A81FA1405434ec0b1B5225094eb358ACc"
   },
   {
    "group": "D process",
    "case": "`check` with a fresh agent key on the Sepolia vault: PASS key loaded (address only), PASS payTo, FAIL agent key = vault.agent(); an invalid key -> FAIL naming the variable (T10)",
    "pass": true,
-   "detail": "PASS agent key T10_AGENT_KEY loaded | 0xFEEA0e1fbe90481e3e1Ae9021909Bc668282fE90 (the key  ; FAIL agent key = vault.agent() | key 0xFEEA0e1fbe90481e3e1Ae9021909Bc668282fE90, vault.age"
+   "detail": "PASS agent key T10_AGENT_KEY loaded | 0x294e86Ca52F6c32e35855cf34F5c2BF18cd19fF0 (the key  ; FAIL agent key = vault.agent() | key 0x294e86Ca52F6c32e35855cf34F5c2BF18cd19fF0, vault.age"
   },
   {
    "group": "D process",
    "case": "start with an agent key that is not vault.agent() -> refused before the facilitator, exit 1, both addresses named; start with no agent in the config and AGENT_PRIVATE_KEY in the environment (the live Sepolia unit) -> serves, \"key not loaded\" (T10)",
    "pass": true,
-   "detail": "server not started: agent key 0xFEEA0e1fbe90481e3e1Ae9021909Bc668282fE90 is not vault.agent() 0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b | | agent key not loaded | /verify.json off (no crossRpc)"
+   "detail": "server not started: agent key 0x294e86Ca52F6c32e35855cf34F5c2BF18cd19fF0 is not vault.agent() 0xfb2594F5B5514b862aBCE8E5FbCdC3774150584b | | agent key not loaded | /verify.json off (no crossRpc)"
   },
   {
    "group": "D process",
@@ -973,7 +993,7 @@
    "group": "E leaks",
    "case": "no log line, response, process output, result or the evidence file holds an RPC key or host (fake or real), a JWT, a handler-error URL, the probe key, the CDP secret or an agent key (4 checked, the real one from /etc/stocksmaxxing/server.env included, with or without 0x)",
    "pass": true,
-   "detail": "1035 texts checked"
+   "detail": "1040 texts checked"
   }
  ]
 }

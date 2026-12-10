@@ -167,6 +167,11 @@ function pure() {
   eq(g, 'report on the mainnet shape (gate 0.01 self-payment + seed 2.10): OK, revenue 0.01 all self-payment, seed 2.10 labelled, unallocated 2.11, no purchase',
     [r.status, r.totals.revenueX402.usd, r.totals.revenueX402.selfPayment.usd, r.totals.revenueX402.customers.usd, r.totals.seed.usd, r.totals.seed.label, r.totals.unallocated.usd, r.purchases.length],
     ['OK', '0.01', '0.01', '0.00', '2.10', LABELS.seed, '2.11', 0]);
+  // Version 4: the titles. Customers ($0.00), the builder's self-payment ($0.01) and the seed ($2.10) come first, apart,
+  // each labelled; the all-x402 sum is labelled as such, so $0.01 never reads as revenue on its own.
+  eq(g, 'v4 totals open with customerRevenue $0.00, selfPayment $0.01, seed $2.10, each labelled; revenueX402 labelled as every x402 payment',
+    [Object.keys(r.totals).slice(0, 3), [r.totals.customerRevenue.usd, r.totals.customerRevenue.payments, r.totals.customerRevenue.label], [r.totals.selfPayment.usd, r.totals.selfPayment.payments, r.totals.selfPayment.label], r.totals.revenueX402.label, r.version],
+    [['customerRevenue', 'selfPayment', 'seed'], ['0.00', 0, LABELS.customerRevenue], ['0.01', 1, LABELS.selfPayment], LABELS.x402All, 4]);
   eq(g, 'the report carries the labels, and every inflow its own', [r.labels.seed, r.labels.selfPayment, r.inflows.map((i) => i.label)], [LABELS.seed, LABELS.selfPayment, [LABELS.selfPayment, LABELS.seed]]);
   const mm = buildReport({ ...base, mismatches: [{ what: 'receipt', tx: '0x2', detail: 'the receipts differ' }] });
   eq(g, 'any provider difference -> MISMATCH (whatever the other checks say)', mm.status, 'MISMATCH');
@@ -350,11 +355,14 @@ async function real() {
   const nav = r.tokens.find((x) => same(x.address, NVDAC));
   eq(g, 'version 3: NVDAc carries its NAV feed at the pinned block: the vault route\'s feed and decimals, the answer (= the clPrice both buys recorded), updatedAt, uiMultiplier (= the buys\' multiplier)',
     [r.version, nav.feed.address, nav.feed.decimals, nav.decimals, nav.feed.answer, r.purchases.map((x) => x.clPrice), nav.feed.updatedAt, nav.uiMultiplier === r.purchases[0].multiplier && nav.uiMultiplier > 0n],
-    [3, W.feed, 8, 8, W.answer, [W.answer, W.answer], W.T.open, true]);
+    [4, W.feed, 8, 8, W.answer, [W.answer, W.answer], W.T.open, true]);
   eq(g, 'scanned from vault.deployBlock() to the lower head - 3', [r.deployBlock, r.block], [W.deployBlock, BigInt(W.out.at(-1).number)]);
   eq(g, 'revenue x402 3.01 = customer 3.00 + owner self-payment 0.01 (labelled); seed 1.00 (labelled); stranger 0.50 is other, not revenue',
     [t.revenueX402.usd, t.revenueX402.payments, t.revenueX402.customers.usd, t.revenueX402.selfPayment.usd, t.revenueX402.selfPayment.label, t.seed.usd, t.seed.label, t.otherInflow.usd, t.otherInflow.label],
     ['3.01', 2, '3.00', '0.01', LABELS.selfPayment, '1.00', LABELS.seed, '0.50', LABELS.other]);
+  eq(g, 'v4: customerRevenue = x402 minus self-payments (3.00, 1 payment), selfPayment 0.01 (1 payment), as revenueX402 splits them',
+    [t.customerRevenue.usd, t.customerRevenue.payments, t.selfPayment.usd, t.selfPayment.payments, t.customerRevenue.usd === t.revenueX402.customers.usd],
+    ['3.00', 1, '0.01', 1, true]);
   eq(g, 'every inflow classed from its receipt: seed, x402 customer, x402 self, other',
     r.inflows.map((i) => [i.tx, i.kind, i.label]),
     [[W.tx.seed, 'seed', LABELS.seed], [W.tx.cust, 'x402', LABELS.x402], [W.tx.self, 'x402', LABELS.selfPayment], [W.tx.stranger, 'other', LABELS.other]]);

@@ -1,0 +1,65 @@
+{
+ "what": "Paket 3 point 4: the inflow titles on the real vault, READ ONLY. lib/verify.mjs (report version 4) run by lab/verify.mjs with --out to a scratch file (evidence/verify.json untouched), and lib/dashboard.mjs (version 2) built from that report. Nothing signed or sent. The live service still runs the previous code until it is restarted.",
+ "vault": "0x66e05A882AB4C08E404c59E56399b74EE9A5626B",
+ "block": "68548090",
+ "status": "OK",
+ "reportVersion": 4,
+ "totalsFirst": [
+  "customerRevenue",
+  "selfPayment",
+  "seed",
+  "revenueX402"
+ ],
+ "customerRevenue": {
+  "raw": "0",
+  "usd": "0.00",
+  "payments": 0,
+  "label": "customer revenue: x402 payments from anyone but the builder and the vault roles"
+ },
+ "selfPayment": {
+  "raw": "10000",
+  "usd": "0.01",
+  "payments": 1,
+  "label": "self-payment, test not traction"
+ },
+ "seed": {
+  "raw": "2100000",
+  "usd": "2.10",
+  "transfers": 1,
+  "label": "builder seed, not revenue"
+ },
+ "revenueX402": {
+  "usd": "0.01",
+  "payments": 1,
+  "label": "every x402 payment, self-payments included; customer revenue is totals.customerRevenue"
+ },
+ "dashboardVersion": 2,
+ "dashboardInflowRows": [
+  [
+   "customer revenue (x402)",
+   "$0.00",
+   "0 payment(s): customer revenue: x402 payments from anyone but the builder and the vault roles"
+  ],
+  [
+   "self-payment (x402, the builder)",
+   "$0.01",
+   "1 payment(s): self-payment, test not traction"
+  ],
+  [
+   "builder seed",
+   "$2.10",
+   "1 transfer(s): builder seed, not revenue"
+  ],
+  [
+   "eip3009-direct",
+   "$0.00",
+   "0 transfer(s): eip3009-direct, not revenue"
+  ],
+  [
+   "other inflow",
+   "$0.00",
+   "0 transfer(s): unattributed inflow, not revenue"
+  ]
+ ],
+ "pageHasTitleX402Revenue": false
+}

@@ -1,0 +1,30 @@
+Mutation check, 2026-12-10T11:50:57.030Z. Simulation only (eth_simulateV1 on Base mainnet state).
+Each mutant = one source file with one deliberate bug, run through its unchanged suite:
+  vault: contracts/Vault.sol -> test/vault.sim.mjs (caught = exit 1 with a [VAULT] failure, no harness failure)
+  chain: lib/chain.mjs -> test/chain.sim.mjs (caught = exit 1 with a [CHAIN] failure, no harness failure)
+  server: server.mjs -> test/server.sim.mjs (caught = exit 1 with a [SERVER] failure, no harness failure)
+  agent: agent.mjs -> test/agent.sim.mjs (caught = exit 1 with a [AGENT] failure, no harness failure)
+  deploy: deploy.mjs -> test/deploy.sim.mjs (caught = exit 1 with a [DEPLOY] failure, no harness failure)
+  verify: lib/verify.mjs -> test/verify.sim.mjs (caught = exit 1 with a [VERIFY] failure, no harness failure)
+  dashboard: lib/dashboard.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+  export: dashboard-export.mjs -> test/dashboard.sim.mjs (caught = exit 1 with a [DASHBOARD] failure, no harness failure)
+
+== server/503-to-200: CAUGHT (exit 1, 134/139 pass) | a failed chain read answers 200 (and gets settled)
+FAIL [SERVER] B paid | RPC down after a valid payment -> 503 NO_GO unavailable DATA_UNAVAILABLE, no-store, settle never called (not charged) | 200 NO_GO DATA_UNAVAILABLE
+FAIL [SERVER] B paid | same payment retried after the RPC is back -> 200, settled once | 402 undefined
+FAIL [SERVER] B paid | stale block after a valid payment -> 503 BLOCK_STALE, retryAfterSec 15 and Retry-After: 15, settle never called (not charged) | 200 BLOCK_STALE retryAfterSec 15 header 15
+FAIL [SERVER] B paid | @x402/fetch client pays and gets 200 GO | 200 GO
+FAIL [SERVER] B paid | exactly 6 settlements so far: A, the conditional request, the concurrent pair once, the retry after the RPC, Saturday, the fetch client (T7) | settled 7
+
+== server/unavailable-no-retry-after: CAUGHT (exit 1, 138/139 pass) | PREMIUM/RETRY: a 503 with an advisory hint (BLOCK_STALE) has no Retry-After header
+FAIL [SERVER] B paid | stale block after a valid payment -> 503 BLOCK_STALE, retryAfterSec 15 and Retry-After: 15, settle never called (not charged) | 503 BLOCK_STALE retryAfterSec 15 header null
+
+== server/retry-after-on-200: CAUGHT (exit 1, 138/139 pass) | PREMIUM/RETRY: the advisory hint also as a Retry-After header on a paid 200 NO_GO
+FAIL [SERVER] B paid | Saturday NO_GO: retryAfterSec = seconds from the block time to the next NYSE open, advisory note, in the body only (no Retry-After on a 200) | retryAfterSec 167400 want 167400, header 167400
+
+== server/body-no-agentVerdict: CAUGHT (exit 1, 136/139 pass) | PAKET 3: the paid answer drops agentVerdict (the buyer cannot see the vault's side)
+FAIL [SERVER] B paid | Saturday NO_GO: retryAfterSec = seconds from the block time to the next NYSE open, advisory note, in the body only (no Retry-After on a 200) | retryAfterSec 167400 want 167400, header null
+FAIL [SERVER] B paid | stale block after a valid payment -> 503 BLOCK_STALE, retryAfterSec 15 and Retry-After: 15, settle never called (not charged) | 503 BLOCK_STALE retryAfterSec 15 header 15
+FAIL [SERVER] B paid | healthy market, vault with no budget -> 200 verdict GO (market, alias marketVerdict), no reasons; the vault's ExceedsBudget only in agentVerdict (needsInflow true); settled | 200 verdict GO reasons  agent undefined  needsInflow undefined
+
+Result: all 4 mutants caught.

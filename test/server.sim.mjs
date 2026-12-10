@@ -130,8 +130,8 @@ const harness = async (msg) => {
 // ------------------------------------------------------------------ setup: vault in simulation, funded buyers
 
 let C; let pub; let head; let fac; let base; let mainApp; let usdcName; let usdcVersion; let vault; let minBuy;
-let buyerA; let buyerB; let buyerC; let poor; let open; let sat; let stale; let slowPub;
-const mode = { rpcDown: false, saturday: false, stale: false };
+let buyerA; let buyerB; let buyerC; let poor; let open; let sat; let stale; let unfunded; let slowPub;
+const mode = { rpcDown: false, saturday: false, stale: false, unfunded: false };
 const probeMode = { down: false };
 let appArgs;
 
@@ -199,7 +199,10 @@ async function setup() {
   // A block 120 s behind the wall clock (more by the time it is used): the preflight refuses it as BLOCK_STALE.
   const wall = BigInt(Math.floor(Date.now() / 1000));
   stale = S.vaultPrelude(C, { ...roles, time: wall - 120n, updatedAt: wall - 120n, answer, fund: 10_000_000n });
-  for (const [label, p] of [['open', open], ['saturday', sat], ['stale', stale]]) {
+  // Paket 3: the same vault (same roles, same address) with no invest budget, in a healthy market.
+  unfunded = S.vaultPrelude(C, { ...roles, time: T.open, answer });
+  if (unfunded.vault !== open.vault) await harness('the unfunded vault is not at the same address');
+  for (const [label, p] of [['open', open], ['saturday', sat], ['stale', stale], ['unfunded', unfunded]]) {
     if ((await S.preludeFails(pub, FIX, p.blocks)) >= 0) await harness(`prelude ${label} failed`);
   }
   vault = open.vault;
@@ -221,7 +224,7 @@ async function setup() {
     network: NETWORK, vault, usdc: USDC, usdcDomain: { name: usdcName, version: usdcVersion }, price: PRICE, minBuy,
     tokens: [{ symbol: 'NVDAc', address: NVDAC }], facilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: SIM_VERIFY_MS }),
     settleFacilitator: new HTTPFacilitatorClient({ url: fac.url, timeoutMs: DEFAULT_LIMITS.settleTimeoutMs }),
-    chainCtx: () => (mode.rpcDown ? chain.context(fakePub, { block: FIX }) : chain.context(pub, { block: FIX, prelude: (mode.saturday ? sat : mode.stale ? stale : open).blocks })),
+    chainCtx: () => (mode.rpcDown ? chain.context(fakePub, { block: FIX }) : chain.context(pub, { block: FIX, prelude: (mode.saturday ? sat : mode.stale ? stale : mode.unfunded ? unfunded : open).blocks })),
     settlementProbe: chainSettlementProbe(probeClient(), USDC),
     limits: { unpaidPerMin: 100_000, paidPerMin: 100_000, verifyTimeoutMs: SIM_VERIFY_MS }, // the suite itself is one IP; limits get their own instance
     log: (l) => logs.push(l),
@@ -530,7 +533,7 @@ async function paidPaths() {
   const satNext = chain.nextMarketOpen(info.times.saturday);
   record(g, 'Saturday NO_GO: retryAfterSec = seconds from the block time to the next NYSE open, advisory note, in the body only (no Retry-After on a 200)',
     satR.body.retryAfterSec === Number(satNext - info.times.saturday) && satR.body.retryAdvice?.advisory === true && /^advisory/.test(satR.body.retryAdvice?.note ?? '')
-      && satR.body.retryAdvice?.byReason?.MARKET_CLOSED === satR.body.retryAfterSec && satR.body.needsInflow === false && satR.retryAfter === null,
+      && satR.body.retryAdvice?.byReason?.MARKET_CLOSED === satR.body.retryAfterSec && satR.body.agentVerdict?.needsInflow === false && !('needsInflow' in satR.body) && satR.retryAfter === null,
     `retryAfterSec ${satR.body.retryAfterSec} want ${satNext - info.times.saturday}, header ${satR.retryAfter}`);
   record(g, 'RPC down (DATA_UNAVAILABLE) -> retryAfterSec null, no Retry-After header (no known end)', down.body.retryAfterSec === null && down.retryAfter === null, `${down.body.retryAfterSec} ${down.retryAfter}`);
 
@@ -540,7 +543,7 @@ async function paidPaths() {
   const blk = await send((await paymentFor(buyerB)).headers);
   mode.stale = false;
   record(g, 'stale block after a valid payment -> 503 BLOCK_STALE, retryAfterSec 15 and Retry-After: 15, settle never called (not charged)',
-    blk.status === 503 && codesOf(blk.body).join() === 'BLOCK_STALE' && blk.body.retryAfterSec === 15 && blk.body.needsInflow === false && blk.retryAfter === '15' && fac.stats.settle === stSettle,
+    blk.status === 503 && codesOf(blk.body).join() === 'BLOCK_STALE' && blk.body.retryAfterSec === 15 && blk.body.agentVerdict?.needsInflow === false && blk.retryAfter === '15' && fac.stats.settle === stSettle,
     `${blk.status} ${codesOf(blk.body)} retryAfterSec ${blk.body.retryAfterSec} header ${blk.retryAfter}`);
   record(g, 'every reason in every answer is a stable code with structured fields, no raw detail text (Hermes #16)',
     [ok, satR, down].every((x) => (x.body.reasons ?? []).every((r) => /^[A-Za-z_]+$/.test(r.code) && !('detail' in r))));
@@ -557,6 +560,20 @@ async function paidPaths() {
   record(g, 'request log: one JSON line per request, no payment header content; no hold left behind',
     reqLines.length > 20 && !logs.some((l) => l.includes(pay.headers['PAYMENT-SIGNATURE'].slice(0, 40)) || /signature/i.test(l)) && heldSize(mainApp) === 0,
     `${reqLines.length} request lines, e.g. ${JSON.stringify(reqLines.find((l) => l.verdict === 'GO'))}`);
+
+  // Paket 3: the buyer pays for the market, not for the vault's wallet. Same market, the vault without an invest budget.
+  const sU = fac.stats.settled;
+  mode.unfunded = true;
+  const unf = await send((await paymentFor(buyerB)).headers);
+  mode.unfunded = false;
+  const agentCodes = (unf.body.agentVerdict?.reasons ?? []).map((r) => r.code);
+  record(g, 'healthy market, vault with no budget -> 200 verdict GO (market, alias marketVerdict), no reasons; the vault\'s ExceedsBudget only in agentVerdict (needsInflow true); settled',
+    unf.status === 200 && unf.body.verdict === 'GO' && unf.body.marketVerdict === 'GO' && codesOf(unf.body).length === 0
+      && unf.body.agentVerdict?.verdict === 'NO_GO' && agentCodes.join() === 'ExceedsBudget' && unf.body.agentVerdict?.needsInflow === true
+      && unf.body.executableVerdict === 'NO_GO' && fac.stats.settled === sU + 1,
+    `${unf.status} verdict ${unf.body.verdict} reasons ${codesOf(unf.body)} agent ${unf.body.agentVerdict?.verdict} ${agentCodes} needsInflow ${unf.body.agentVerdict?.needsInflow}`);
+  record(g, 'a market GO carries no retry fields and no top-level needsInflow, whatever the vault says',
+    !('retryAfterSec' in unf.body) && !('retryAdvice' in unf.body) && !('needsInflow' in unf.body) && unf.retryAfter === null);
 }
 
 // ------------------------------------------------------------------ C. faults, limits (each on its own instance)

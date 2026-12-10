@@ -7,9 +7,10 @@
 //      succeed in eth_simulateV1 from the agent, with Allocated showing that inflow and those refs, before it is sent.
 //   3. buy: at most one buy per allowlisted token per cycle. usdIn = min(maxBuyUsd, investment budget left, the
 //      token's cap room under the vault's 40% rule), floored to a cent; under the vault minimum -> skipped. A buy is
-//      sent only on GO from lib/chain.mjs preflight(): market open (NYSE calendar, block time), feed age, blackout,
-//      canonical route, B20 policy, quote deviation, and vault.buy simulated from this agent at the same block
-//      (budget, cap, minimum, deviation as the vault itself checks them). NO_GO skips that token.
+//      sent only when lib/chain.mjs preflight() says GO on both sides (buyVerdict): the market verdict (market open,
+//      NYSE calendar at block time, feed age, blackout, canonical route, B20 policy, quote deviation) AND agentVerdict,
+//      vault.buy simulated from this agent at the same block (budget, cap, minimum, deviation as the vault itself
+//      checks them). NO_GO on either side skips that token.
 // Fail-closed: a read that fails, a block that lags, a nonce gap, gas over the cap, too little ETH, a simulation that
 // reverts, a receipt that reverts, a transaction whose fate is unknown -> the cycle stops (exit 1), sends nothing more.
 // Except the allocate: whatever keeps it from going (a read, the logs, its simulation, its gas, its ETH, a revert) is
@@ -570,9 +571,18 @@ async function crossState(io, ctx, params, st, prelude) {
 
 // ------------------------------------------------------------------ one cycle
 
+/**
+ * Paket 3: a buy goes only when the preflight's market verdict (`verdict`) AND the vault's own verdict (agentVerdict:
+ * budget, cap, minimum, the simulated vault.buy) are GO, which is what `verdict` alone meant before. Fail-closed: a
+ * result without agentVerdict is NO_GO. The evidence keeps its old shape: this verdict and both sides' reasons.
+ */
+export function buyVerdict(v) {
+  return v.verdict === 'GO' && v.agentVerdict?.verdict === 'GO' ? 'GO' : 'NO_GO';
+}
+
 const verdictOf = (v) => ({
-  verdict: v.verdict, marketVerdict: v.marketVerdict, executableVerdict: v.executableVerdict, unavailable: !!v.unavailable,
-  reasons: v.reasons.map((r) => r.code), block: v.source?.block ?? null, blockTime: v.source?.blockTime ?? null,
+  verdict: buyVerdict(v), marketVerdict: v.marketVerdict, executableVerdict: v.agentVerdict?.verdict ?? null, unavailable: !!v.unavailable,
+  reasons: chain.allReasons(v).map((r) => r.code), block: v.source?.block ?? null, blockTime: v.source?.blockTime ?? null,
   feedAge: v.checks?.feed?.age ?? null, deviationBps: v.checks?.quote?.deviationBps ?? null, gas: v.checks?.buy?.gasWithBuffer ?? null,
 });
 
@@ -792,7 +802,7 @@ export async function runCycle({ cfg, mode, io, account, vault, now = () => new 
       const v = await chain.preflight(vctx, { vault: params.address, token: r.token, usdIn, caller: account.address });
       step.verdict = verdictOf(v);
       if (v.unavailable) return stop('UNAVAILABLE', { step: 'buy', token: r.token, reasons: step.verdict.reasons });
-      if (v.verdict !== 'GO') {
+      if (step.verdict.verdict !== 'GO') { // buyVerdict: market GO and the vault's agentVerdict GO
         step.decision = 'skip';
         step.why = 'NO_GO';
         continue;
