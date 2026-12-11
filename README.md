@@ -17,10 +17,12 @@ again on chain.
 
 | What | URL |
 |---|---|
-| Dashboard, free: the vault's position at the NAV feed, the agent's decisions, Basescan links | https://preflight.147-135-78-16.sslip.io/dashboard |
-| Verifier, free: the vault's money rebuilt from the chain and read on two providers | https://preflight.147-135-78-16.sslip.io/verify.json |
+| Dashboard, free: the vault's position at the NAV feed, the agent's decisions, Basescan links | https://nibblet.netlify.app/dashboard |
+| Verifier, free: the vault's money rebuilt from the chain and read on two providers | https://nibblet.netlify.app/verify.json |
 | Preflight, $0.01: without a payment it answers 402 with the x402 payment terms | https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.50 |
-| Health, free: payTo, price, tokens, minimum, market-hours hint | https://preflight.147-135-78-16.sslip.io/health |
+| Health, free: payTo, price, tokens, minimum, market-hours hint | https://nibblet.netlify.app/health |
+
+nibblet.netlify.app is a plain proxy to the same server; the paid endpoint is listed on its origin URL because the x402 terms name that URL.
 
 Checked on 10 Dec 2026 at 05:25 UTC: `/health` 200, `/verify.json` 200 with status `OK` at block 68449619,
 `/preflight` 402 without a payment.
