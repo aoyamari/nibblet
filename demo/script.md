@@ -35,7 +35,7 @@ Sources: price 10000 and payTo = vault, live `/health`; reason codes, README "Th
 
 > Nibblet sells that check as one call. Health is free. The preflight costs one cent, paid with {x402|x four oh two}.
 > Without a payment, the server answers {402|four oh two}, with the price and the vault as the payee. A paid call
-> returns GO or no-go, with reason codes for market hours, feed age, the route, the token's transfer policy, and a
+> returns {GO|go} or no-go, with reason codes for market hours, feed age, the route, the token's transfer policy, and a
 > probe swap that shows the premium.
 
 ## scene: vault | card
@@ -70,9 +70,9 @@ TSLAc skip BUDGET_LEFT_UNDER_MINIMUM.
 The builder started that run by hand, before the timer existed (README "On chain: the first vault buys"). Since Paket
 3 "GO" means the market verdict and the vault's agentVerdict are both GO.
 
-> Nibblet's own agent spends that budget, and it only buys on a GO. Its first live run, started by the builder on
-> December ninth: {Nvidia (NVDAc)|Nvidia}, GO, bought for fifty cents. {Apple (AAPLc)|Apple}, no-go: its feed was
-> fifteen point nine hours old. {Google (GOOGLc)|Google}, GO, bought for fifty cents. {Tesla (TSLAc)|Tesla}, skipped:
+> Nibblet's own agent spends that budget, and it only buys on a {GO|go}. Its first live run, started by the builder on
+> December ninth: {Nvidia (NVDAc)|Nvidia}, {GO|go}, bought for fifty cents. {Apple (AAPLc)|Apple}, no-go: its feed was
+> fifteen point nine hours old. {Google (GOOGLc)|Google}, {GO|go}, bought for fifty cents. {Tesla (TSLAc)|Tesla}, skipped:
 > less than the fifty-cent minimum was left.
 
 ## scene: txs | explorer-tx
@@ -101,7 +101,7 @@ On screen: https://preflight.147-135-78-16.sslip.io/dashboard, scrolled slowly f
 
 Sources: README "Dashboard" (NAV feed value, not the DEX sell value; agent decisions with their reasons).
 
-> The dashboard shows the same report for people: each position valued with the Chainlink {NAV|N A V} feed, not a DEX
+> The dashboard shows the same report for people: each position valued with the Chainlink {NAV|nav} feed, not a {DEX|dex}
 > sell price, the vault's USDC, and the agent's decisions with their reasons.
 
 ## scene: honest | card
@@ -114,7 +114,7 @@ Sources: live `/verify.json` totals (customerRevenue 0.00, selfPayment 0.01 with
 
 > Where it stands, plainly. Customer revenue: zero dollars. The only {x402|x four oh two} payment is a one-cent
 > self-payment by the builder. The two dollars ten that funded the first buys is a builder seed, not revenue. And the
-> GO rule is enforced by the agent, not by the contract.
+> {GO|go} rule is enforced by the agent, not by the contract.
 
 ## scene: close | card
 
