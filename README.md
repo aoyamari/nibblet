@@ -264,6 +264,7 @@ make no claim about who can withdraw from them. What Nibblet does, all of it che
 - **No outside revenue yet.** x402 revenue from anyone but the builder is $0.00; the $2.11 in is a seed and a self-test.
 - **The GO gate is the agent's, not the contract's.** The vault does not check a preflight `GO` or market hours.
 - **Four tokens.** NVDAc, AAPLc, GOOGLc and TSLAc, fixed at deploy; the vault cannot add another.
+- **A test crashes instead of failing.** If the vault simulation gets NO_GO, `test/chain.sim.mjs` stops with a TypeError instead of failing cleanly (seen once under load in `evidence/p3_mutants_full.txt`).
 
 ---
 
