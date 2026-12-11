@@ -1,6 +1,9 @@
 # secrets
 .env
 .env.*
+*.pem
+*.key
+server.env
 
 # dependencies
 node_modules/
