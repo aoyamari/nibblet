@@ -17,6 +17,7 @@ again on chain.
 
 | What | URL |
 |---|---|
+| Demo video, 2:46: the 402 terms, the vault, the agent's first run, `/verify.json` and the dashboard | https://github.com/aoyamari/nibblet/releases/tag/demo-v1 |
 | Dashboard, free: the vault's position at the NAV feed, the agent's decisions, Basescan links | https://nibblet.netlify.app/dashboard |
 | Verifier, free: the vault's money rebuilt from the chain and read on two providers | https://nibblet.netlify.app/verify.json |
 | Preflight, $0.01: without a payment it answers 402 with the x402 payment terms | https://preflight.147-135-78-16.sslip.io/preflight?token=NVDAc&usd=0.50 |
